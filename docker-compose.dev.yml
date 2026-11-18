@@ -1,4 +1,7 @@
 # Local development dependencies only. Run the apps with `bun dev`.
+# A separate project name keeps `docker compose down` on the main stack from touching it.
+name: hotfix-dev
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -10,7 +13,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5434}:5432"
     volumes:
-      - hotfix-pg-dev:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U hotfix"]
       interval: 3s
@@ -18,4 +21,5 @@ services:
       retries: 20
 
 volumes:
-  hotfix-pg-dev:
+  pgdata:
+    name: hotfix-dev-pgdata

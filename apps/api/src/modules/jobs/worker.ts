@@ -14,6 +14,7 @@ const IDLE_DELAY_MS = 1000;
 export function startWorker(): () => Promise<void> {
   const workerId = `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 6)}`;
   let running = true;
+  let lastClaimErrorAt = 0;
   const inFlight = new Set<Promise<void>>();
 
   async function loop(slot: number) {
@@ -22,7 +23,14 @@ export function startWorker(): () => Promise<void> {
       try {
         job = await claimNextJob(`${workerId}#${slot}`);
       } catch (err) {
-        logger.error("failed to claim job", { err });
+        // DB unreachable: log once every 30s instead of every tick.
+        if (Date.now() - lastClaimErrorAt > 30_000) {
+          lastClaimErrorAt = Date.now();
+          logger.error("failed to claim job (is the database reachable?)", {
+            message: (err as Error).message.split("\n").filter(Boolean).pop(),
+          });
+        }
+        await Bun.sleep(IDLE_DELAY_MS * 3);
       }
       if (!job) {
         await Bun.sleep(IDLE_DELAY_MS);
