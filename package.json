@@ -1,0 +1,25 @@
+{
+  "name": "hotfix",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.2",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "db:generate": "bun --cwd packages/db run generate",
+    "db:migrate": "bun --cwd packages/db run migrate:dev",
+    "db:deploy": "bun --cwd packages/db run migrate:deploy",
+    "db:seed": "bun --cwd packages/db run seed",
+    "db:studio": "bun --cwd packages/db run studio"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "turbo": "2.11.13",
+    "typescript": "5.9.3"
+  }
+}
