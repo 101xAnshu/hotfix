@@ -497,7 +497,7 @@ async function main() {
         incidentId: noisy.id,
         projectId: project.id,
         level: "error" as const,
-        source: "vercel" as const,
+        source: (["vercel", "vercel", "sentry", "cli", "docker", "http"] as const)[i % 6]!,
         message: noiseErr!.message,
         errorType: noiseErr!.errorType,
         frames: [] as unknown as Prisma.InputJsonValue,

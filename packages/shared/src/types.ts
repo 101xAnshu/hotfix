@@ -227,3 +227,34 @@ export interface ActionLinkDTO {
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
+
+export const ANALYTICS_RANGES = ["24h", "7d", "14d", "30d"] as const;
+export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
+
+export interface AnalyticsKpiDTO {
+  key: "events" | "incidents" | "prs" | "merged" | "fixRate" | "mttf";
+  label: string;
+  value: number | null;
+  previous: number | null;
+  format: "count" | "percent" | "minutes";
+  /** True when a lower number is the good direction (e.g. events, time to fix). */
+  lowerIsBetter: boolean;
+}
+
+export interface AnalyticsDTO {
+  range: AnalyticsRange;
+  granularity: "hour" | "day";
+  buckets: { start: string; events: number; incidents: number; prs: number; merged: number }[];
+  kpis: AnalyticsKpiDTO[];
+  sources: { source: EventSource; count: number; pct: number }[];
+  projects: {
+    id: string;
+    name: string;
+    events: number;
+    incidents: number;
+    open: number;
+    merged: number;
+    fixRate: number | null;
+  }[];
+  usage: { since: string; analyses: number; inputTokens: number; outputTokens: number };
+}
