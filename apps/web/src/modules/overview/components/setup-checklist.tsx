@@ -1,0 +1,111 @@
+"use client";
+
+import { ArrowRightIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
+import { useProjects } from "@/modules/projects/hooks/use-projects";
+import { useChannels, useSettings } from "@/modules/settings/hooks/use-settings";
+import { useUiStore } from "@/stores/ui-store";
+
+export function useSetupSteps() {
+  const settings = useSettings();
+  const projects = useProjects();
+  const channels = useChannels();
+  const firstProject = projects.data?.[0];
+  const steps = [
+    {
+      key: "llm",
+      title: "Add your AI key",
+      body: "Claude, GPT, OpenRouter or a local model. Used only for diagnoses.",
+      done: !!settings.data?.llm.provider,
+      href: "/settings?tab=ai",
+    },
+    {
+      key: "github",
+      title: "Connect GitHub",
+      body: "A fine-grained token so Hotfix can read code and open PRs.",
+      done: !!settings.data?.github.hasToken,
+      href: "/settings?tab=github",
+    },
+    {
+      key: "project",
+      title: "Create a project",
+      body: "Link a repository and get your ingest URLs.",
+      done: !!projects.data?.length,
+      href: "/projects?new=1",
+    },
+    {
+      key: "events",
+      title: "Send your first error",
+      body: "Point a Vercel drain, Sentry webhook or the CLI at your project.",
+      done: !!projects.data?.some((p) => p.lastEventAt),
+      href: firstProject ? `/projects/${firstProject.id}` : "/projects",
+    },
+    {
+      key: "notify",
+      title: "Get pinged",
+      body: "Telegram for one-tap merges, or Slack / Discord.",
+      done: !!channels.data?.length,
+      href: "/settings?tab=notifications",
+    },
+  ];
+  const loading = settings.isLoading || projects.isLoading || channels.isLoading;
+  return { steps, loading, done: steps.filter((s) => s.done).length };
+}
+
+export function SetupChecklist({ force = false }: { force?: boolean }) {
+  const { steps, loading, done } = useSetupSteps();
+  const dismissed = useUiStore((s) => s.checklistDismissed);
+  const dismiss = useUiStore((s) => s.dismissChecklist);
+  if (loading || (!force && (dismissed || done === steps.length))) return null;
+  const next = steps.find((s) => !s.done);
+
+  return (
+    <div className="border border-border bg-card">
+      <div className="flex items-center gap-4 border-b border-border px-5 py-4">
+        <div className="flex-1">
+          <div className="text-[15px] font-medium tracking-tight">Finish setting up Hotfix</div>
+          <div className="mt-0.5 font-mono text-[11px] uppercase text-faint">
+            {done} / {steps.length} complete
+          </div>
+        </div>
+        <Progress value={(done / steps.length) * 100} className="hidden w-40 sm:block" />
+        {!force && (
+          <Button variant="ghost" size="icon-sm" onClick={dismiss} aria-label="Dismiss checklist">
+            <XIcon />
+          </Button>
+        )}
+      </div>
+      <ol className="grid md:grid-cols-5">
+        {steps.map((s, i) => (
+          <li key={s.key} className="border-b border-border md:border-r md:border-b-0 md:last:border-r-0">
+            <Link
+              href={s.href}
+              className={cn("flex h-full flex-col gap-2 p-4 transition-colors hover:bg-muted/60", s.key === next?.key && "bg-mint/[0.06]")}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    "flex size-5 items-center justify-center border font-mono text-[10px]",
+                    s.done ? "border-mint bg-mint text-primary-foreground" : "border-border-strong text-faint",
+                  )}
+                >
+                  {s.done ? <CheckIcon className="size-3" weight="bold" /> : i + 1}
+                </span>
+                <span className={cn("text-sm", s.done && "text-muted-foreground line-through")}>{s.title}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-faint">{s.body}</p>
+              {s.key === next?.key && (
+                <span className="mt-auto inline-flex items-center gap-1 font-mono text-[11px] uppercase text-mint">
+                  Do this next <ArrowRightIcon className="size-3" />
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
