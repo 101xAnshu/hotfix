@@ -1,9 +1,8 @@
 "use client";
 
-import type { Severity } from "@hotfix/shared";
 import { ArrowRightIcon, CheckCircleIcon } from "@phosphor-icons/react";
 import Link from "next/link";
-import { PageBody, PageHeader } from "@/components/shell/page-header";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -12,127 +11,110 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMe } from "@/modules/auth/hooks/use-auth";
-import { IncidentListHeader, IncidentRow } from "@/modules/incidents/components/incident-row";
 import { useOverview } from "../hooks/use-overview";
-import { ActivityChart } from "./activity-chart";
+import { AnalyticsView } from "./analytics-view";
+import { InFlightCard, ProjectTiles, SignalsPanel, StatStrip, WeekTimeline } from "./control-room";
 import { SetupChecklist } from "./setup-checklist";
-import { StatCards } from "./stat-cards";
 
-const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low"];
-const SEVERITY_COLOR: Record<Severity, string> = {
-  critical: "bg-destructive",
-  high: "bg-destructive/60",
-  medium: "bg-warning",
-  low: "bg-faint",
-};
+const TABS = [
+  { key: "control", label: "Control room" },
+  { key: "analytics", label: "Analytics" },
+] as const;
+
+function ControlRoom() {
+  const { data: stats } = useOverview();
+  return (
+    <div className="space-y-6">
+      <StatStrip stats={stats} />
+      {stats && stats.inFlight.length === 0 ? (
+        <Empty className="border border-dashed border-border py-14">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CheckCircleIcon className="text-mint" />
+            </EmptyMedia>
+            <EmptyTitle>Nothing in the pipeline</EmptyTitle>
+            <EmptyDescription>
+              When something breaks, Hotfix's work shows up here live.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div className="grid gap-6 xl:grid-cols-2">
+          {stats?.inFlight.map((i) => (
+            <InFlightCard key={i.id} summary={i} />
+          ))}
+        </div>
+      )}
+      <div className="grid gap-6 xl:grid-cols-[1.3fr_1fr]">
+        <WeekTimeline stats={stats} />
+        <SignalsPanel stats={stats} />
+      </div>
+      <ProjectTiles />
+    </div>
+  );
+}
 
 export function OverviewView() {
   const me = useMe();
-  const { data: stats, isLoading } = useOverview();
-  const totalOpen = stats ? SEVERITY_ORDER.reduce((n, s) => n + stats.bySeverity[s], 0) : 0;
+  const { data: stats } = useOverview();
+  const params = useSearchParams();
+  const router = useRouter();
+  const tab = params.get("tab") === "analytics" ? "analytics" : "control";
 
   return (
     <>
-      <PageHeader
-        title={me.data ? `Hey ${me.data.name.split(" ")[0]}` : "Overview"}
-        description={
-          stats
-            ? stats.openIncidents
-              ? `${stats.openIncidents} open incident${stats.openIncidents === 1 ? "" : "s"} — Hotfix is on it.`
-              : "All quiet. Nothing is on fire."
-            : "Loading your production health…"
-        }
-        actions={
-          <Button asChild variant="outline" size="sm">
+      <div className="border-b border-border px-6 pt-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="heading-section text-[28px]">
+                {me.data ? `Hey ${me.data.name.split(" ")[0]}` : "Overview"}
+              </h1>
+              {!!stats?.workingCount && (
+                <span className="inline-flex h-6 items-center gap-1.5 border border-mint/30 bg-mint/10 px-2 text-[11.5px] text-mint">
+                  <span className="size-1.5 animate-pulse rounded-full bg-mint" /> Live
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {stats
+                ? stats.openIncidents
+                  ? `${stats.openIncidents} open incident${stats.openIncidents === 1 ? "" : "s"}. Hotfix is on it.`
+                  : "All quiet. Nothing is on fire."
+                : "Loading your production health…"}
+            </p>
+          </div>
+          <Button asChild variant="outline" size="sm" className="mb-1 self-start sm:self-auto">
             <Link href="/incidents">
               All incidents <ArrowRightIcon data-icon="inline-end" />
             </Link>
           </Button>
-        }
-      />
-      <PageBody className="space-y-6">
-        <SetupChecklist />
-        <StatCards stats={stats} loading={isLoading} />
-        <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-          <section className="border border-border bg-card">
-            <div className="flex items-center justify-between border-b border-border px-5 py-3">
-              <h2 className="text-[13px] font-medium text-foreground">Last 14 days</h2>
-              <div className="flex gap-4 text-xs text-faint">
-                <span className="flex items-center gap-1.5">
-                  <span className="size-2 bg-chart-4" /> Events
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="size-2 bg-chart-1" /> PRs
-                </span>
-              </div>
-            </div>
-            <div className="p-4">
-              {stats ? <ActivityChart series={stats.series} /> : <Skeleton className="h-[240px]" />}
-            </div>
-          </section>
-          <section className="border border-border bg-card">
-            <div className="border-b border-border px-5 py-3">
-              <h2 className="text-[13px] font-medium text-foreground">Open by severity</h2>
-            </div>
-            <div className="space-y-4 p-5">
-              {SEVERITY_ORDER.map((s) => {
-                const n = stats?.bySeverity[s] ?? 0;
-                return (
-                  <div key={s}>
-                    <div className="mb-1.5 flex justify-between text-xs">
-                      <span className="text-muted-foreground">{s}</span>
-                      <span className="text-foreground">{n}</span>
-                    </div>
-                    <div className="h-1.5 bg-muted">
-                      <div
-                        className={cn("h-full transition-all", SEVERITY_COLOR[s])}
-                        style={{ width: `${totalOpen ? (n / totalOpen) * 100 : 0}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
         </div>
-        <section className="border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border px-5 py-3">
-            <h2 className="text-[13px] font-medium text-foreground">Recent incidents</h2>
-            <Link href="/incidents" className="text-xs text-faint hover:text-foreground">
-              View all →
-            </Link>
-          </div>
-          {isLoading ? (
-            <div className="space-y-2 p-4">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-12" />
-              ))}
-            </div>
-          ) : stats?.recent.length ? (
-            <>
-              <IncidentListHeader />
-              {stats.recent.map((i) => (
-                <IncidentRow key={i.id} incident={i} />
-              ))}
-            </>
-          ) : (
-            <Empty className="py-14">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <CheckCircleIcon className="text-mint" />
-                </EmptyMedia>
-                <EmptyTitle>No incidents yet</EmptyTitle>
-                <EmptyDescription>
-                  When your app throws, it shows up here with a diagnosis attached.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          )}
-        </section>
-      </PageBody>
+        <div className="mt-5 flex gap-1">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() =>
+                router.replace(t.key === "control" ? "/overview" : "/overview?tab=analytics")
+              }
+              className={cn(
+                "relative h-10 px-3 text-[13.5px] transition-colors",
+                tab === t.key ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+              {tab === t.key && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-mint" />}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-6 px-6 py-6">
+        <SetupChecklist />
+        {tab === "control" ? <ControlRoom /> : <AnalyticsView />}
+      </div>
     </>
   );
 }
