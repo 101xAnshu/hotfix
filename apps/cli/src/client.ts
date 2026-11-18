@@ -1,0 +1,54 @@
+import type { IngestResultDTO } from "@hotfix/shared";
+import type { DetectedError } from "@hotfix/shared/logs";
+
+export class HotfixClient {
+  constructor(
+    private readonly url: string,
+    private readonly key: string,
+  ) {}
+
+  private endpoint(path = "") {
+    return `${this.url}/api/v1/ingest/${encodeURIComponent(this.key)}${path}`;
+  }
+
+  async verify(): Promise<{ name: string; repo: string }> {
+    const res = await fetch(this.endpoint(), { signal: AbortSignal.timeout(10_000) });
+    if (res.status === 404) throw new Error("Unknown ingest key — copy it from the project's Connect tab");
+    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    const body = (await res.json()) as { project: { name: string; repo: string } };
+    return body.project;
+  }
+
+  async report(error: DetectedError, meta: { environment: string; service?: string; command?: string }): Promise<IngestResultDTO> {
+    // Local absolute paths → repo-relative, so frames map cleanly onto the repository.
+    const cwd = `${process.cwd().replace(/\\/g, "/")}/`;
+    const relative = (s: string) => s.split(`file://${cwd}`).join("").split(cwd).join("");
+    const res = await fetch(this.endpoint("/events"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "hotfix-cli" },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({
+        message: relative(error.message),
+        errorType: error.errorType ?? undefined,
+        stack: relative(error.stack),
+        level: error.level,
+        environment: meta.environment,
+        service: meta.service,
+        context: { source: "cli", command: meta.command, cwd: process.cwd() },
+      }),
+    });
+    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    return (await res.json()) as IngestResultDTO;
+  }
+
+  async reportText(text: string, environment: string): Promise<IngestResultDTO> {
+    const res = await fetch(this.endpoint("/text"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "hotfix-cli" },
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ text, environment, source: "cli" }),
+    });
+    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    return (await res.json()) as IngestResultDTO;
+  }
+}

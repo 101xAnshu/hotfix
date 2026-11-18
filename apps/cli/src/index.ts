@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+import pkg from "../package.json" with { type: "json" };
+import { parseArgs } from "./args";
+import { init } from "./commands/init";
+import { pipe } from "./commands/pipe";
+import { run } from "./commands/run";
+import { test } from "./commands/test";
+import { c, fail } from "./ui";
+
+const HELP = `
+${c.mint("hotfix")} — catch crashes, report them, let your coding agent fix them
+
+${c.bold("Usage")}
+  hotfix init [--url <hotfix-url>] [--key <ingest-key>]   save config to .hotfixrc
+  hotfix run [options] -- <command>                       wrap a command (dev server, worker, tests)
+  <logs> | hotfix pipe [--service <name>] [--quiet]       report errors from any log stream
+  hotfix test                                             send a sample error
+
+${c.bold("Options")}
+  --fix-with claude|codex   hand each new crash to Claude Code or Codex (uses your own subscription)
+  --no-report               detect locally only, don't send to Hotfix
+  --env <name>              environment label (default: development)
+  --url, --key              override .hotfixrc / HOTFIX_URL / HOTFIX_KEY
+
+${c.bold("Examples")}
+  npx hotfix run -- npm run dev
+  npx hotfix run --fix-with claude -- bun --watch src/index.ts
+  docker logs -f api 2>&1 | npx hotfix pipe --service api
+`;
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2), ["no-report", "quiet", "help", "version"]);
+  if (args.flags.version || args.flags.v) return console.log(pkg.version);
+  if (args.flags.help || args.flags.h || !args.command) return console.log(HELP);
+
+  switch (args.command) {
+    case "init":
+      return init(args);
+    case "run":
+      return run(args);
+    case "pipe":
+      return pipe(args);
+    case "test":
+      return test(args);
+    default:
+      fail(`Unknown command "${args.command}". Run hotfix --help`);
+  }
+}
+
+main().catch((err) => fail(err instanceof Error ? err.message : String(err)));

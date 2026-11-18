@@ -1,0 +1,22 @@
+{
+  "name": "hotfix",
+  "version": "0.1.0",
+  "description": "Catch crashes from any command, report them to Hotfix and let your coding agent fix them.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "hotfix": "./dist/hotfix.js" },
+  "files": ["dist"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "bun src/index.ts",
+    "build": "bun build src/index.ts --target=node --outfile=dist/hotfix.js && chmod +x dist/hotfix.js",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@hotfix/shared": "workspace:*",
+    "@hotfix/tsconfig": "workspace:*",
+    "@types/bun": "1.4.4",
+    "@types/node": "22.20.5"
+  }
+}
