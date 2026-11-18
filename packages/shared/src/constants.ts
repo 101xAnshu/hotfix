@@ -1,0 +1,84 @@
+export const INCIDENT_STATUSES = ["open", "resolved", "ignored"] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+
+/** Where an incident is in the catch → diagnose → fix pipeline. */
+export const INCIDENT_STAGES = [
+  "queued",
+  "analyzing",
+  "diagnosed",
+  "fixing",
+  "fix_ready",
+  "pr_open",
+  "merged",
+  "failed",
+  "idle",
+] as const;
+export type IncidentStage = (typeof INCIDENT_STAGES)[number];
+
+export const SEVERITIES = ["low", "medium", "high", "critical"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const EVENT_LEVELS = ["fatal", "error", "warning", "info"] as const;
+export type EventLevel = (typeof EVENT_LEVELS)[number];
+
+export const EVENT_SOURCES = ["vercel", "sentry", "cli", "http", "docker"] as const;
+export type EventSource = (typeof EVENT_SOURCES)[number];
+
+export const LLM_PROVIDERS = ["anthropic", "openai", "openrouter", "openai_compatible"] as const;
+export type LlmProvider = (typeof LLM_PROVIDERS)[number];
+
+export const DEFAULT_MODELS: Record<LlmProvider, string> = {
+  anthropic: "claude-opus-5-5",
+  openai: "gpt-5.1",
+  openrouter: "anthropic/claude-opus-5-5",
+  openai_compatible: "qwen3-coder",
+};
+
+export const LLM_PROVIDER_LABELS: Record<LlmProvider, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  openrouter: "OpenRouter",
+  openai_compatible: "OpenAI-compatible (Ollama, LM Studio, vLLM…)",
+};
+
+export const CHANNEL_TYPES = ["telegram", "slack", "discord", "webhook"] as const;
+export type ChannelType = (typeof CHANNEL_TYPES)[number];
+
+export const FIX_STATUSES = [
+  "pending",
+  "generating",
+  "ready",
+  "pr_open",
+  "merged",
+  "closed",
+  "failed",
+  "dismissed",
+] as const;
+export type FixStatus = (typeof FIX_STATUSES)[number];
+
+export const ANALYSIS_STATUSES = ["pending", "running", "completed", "failed"] as const;
+export type AnalysisStatus = (typeof ANALYSIS_STATUSES)[number];
+
+export const JOB_TYPES = ["analyze_incident", "open_pull_request", "notify", "merge_pull_request"] as const;
+export type JobType = (typeof JOB_TYPES)[number];
+
+export const ACTIVITY_TYPES = [
+  "incident.created",
+  "incident.regressed",
+  "incident.resolved",
+  "incident.ignored",
+  "incident.reopened",
+  "analysis.started",
+  "analysis.completed",
+  "analysis.failed",
+  "fix.ready",
+  "pr.opened",
+  "pr.merged",
+  "pr.failed",
+  "notification.sent",
+  "notification.failed",
+] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+
+/** Max events retained per incident (older samples are pruned). */
+export const MAX_EVENTS_PER_INCIDENT = 50;

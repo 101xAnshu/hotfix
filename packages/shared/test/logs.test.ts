@@ -1,0 +1,170 @@
+import { describe, expect, test } from "bun:test";
+import {
+  extractErrors,
+  fingerprint,
+  normalizeFramePath,
+  normalizeMessage,
+  normalizeSentry,
+  normalizeVercel,
+  resolveRepoPath,
+} from "../src/logs";
+
+const NODE_TRACE = `
+> next start
+▲ Next.js 16.4.6
+ ✓ Ready in 412ms
+ ⨯ TypeError: Cannot read properties of undefined (reading 'email')
+    at getUser (webpack-internal:///(rsc)/./src/lib/auth.ts:42:18)
+    at async Page (webpack-internal:///(rsc)/./src/app/dashboard/page.tsx:12:16)
+    at async node_modules/next/dist/server/app-render.js:100:5
+ GET /dashboard 500 in 120ms
+`;
+
+const PY_TRACE = `INFO: started
+Traceback (most recent call last):
+  File "/app/server/main.py", line 10, in <module>
+    run()
+  File "/app/server/handlers.py", line 88, in run
+    total = items["price"] * qty
+KeyError: 'price'
+INFO: shutdown`;
+
+const GO_PANIC = `panic: runtime error: invalid memory address or nil pointer dereference
+[signal SIGSEGV: segmentation violation code=0x1 addr=0x0 pc=0x4a2b1c]
+
+goroutine 1 [running]:
+main.handler(0x0)
+	/src/cmd/api/main.go:27 +0x1c
+main.main()
+	/src/cmd/api/main.go:12 +0x25
+
+`;
+
+describe("extractErrors", () => {
+  test("Next.js / Node stack trace", () => {
+    const [err, ...rest] = extractErrors(NODE_TRACE);
+    expect(rest).toHaveLength(0);
+    expect(err!.errorType).toBe("TypeError");
+    expect(err!.message).toBe("Cannot read properties of undefined (reading 'email')");
+    expect(err!.frames).toHaveLength(3);
+    expect(err!.frames[0]).toMatchObject({ fn: "getUser", line: 42, column: 18, inApp: true });
+    expect(err!.frames[2]!.inApp).toBe(false);
+  });
+
+  test("Python traceback, most recent frame first", () => {
+    const [err] = extractErrors(PY_TRACE);
+    expect(err!.errorType).toBe("KeyError");
+    expect(err!.message).toBe("'price'");
+    expect(err!.frames[0]).toMatchObject({ file: "/app/server/handlers.py", line: 88, fn: "run" });
+  });
+
+  test("Go panic", () => {
+    const [err] = extractErrors(GO_PANIC);
+    expect(err!.errorType).toBe("panic");
+    expect(err!.level).toBe("fatal");
+    expect(err!.frames[0]).toMatchObject({ file: "/src/cmd/api/main.go", line: 27, fn: "main.handler" });
+  });
+
+  test("ignores prose mentioning errors", () => {
+    expect(extractErrors("Error handling middleware enabled\nlistening on :3000")).toHaveLength(0);
+  });
+
+  test("lone error line without frames is reported", () => {
+    const [err] = extractErrors("[api] Error: connect ECONNREFUSED 127.0.0.1:5432\nretrying");
+    expect(err!.message).toBe("connect ECONNREFUSED 127.0.0.1:5432");
+  });
+
+  test("multiple errors in one blob", () => {
+    expect(extractErrors(`${NODE_TRACE}\n${PY_TRACE}`)).toHaveLength(2);
+  });
+});
+
+describe("fingerprint", () => {
+  test("groups messages that differ only by ids and numbers", () => {
+    const frames = [{ file: "/var/task/src/a.ts", fn: "x", line: 1, inApp: true }];
+    const a = fingerprint({ errorType: "Error", message: "User 123 not found (id 5f1c2b3a4d5e6f7a8b9c0d1e)", frames });
+    const b = fingerprint({ errorType: "Error", message: "User 98 not found (id 0a1b2c3d4e5f6a7b8c9d0e1f)", frames });
+    expect(a).toBe(b);
+    expect(a).toHaveLength(16);
+  });
+
+  test("differs by location", () => {
+    const f1 = [{ file: "src/a.ts", fn: "x", inApp: true }];
+    const f2 = [{ file: "src/b.ts", fn: "x", inApp: true }];
+    expect(fingerprint({ message: "boom", frames: f1 })).not.toBe(fingerprint({ message: "boom", frames: f2 }));
+  });
+
+  test("normalizeMessage strips volatile parts", () => {
+    expect(normalizeMessage(`Failed to fetch "https://x.dev/a?b=1" after 3 tries`)).toBe(
+      "Failed to fetch <str> after <n> tries",
+    );
+  });
+});
+
+describe("paths", () => {
+  test("normalizeFramePath strips bundler and runtime prefixes", () => {
+    expect(normalizeFramePath("webpack-internal:///(rsc)/./src/lib/auth.ts")).toBe("src/lib/auth.ts");
+    expect(normalizeFramePath("file:///var/task/apps/web/src/x.ts")).toBe("apps/web/src/x.ts");
+    expect(normalizeFramePath("/home/me/code/proj/src/server.ts")).toBe("src/server.ts");
+  });
+
+  const tree = ["apps/web/src/lib/auth.ts", "apps/web/src/app/page.tsx", "apps/api/src/lib/auth.ts", "README.md"];
+
+  test("resolves by longest suffix", () => {
+    expect(resolveRepoPath("/var/task/apps/web/src/lib/auth.ts", tree)).toBe("apps/web/src/lib/auth.ts");
+  });
+
+  test("respects path prefix for monorepos", () => {
+    expect(resolveRepoPath("src/lib/auth.ts", tree, "apps/api")).toBe("apps/api/src/lib/auth.ts");
+  });
+
+  test("maps compiled .js to .ts sources", () => {
+    expect(resolveRepoPath("/app/apps/web/src/app/page.js", tree)).toBe("apps/web/src/app/page.tsx");
+  });
+
+  test("returns null for vendor code", () => {
+    expect(resolveRepoPath("node_modules/next/dist/x.js", tree)).toBeNull();
+  });
+});
+
+describe("normalizers", () => {
+  test("vercel drain stitches split stack traces per request", () => {
+    const events = normalizeVercel([
+      { requestId: "r1", type: "stderr", timestamp: 1, message: "TypeError: x is not a function", host: "app.vercel.app", path: "/api/x", environment: "production" },
+      { requestId: "r1", type: "stderr", timestamp: 2, message: "    at handler (/var/task/src/api/x.ts:3:9)" },
+      { requestId: "r2", type: "stdout", timestamp: 3, message: "all good" },
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]!.frames[0]!.file).toBe("/var/task/src/api/x.ts");
+    expect(events[0]!.url).toBe("https://app.vercel.app/api/x");
+  });
+
+  test("sentry event alert", () => {
+    const [e] = normalizeSentry({
+      action: "triggered",
+      data: {
+        event: {
+          level: "error",
+          environment: "production",
+          exception: {
+            values: [
+              {
+                type: "TypeError",
+                value: "a is null",
+                stacktrace: {
+                  frames: [
+                    { filename: "app/main.ts", function: "main", lineno: 1, in_app: true },
+                    { filename: "app/util.ts", function: "boom", lineno: 9, in_app: true },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    expect(e!.errorType).toBe("TypeError");
+    expect(e!.frames[0]!.fn).toBe("boom");
+    expect(e!.stack).toContain("at boom (app/util.ts:9:0)");
+  });
+});

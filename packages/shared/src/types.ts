@@ -1,0 +1,197 @@
+import type {
+  ActivityType,
+  AnalysisStatus,
+  ChannelType,
+  EventLevel,
+  EventSource,
+  FixStatus,
+  IncidentStage,
+  IncidentStatus,
+  LlmProvider,
+  Severity,
+} from "./constants";
+import type { FileEdit } from "./schemas";
+
+/** API DTOs shared by the web app, the CLI and the API. Dates are ISO strings. */
+
+export interface StackFrame {
+  file: string;
+  line?: number;
+  column?: number;
+  fn?: string;
+  inApp: boolean;
+}
+
+export interface UserDTO {
+  id: string;
+  name: string;
+  email: string;
+  workspaceId: string;
+  workspaceName: string;
+}
+
+export interface ProjectDTO {
+  id: string;
+  name: string;
+  slug: string;
+  repoOwner: string;
+  repoName: string;
+  defaultBranch: string;
+  ingestKey: string;
+  autoAnalyze: boolean;
+  autoOpenPr: boolean;
+  draftPr: boolean;
+  environments: string[];
+  ignorePatterns: string[];
+  pathPrefix: string;
+  createdAt: string;
+  openIncidents: number;
+  lastEventAt: string | null;
+}
+
+export interface EventDTO {
+  id: string;
+  level: EventLevel;
+  source: EventSource;
+  message: string;
+  errorType: string | null;
+  stack: string | null;
+  frames: StackFrame[];
+  environment: string | null;
+  release: string | null;
+  service: string | null;
+  url: string | null;
+  metadata: Record<string, unknown> | null;
+  occurredAt: string;
+}
+
+export interface AnalysisDTO {
+  id: string;
+  status: AnalysisStatus;
+  provider: LlmProvider | null;
+  model: string | null;
+  title: string | null;
+  summary: string | null;
+  rootCause: string | null;
+  category: string | null;
+  confidence: number | null;
+  suspectCommit: string | null;
+  manualSteps: string[];
+  filesInspected: string[];
+  error: string | null;
+  durationMs: number | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface FixDTO {
+  id: string;
+  status: FixStatus;
+  explanation: string | null;
+  edits: FileEdit[];
+  diff: string | null;
+  branch: string | null;
+  prNumber: number | null;
+  prUrl: string | null;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivityDTO {
+  id: string;
+  type: ActivityType;
+  message: string;
+  actor: string | null;
+  createdAt: string;
+}
+
+export interface IncidentSummaryDTO {
+  id: string;
+  shortId: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  errorType: string | null;
+  message: string;
+  culprit: string | null;
+  status: IncidentStatus;
+  stage: IncidentStage;
+  severity: Severity;
+  environment: string | null;
+  occurrences: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  prUrl: string | null;
+  prNumber: number | null;
+}
+
+export interface IncidentDetailDTO extends IncidentSummaryDTO {
+  fingerprint: string;
+  analysis: AnalysisDTO | null;
+  fix: FixDTO | null;
+  latestEvent: EventDTO | null;
+  activity: ActivityDTO[];
+  repo: { owner: string; name: string; defaultBranch: string };
+}
+
+export interface Paginated<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface LlmSettingsDTO {
+  provider: LlmProvider | null;
+  model: string | null;
+  baseUrl: string | null;
+  hasApiKey: boolean;
+  apiKeyPreview: string | null;
+}
+
+export interface GithubSettingsDTO {
+  hasToken: boolean;
+  tokenPreview: string | null;
+  login: string | null;
+}
+
+export interface ChannelDTO {
+  id: string;
+  type: ChannelType;
+  name: string;
+  enabled: boolean;
+  /** Config with secrets masked. */
+  config: Record<string, string>;
+  lastDeliveredAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+}
+
+export interface OverviewStatsDTO {
+  openIncidents: number;
+  eventsLast24h: number;
+  prsOpened7d: number;
+  prsMerged7d: number;
+  meanTimeToFixMinutes: number | null;
+  series: { date: string; events: number; incidents: number; fixes: number }[];
+  bySeverity: Record<Severity, number>;
+  recent: IncidentSummaryDTO[];
+}
+
+export interface IngestResultDTO {
+  accepted: number;
+  ignored: number;
+  incidents: { id: string; shortId: string; isNew: boolean; url: string }[];
+}
+
+export interface ActionLinkDTO {
+  action: "merge" | "dismiss" | "open_pr" | "resolve";
+  incident: IncidentSummaryDTO;
+  fix: FixDTO | null;
+  expiresAt: string;
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: unknown };
+}
