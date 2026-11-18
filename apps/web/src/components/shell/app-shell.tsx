@@ -2,7 +2,7 @@
 
 import type { IncidentDetailDTO, ProjectDTO } from "@hotfix/shared";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment } from "react";
@@ -34,8 +34,8 @@ const LABELS: Record<string, string> = {
 
 /** Show "HF-001" / the project name instead of a raw id, using whatever is already in the query cache. */
 function SegmentLabel({ parent, part }: { parent?: string; part: string }) {
-  const incident = useQuery<IncidentDetailDTO>({ queryKey: qk.incident(part), enabled: false });
-  const project = useQuery<ProjectDTO>({ queryKey: qk.project(part), enabled: false });
+  const incident = useQuery<IncidentDetailDTO>({ queryKey: qk.incident(part), queryFn: skipToken });
+  const project = useQuery<ProjectDTO>({ queryKey: qk.project(part), queryFn: skipToken });
   if (LABELS[part]) return <>{LABELS[part]}</>;
   if (parent === "incidents" && incident.data) return <>{incident.data.shortId}</>;
   if (parent === "projects" && project.data)
