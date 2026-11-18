@@ -1,4 +1,5 @@
 import type { StackFrame } from "../types";
+import { normalizeFramePath } from "./paths";
 
 // V8 / Node / Bun:  "    at fn (file:line:col)"  |  "    at file:line:col"  |  "    at async fn (file:line:col)"
 const V8_FRAME = /^\s*at\s+(?:(?:async\s+)?(.+?)\s+\()?(.+?):(\d+)(?::(\d+))?\)?\s*$/;
@@ -87,6 +88,6 @@ export function topFrame(frames: StackFrame[]): StackFrame | undefined {
 
 export function formatCulprit(frame: StackFrame | undefined): string | null {
   if (!frame) return null;
-  const file = frame.file.replace(/^.*?(?=(src|app|lib|pages|server|api)\/)/, "");
+  const file = normalizeFramePath(frame.file);
   return `${frame.fn ? `${frame.fn} ` : ""}(${file}${frame.line ? `:${frame.line}` : ""})`;
 }

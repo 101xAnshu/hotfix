@@ -58,13 +58,20 @@ export function normalizeGeneric(input: GenericEventInput, source: EventSource =
       };
     }
   }
+  const HEAD = /^((?:[A-Z][\w$]*)?(?:Error|Exception))\s*:\s*(.*)$/;
   if (!errorType && stack) {
-    const head = /^((?:[A-Z][\w$]*)?(?:Error|Exception))\s*:\s*(.*)$/.exec(stack.split("\n")[0] ?? "");
+    const head = HEAD.exec(stack.split("\n")[0] ?? "");
     if (head) {
       errorType = head[1]!;
       message = message || head[2]!;
     }
   }
+  if (!errorType) {
+    const head = HEAD.exec(message.split("\n")[0] ?? "");
+    if (head) errorType = head[1]!;
+  }
+  // "TypeError: x" with errorType "TypeError" → message "x", so it groups with other sources.
+  if (errorType && message.startsWith(`${errorType}: `)) message = message.slice(errorType.length + 2);
   return {
     source,
     level: input.level ?? "error",

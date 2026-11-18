@@ -168,3 +168,26 @@ describe("normalizers", () => {
     expect(e!.stack).toContain("at boom (app/util.ts:9:0)");
   });
 });
+
+describe("generic normalizer", () => {
+  test("strips duplicated error type prefix so sources group together", async () => {
+    const { normalizeGeneric, normalizeText } = await import("../src/logs");
+    const fromJson = normalizeGeneric({
+      message: "TypeError: Cannot read properties of undefined (reading 'email')",
+      stack: "TypeError: Cannot read properties of undefined (reading 'email')\n    at getUser (/app/src/lib/auth.ts:42:18)",
+    });
+    const [fromText] = normalizeText({
+      text: "TypeError: Cannot read properties of undefined (reading 'email')\n    at getUser (/app/src/lib/auth.ts:42:18)",
+    });
+    expect(fromJson.errorType).toBe("TypeError");
+    expect(fromJson.message).toBe("Cannot read properties of undefined (reading 'email')");
+    expect(fingerprint(fromJson)).toBe(fingerprint(fromText!));
+  });
+
+  test("culprit uses normalized repo-relative paths", async () => {
+    const { formatCulprit } = await import("../src/logs");
+    expect(formatCulprit({ file: "/app/src/lib/auth.ts", fn: "getUser", line: 42, inApp: true })).toBe(
+      "getUser (src/lib/auth.ts:42)",
+    );
+  });
+});
