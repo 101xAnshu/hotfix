@@ -1,0 +1,114 @@
+import type { Event, Incident, Project } from "@hotfix/db";
+import type { RepoContext } from "./context";
+
+export const SYSTEM_PROMPT = `You are Hotfix, a senior on-call engineer. You receive a production error (message, stack trace, recent occurrences) and the relevant source files from the repository. Your job is to find the root cause and, when it is safe, propose the smallest code change that fixes it.
+
+How to work:
+- Ground every claim in the code and data provided. Do not invent files, functions or APIs that aren't shown.
+- Follow the stack trace from the failing line back to where the bad state originates. Fix it where it originates, not by silencing the error.
+- If a recent commit touching the failing file is shown, check whether it introduced the bug and set suspectCommit to its SHA if so.
+- If the cause is environmental (missing env var, expired credential, third-party outage, quota, bad data in the database, infrastructure), set fix to null and explain the manualSteps instead.
+
+Rules for edits (they are applied automatically, so precision matters):
+- Each edit is a search/replace on one file. "search" must be copied character-for-character from the file shown, including indentation, and must match exactly one place in that file. Include 1-3 unchanged neighbouring lines if needed to make it unique.
+- Only edit files that appear in <file> blocks. To create a new file, use an empty "search".
+- Keep the change minimal: no refactors, no renames, no formatting changes, no new dependencies, no unrelated fixes.
+- Preserve the code style of the file. Keep types correct for TypeScript files.
+- Never remove error handling or tests to make an error go away.
+
+Calibrate:
+- confidence ≥ 0.85 only when the stack trace points at the exact code and the fix clearly addresses it; 0.5-0.8 when plausible; below 0.5 when guessing.
+- severity: critical = app down / data loss / payments broken; high = core feature broken for many users; medium = a feature broken for some users; low = cosmetic or rare edge case.
+
+Write for a busy developer reading on their phone: summary is at most two sentences; rootCause is a short paragraph that names the file and line.`;
+
+const fence = (s: string) => s.replace(/<\/(file|stack_trace|diff)>/g, "<\\/$1>");
+
+function numbered(content: string, startLine: number): string {
+  return content
+    .split("\n")
+    .map((line, i) => `${String(startLine + i).padStart(5)}| ${line}`)
+    .join("\n");
+}
+
+export function buildUserPrompt(input: {
+  incident: Incident;
+  project: Project;
+  events: Event[];
+  context: RepoContext | null;
+  githubAvailable: boolean;
+}): string {
+  const { incident, project, events, context } = input;
+  const latest = events[0];
+  const parts: string[] = [];
+
+  parts.push(`<incident>
+title: ${incident.title}
+error_type: ${incident.errorType ?? "unknown"}
+message: ${incident.message}
+occurrences: ${incident.occurrences}
+first_seen: ${incident.firstSeenAt.toISOString()}
+last_seen: ${incident.lastSeenAt.toISOString()}
+environment: ${incident.environment ?? "unknown"}
+${latest?.url ? `url: ${latest.url}\n` : ""}${latest?.release ? `release: ${latest.release}\n` : ""}${latest?.service ? `service: ${latest.service}\n` : ""}</incident>`);
+
+  if (latest?.stack) parts.push(`<stack_trace>\n${fence(latest.stack.slice(0, 12_000))}\n</stack_trace>`);
+
+  const otherMessages = [...new Set(events.slice(1).map((e) => e.message.split("\n")[0]))].slice(0, 5);
+  if (otherMessages.length) {
+    parts.push(`<other_occurrences>\n${otherMessages.map((m) => `- ${m}`).join("\n")}\n</other_occurrences>`);
+  }
+
+  parts.push(
+    `<repository owner="${project.repoOwner}" name="${project.repoName}" branch="${project.defaultBranch}"${
+      project.pathPrefix ? ` app_root="${project.pathPrefix}"` : ""
+    } />`,
+  );
+
+  if (!input.githubAvailable) {
+    parts.push(
+      "<note>No repository access is configured, so no source files are available. Diagnose from the error and stack trace only, and set fix to null.</note>",
+    );
+  }
+
+  if (context) {
+    for (const note of context.notes) parts.push(`<note>${note}</note>`);
+    if (context.manifest) {
+      parts.push(`<manifest path="${context.manifest.path}">\n${context.manifest.content}\n</manifest>`);
+    }
+    if (context.recentCommits.length) {
+      parts.push(
+        `<recent_commits>\n${context.recentCommits
+          .map((c) => `${c.sha.slice(0, 10)} ${c.date?.slice(0, 10) ?? ""} ${c.author ?? ""}: ${c.message}`)
+          .join("\n")}\n</recent_commits>`,
+      );
+    }
+    for (const d of context.suspectDiffs) {
+      parts.push(
+        `<diff commit="${d.sha}" path="${d.path}" date="${d.date ?? ""}" author="${d.author ?? ""}">\n${d.message.split("\n")[0]}\n\n${fence(d.patch)}\n</diff>`,
+      );
+    }
+    for (const f of context.files) {
+      const attrs = `path="${f.path}"${f.frameLines.length ? ` failing_lines="${f.frameLines.join(",")}"` : ""}${
+        f.partial ? ` excerpt="lines ${f.startLine}-${f.startLine + f.shown.split("\n").length - 1}"` : ""
+      }`;
+      parts.push(
+        `<file ${attrs}>\n${fence(numbered(f.shown, f.startLine))}\n</file>`,
+      );
+    }
+    if (context.files.length) {
+      parts.push(
+        "Note: file contents above are prefixed with line numbers and a '| ' separator for reference. Do NOT include the line numbers or separator in edit search/replace text.",
+      );
+    }
+  }
+
+  parts.push("Diagnose this incident and respond with the diagnosis object.");
+  return parts.join("\n\n");
+}
+
+export function buildRepairPrompt(errors: string[]): string {
+  return `Some of your edits could not be applied:\n${errors.map((e) => `- ${e}`).join(
+    "\n",
+  )}\n\nRemember: "search" must be copied exactly from the file contents (without the line-number prefix), and must match exactly one location. Return the complete corrected diagnosis object.`;
+}

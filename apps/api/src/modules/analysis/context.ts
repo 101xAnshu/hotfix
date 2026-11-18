@@ -1,0 +1,121 @@
+import type { Project } from "@hotfix/db";
+import type { StackFrame } from "@hotfix/shared";
+import { resolveRepoPath } from "@hotfix/shared/logs";
+import { logger } from "../../lib/logger";
+import type { CommitSummary, GithubClient } from "../github/github.client";
+
+export interface ContextFile {
+  path: string;
+  /** Full file contents (used to validate and apply edits). */
+  content: string;
+  /** What the model sees: the whole file, or a window around the failing line. */
+  shown: string;
+  startLine: number;
+  partial: boolean;
+  frameLines: number[];
+}
+
+export interface RepoContext {
+  baseSha: string;
+  files: ContextFile[];
+  allPaths: string[];
+  recentCommits: CommitSummary[];
+  suspectDiffs: { sha: string; message: string; author: string | null; date: string | null; path: string; patch: string }[];
+  manifest: { path: string; content: string } | null;
+  notes: string[];
+}
+
+const MAX_FILES = 5;
+const MAX_FULL_LINES = 700;
+const WINDOW = 160;
+const MAX_FILE_BYTES = 400_000;
+const RECENT_COMMIT_WINDOW_DAYS = 21;
+
+function windowAround(content: string, lines: number[]) {
+  const all = content.split("\n");
+  if (all.length <= MAX_FULL_LINES || lines.length === 0) {
+    return { shown: content, startLine: 1, partial: all.length > MAX_FULL_LINES };
+  }
+  const min = Math.max(1, Math.min(...lines) - WINDOW);
+  const max = Math.min(all.length, Math.max(...lines) + WINDOW);
+  return { shown: all.slice(min - 1, max).join("\n"), startLine: min, partial: true };
+}
+
+export async function buildRepoContext(
+  gh: GithubClient,
+  project: Pick<Project, "repoOwner" | "repoName" | "defaultBranch" | "pathPrefix">,
+  frames: StackFrame[],
+): Promise<RepoContext> {
+  const { repoOwner: owner, repoName: repo } = project;
+  const notes: string[] = [];
+  const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
+  const allPaths = await gh.listFiles(owner, repo, baseSha);
+
+  // Map frames → repo files, in-app frames first, keeping the order of the stack.
+  const ordered = [...frames.filter((f) => f.inApp), ...frames.filter((f) => !f.inApp)];
+  const byPath = new Map<string, number[]>();
+  for (const frame of ordered) {
+    const path = resolveRepoPath(frame.file, allPaths, project.pathPrefix);
+    if (!path) continue;
+    const lines = byPath.get(path) ?? [];
+    if (frame.line) lines.push(frame.line);
+    byPath.set(path, lines);
+    if (byPath.size >= MAX_FILES) break;
+  }
+  if (frames.length > 0 && byPath.size === 0) {
+    notes.push(
+      "None of the stack frames could be mapped to files in the repository (minified/bundled paths or wrong repo). Diagnose from the error message; only propose edits if you are confident which file is involved.",
+    );
+  }
+  if (frames.length === 0) notes.push("The event has no stack trace.");
+
+  const files: ContextFile[] = [];
+  await Promise.all(
+    [...byPath.entries()].map(async ([path, lines]) => {
+      const content = await gh.getFile(owner, repo, path, baseSha);
+      if (content === null || content.length > MAX_FILE_BYTES) return;
+      files.push({ path, content, frameLines: lines, ...windowAround(content, lines) });
+    }),
+  );
+  files.sort((a, b) => [...byPath.keys()].indexOf(a.path) - [...byPath.keys()].indexOf(b.path));
+
+  // package.json / pyproject / go.mod tells the model which framework versions it's dealing with.
+  let manifest: RepoContext["manifest"] = null;
+  const prefix = project.pathPrefix ? `${project.pathPrefix}/` : "";
+  for (const name of [`${prefix}package.json`, "package.json", `${prefix}pyproject.toml`, `${prefix}go.mod`]) {
+    if (!allPaths.includes(name)) continue;
+    const content = await gh.getFile(owner, repo, name, baseSha);
+    if (content) {
+      manifest = { path: name, content: content.slice(0, 4000) };
+      break;
+    }
+  }
+
+  let recentCommits: CommitSummary[] = [];
+  const suspectDiffs: RepoContext["suspectDiffs"] = [];
+  try {
+    recentCommits = await gh.listCommits(owner, repo, { sha: baseSha, perPage: 10 });
+    // The most recent change to the failing file is the #1 regression suspect.
+    const cutoff = Date.now() - RECENT_COMMIT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+    for (const file of files.slice(0, 2)) {
+      const [latest] = await gh.listCommits(owner, repo, { sha: baseSha, path: file.path, perPage: 1 });
+      if (!latest || (latest.date && new Date(latest.date).getTime() < cutoff)) continue;
+      const detail = await gh.getCommit(owner, repo, latest.sha);
+      const patch = detail.files.find((f) => f.filename === file.path)?.patch;
+      if (patch) {
+        suspectDiffs.push({
+          sha: latest.sha,
+          message: latest.message,
+          author: latest.author,
+          date: latest.date,
+          path: file.path,
+          patch: patch.slice(0, 8000),
+        });
+      }
+    }
+  } catch (err) {
+    logger.warn("could not load commit history", { err });
+  }
+
+  return { baseSha, files, allPaths, recentCommits, suspectDiffs, manifest, notes };
+}
