@@ -1,0 +1,30 @@
+# hotfix (CLI)
+
+Catch crashes from any command, report them to your [Hotfix](https://github.com/101xAnshu/hotfix)
+instance, and optionally let your own coding agent fix them on the spot.
+
+```bash
+npx hotfix init --url https://hotfix.example.com --key hf_xxx
+npx hotfix run -- npm run dev
+```
+
+## Commands
+
+| Command | Description |
+| --- | --- |
+| `hotfix init [--url] [--key] [--env]` | Verify the ingest key and save a git-ignored `.hotfixrc` |
+| `hotfix run [options] -- <command>` | Run a command with output passed through unchanged; detect and report crashes |
+| `<logs> \| hotfix pipe [--service] [--quiet]` | Report errors from any log stream (docker, kubectl, journalctl, files) |
+| `hotfix test` | Send a sample error to check the pipeline |
+
+## Options
+
+- `--fix-with claude|codex`: hand each new crash to Claude Code (`claude -p`, edits only) or Codex (`codex exec --full-auto`). Uses your own install and subscription. Fixes run one at a time.
+- `--no-report`: detect locally without sending anything.
+- `--env <name>`: environment label (default `development`).
+- `--url`, `--key`: override `.hotfixrc` and the `HOTFIX_URL` / `HOTFIX_KEY` environment variables.
+
+Config is resolved in this order: flags → env vars → nearest `.hotfixrc` → `~/.hotfixrc`.
+
+Stack traces from Node, Next.js, Bun, Python and Go are detected, including colored output and
+`docker compose`-style prefixes. Repeated crashes are de-duplicated for 60 seconds.
