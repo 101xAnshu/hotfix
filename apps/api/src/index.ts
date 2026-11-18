@@ -1,0 +1,25 @@
+import { prisma } from "@hotfix/db";
+import { createApp } from "./app";
+import { env } from "./config/env";
+import { logger } from "./lib/logger";
+
+const app = createApp();
+const server = app.listen(env.API_PORT, () => {
+  logger.info(`hotfix api listening on http://localhost:${env.API_PORT}`);
+});
+
+let stopWorker: (() => Promise<void>) | undefined;
+if (env.RUN_WORKER_IN_PROCESS) {
+  const { startWorker } = await import("./modules/jobs/worker");
+  stopWorker = startWorker();
+}
+
+async function shutdown(signal: string) {
+  logger.info(`received ${signal}, shutting down`);
+  server.close();
+  await stopWorker?.();
+  await prisma.$disconnect();
+  process.exit(0);
+}
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
