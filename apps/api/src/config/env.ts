@@ -1,0 +1,43 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0", ""])
+  .optional()
+  .transform((v) => v === "true" || v === "1");
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  API_PORT: z.coerce.number().int().positive().default(4000),
+  APP_URL: z.url().default("http://localhost:3000"),
+  ENCRYPTION_KEY: z.string().min(32, "ENCRYPTION_KEY must be at least 32 characters"),
+  SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
+  ALLOW_SIGNUP: bool.default(true),
+  RUN_WORKER_IN_PROCESS: bool.default(true),
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+export type Env = z.infer<typeof schema>;
+
+function load(): Env {
+  const parsed = schema.safeParse({
+    ...process.env,
+    // Treat unset booleans as their defaults rather than "false".
+    ALLOW_SIGNUP: process.env.ALLOW_SIGNUP ?? "true",
+    RUN_WORKER_IN_PROCESS: process.env.RUN_WORKER_IN_PROCESS ?? "true",
+  });
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  • ${i.path.join(".")}: ${i.message}`).join("\n");
+    console.error(`\n✖ Invalid environment configuration:\n${issues}\n\nSee .env.example\n`);
+    process.exit(1);
+  }
+  return parsed.data;
+}
+
+export const env = load();
+
+export const isProd = env.NODE_ENV === "production";
+export const appUrl = env.APP_URL.replace(/\/+$/, "");
+/** True when APP_URL is reachable from the internet (affects Telegram URL buttons etc). */
+export const isPublicAppUrl = !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(appUrl);
