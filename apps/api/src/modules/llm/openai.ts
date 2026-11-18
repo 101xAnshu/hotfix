@@ -1,0 +1,119 @@
+import { type Diagnosis, diagnosisSchema, type LlmProvider } from "@hotfix/shared";
+import OpenAI from "openai";
+import { zodResponseFormat } from "openai/helpers/zod";
+import { z } from "zod";
+import { appUrl } from "../../config/env";
+import { type DiagnoseRequest, type DiagnoseResult, type LlmClient, LlmError } from "./types";
+
+const OPENROUTER_URL = "https://openrouter.ai/api/v1";
+
+/** Pull a JSON object out of a model reply that may include prose or ``` fences. */
+export function extractJson(text: string): unknown {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+  const candidate = fenced?.[1] ?? text;
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start === -1 || end <= start) throw new LlmError("The model did not return JSON", true);
+  try {
+    return JSON.parse(candidate.slice(start, end + 1));
+  } catch {
+    throw new LlmError("The model returned malformed JSON", true);
+  }
+}
+
+/** OpenAI, OpenRouter and any OpenAI-compatible server (Ollama, LM Studio, vLLM, Groq, Together…). */
+export class OpenAiCompatibleLlm implements LlmClient {
+  private readonly client: OpenAI;
+
+  constructor(
+    readonly provider: Exclude<LlmProvider, "anthropic">,
+    readonly model: string,
+    apiKey: string | null,
+    baseUrl?: string | null,
+  ) {
+    const baseURL = provider === "openrouter" ? baseUrl || OPENROUTER_URL : baseUrl || undefined;
+    this.client = new OpenAI({
+      apiKey: apiKey || "not-needed",
+      baseURL,
+      maxRetries: 2,
+      timeout: 10 * 60 * 1000,
+      defaultHeaders: provider === "openrouter" ? { "HTTP-Referer": appUrl, "X-Title": "Hotfix" } : undefined,
+    });
+  }
+
+  private async complete(req: DiagnoseRequest, mode: "schema" | "json" | "text") {
+    const system =
+      mode === "schema"
+        ? req.system
+        : `${req.system}\n\nRespond with ONLY a JSON object (no prose, no code fences) matching this JSON Schema:\n${JSON.stringify(
+            z.toJSONSchema(diagnosisSchema),
+          )}`;
+    return this.client.chat.completions.create({
+      model: this.model,
+      messages: [{ role: "system", content: system }, ...req.messages],
+      ...(this.provider === "openai" ? { max_completion_tokens: 16000 } : { max_tokens: 16000 }),
+      ...(mode === "schema"
+        ? { response_format: zodResponseFormat(diagnosisSchema, "diagnosis") }
+        : mode === "json"
+          ? { response_format: { type: "json_object" as const } }
+          : {}),
+    });
+  }
+
+  async diagnose(req: DiagnoseRequest): Promise<DiagnoseResult> {
+    // Not every OpenAI-compatible server supports strict JSON schema — degrade gracefully.
+    const modes: ("schema" | "json" | "text")[] = ["schema", "json", "text"];
+    let lastError: unknown;
+    for (const mode of modes) {
+      let completion: OpenAI.Chat.Completions.ChatCompletion;
+      try {
+        completion = await this.complete(req, mode);
+      } catch (err) {
+        if (err instanceof OpenAI.AuthenticationError) throw new LlmError(`${this.provider} rejected the API key`);
+        if (err instanceof OpenAI.NotFoundError) throw new LlmError(`Unknown model "${this.model}"`);
+        if (err instanceof OpenAI.RateLimitError) throw new LlmError("Provider rate limit hit", true);
+        if (err instanceof OpenAI.APIConnectionError) throw new LlmError(`Provider unreachable: ${err.message}`, true);
+        if (err instanceof OpenAI.BadRequestError || err instanceof OpenAI.UnprocessableEntityError) {
+          lastError = err;
+          continue; // response_format probably unsupported — try the next mode
+        }
+        throw err;
+      }
+      const choice = completion.choices[0];
+      if (choice?.message.refusal) throw new LlmError("The model declined to analyze this incident");
+      if (choice?.finish_reason === "length") throw new LlmError("The model ran out of output tokens", true);
+      const text = choice?.message.content ?? "";
+      const parsed = diagnosisSchema.safeParse(mode === "schema" ? safeJson(text) : extractJson(text));
+      if (!parsed.success) {
+        lastError = new LlmError(`Diagnosis did not match the schema: ${parsed.error.issues[0]?.message}`, true);
+        continue;
+      }
+      const diagnosis: Diagnosis = parsed.data;
+      return {
+        diagnosis,
+        rawText: JSON.stringify(diagnosis),
+        usage: {
+          inputTokens: completion.usage?.prompt_tokens ?? 0,
+          outputTokens: completion.usage?.completion_tokens ?? 0,
+        },
+        model: completion.model || this.model,
+      };
+    }
+    if (lastError instanceof LlmError) throw lastError;
+    throw new LlmError(
+      `Provider rejected the request: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+    );
+  }
+
+  async ping(): Promise<void> {
+    await this.client.models.list();
+  }
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return extractJson(text);
+  }
+}
