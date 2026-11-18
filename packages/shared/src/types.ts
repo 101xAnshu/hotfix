@@ -44,6 +44,9 @@ export interface ProjectDTO {
   environments: string[];
   ignorePatterns: string[];
   pathPrefix: string;
+  vercelVerifyToken: string | null;
+  hasVercelSecret: boolean;
+  hasSentrySecret: boolean;
   createdAt: string;
   openIncidents: number;
   lastEventAt: string | null;

@@ -1,0 +1,122 @@
+import { type Project, prisma } from "@hotfix/db";
+import { type CreateProjectInput, type ProjectDTO, slugify, type UpdateProjectInput } from "@hotfix/shared";
+import { randomToken } from "../../lib/crypto";
+import { badRequest, conflict, notFound } from "../../lib/errors";
+
+export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
+  return {
+    id: p.id,
+    name: p.name,
+    slug: p.slug,
+    repoOwner: p.repoOwner,
+    repoName: p.repoName,
+    defaultBranch: p.defaultBranch,
+    ingestKey: p.ingestKey,
+    autoAnalyze: p.autoAnalyze,
+    autoOpenPr: p.autoOpenPr,
+    draftPr: p.draftPr,
+    environments: p.environments,
+    ignorePatterns: p.ignorePatterns,
+    pathPrefix: p.pathPrefix,
+    vercelVerifyToken: p.vercelVerifyToken,
+    hasVercelSecret: !!p.vercelSecret,
+    hasSentrySecret: !!p.sentrySecret,
+    createdAt: p.createdAt.toISOString(),
+    openIncidents,
+    lastEventAt: p.lastEventAt?.toISOString() ?? null,
+  };
+}
+
+const newIngestKey = () => `hf_${randomToken(24)}`;
+
+async function uniqueSlug(workspaceId: string, name: string, excludeId?: string) {
+  const base = slugify(name);
+  for (let i = 0; i < 50; i++) {
+    const slug = i === 0 ? base : `${base}-${i + 1}`;
+    const taken = await prisma.project.findFirst({ where: { workspaceId, slug, NOT: excludeId ? { id: excludeId } : undefined } });
+    if (!taken) return slug;
+  }
+  return `${base}-${randomToken(3).toLowerCase()}`;
+}
+
+async function openCounts(projectIds: string[]) {
+  const rows = await prisma.incident.groupBy({
+    by: ["projectId"],
+    where: { projectId: { in: projectIds }, status: "open" },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((r) => [r.projectId, r._count._all]));
+}
+
+export async function listProjects(workspaceId: string): Promise<ProjectDTO[]> {
+  const projects = await prisma.project.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } });
+  const counts = await openCounts(projects.map((p) => p.id));
+  return projects.map((p) => toProjectDTO(p, counts.get(p.id) ?? 0));
+}
+
+export async function getProject(workspaceId: string, id: string): Promise<Project> {
+  const project = await prisma.project.findFirst({ where: { id, workspaceId } });
+  if (!project) throw notFound("Project");
+  return project;
+}
+
+export async function getProjectDTO(workspaceId: string, id: string): Promise<ProjectDTO> {
+  const project = await getProject(workspaceId, id);
+  const counts = await openCounts([project.id]);
+  return toProjectDTO(project, counts.get(project.id) ?? 0);
+}
+
+export async function createProject(workspaceId: string, input: CreateProjectInput): Promise<ProjectDTO> {
+  const dup = await prisma.project.findFirst({
+    where: { workspaceId, repoOwner: input.repoOwner, repoName: input.repoName },
+  });
+  if (dup) throw conflict(`${input.repoOwner}/${input.repoName} is already connected as "${dup.name}"`);
+  const project = await prisma.project.create({
+    data: {
+      workspaceId,
+      name: input.name,
+      slug: await uniqueSlug(workspaceId, input.name),
+      repoOwner: input.repoOwner,
+      repoName: input.repoName,
+      defaultBranch: input.defaultBranch ?? "main",
+      ingestKey: newIngestKey(),
+    },
+  });
+  return toProjectDTO(project);
+}
+
+export async function updateProject(workspaceId: string, id: string, input: UpdateProjectInput): Promise<ProjectDTO> {
+  const existing = await getProject(workspaceId, id);
+  for (const pattern of input.ignorePatterns ?? []) {
+    if (pattern.startsWith("/") && pattern.endsWith("/") && pattern.length > 2) {
+      try {
+        new RegExp(pattern.slice(1, -1));
+      } catch {
+        throw badRequest(`Invalid regex in ignore patterns: ${pattern}`);
+      }
+    }
+  }
+  const project = await prisma.project.update({
+    where: { id: existing.id },
+    data: {
+      ...input,
+      slug: input.name && input.name !== existing.name ? await uniqueSlug(workspaceId, input.name, id) : undefined,
+      pathPrefix: input.pathPrefix?.replace(/^\/+|\/+$/g, ""),
+      vercelVerifyToken: input.vercelVerifyToken === "" ? null : input.vercelVerifyToken,
+      vercelSecret: input.vercelSecret === "" ? null : input.vercelSecret,
+      sentrySecret: input.sentrySecret === "" ? null : input.sentrySecret,
+    },
+  });
+  return getProjectDTO(workspaceId, project.id);
+}
+
+export async function rotateIngestKey(workspaceId: string, id: string): Promise<ProjectDTO> {
+  await getProject(workspaceId, id);
+  await prisma.project.update({ where: { id }, data: { ingestKey: newIngestKey() } });
+  return getProjectDTO(workspaceId, id);
+}
+
+export async function deleteProject(workspaceId: string, id: string) {
+  await getProject(workspaceId, id);
+  await prisma.project.delete({ where: { id } });
+}

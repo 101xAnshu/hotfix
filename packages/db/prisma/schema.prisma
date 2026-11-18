@@ -181,6 +181,12 @@ model Project {
   ignorePatterns String[]   @default([])
   /// Monorepo sub-folder the deployed app lives in (e.g. "apps/web").
   pathPrefix     String     @default("")
+  /// Value Vercel asks the drain endpoint to echo in `x-vercel-verify`.
+  vercelVerifyToken String?
+  /// Optional secret to verify `x-vercel-signature` (HMAC-SHA1).
+  vercelSecret   String?
+  /// Optional Sentry integration client secret to verify `sentry-hook-signature`.
+  sentrySecret   String?
   lastEventAt    DateTime?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt

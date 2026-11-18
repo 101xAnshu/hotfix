@@ -1,0 +1,165 @@
+import { type Incident, Prisma, type Project, prisma } from "@hotfix/db";
+import { formatShortId, type IngestResultDTO, MAX_EVENTS_PER_INCIDENT, truncate } from "@hotfix/shared";
+import { fingerprint, formatCulprit, type NormalizedEvent, topFrame } from "@hotfix/shared/logs";
+import { appUrl } from "../../config/env";
+import { logger } from "../../lib/logger";
+import { logActivity } from "../activity/activity.service";
+import { enqueue } from "../jobs/queue";
+
+function matchesIgnore(message: string, patterns: string[]): boolean {
+  return patterns.some((p) => {
+    if (p.length > 2 && p.startsWith("/") && p.endsWith("/")) {
+      try {
+        return new RegExp(p.slice(1, -1), "i").test(message);
+      } catch {
+        return false;
+      }
+    }
+    return message.toLowerCase().includes(p.toLowerCase());
+  });
+}
+
+export function shouldIgnore(project: Pick<Project, "environments" | "ignorePatterns">, event: NormalizedEvent): boolean {
+  if (event.level !== "error" && event.level !== "fatal") return true;
+  if (project.environments.length > 0 && event.environment && !project.environments.includes(event.environment)) {
+    return true;
+  }
+  return matchesIgnore(`${event.errorType ?? ""}: ${event.message}`, project.ignorePatterns);
+}
+
+export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "message">): string {
+  const first = event.message.split("\n")[0]!.trim();
+  return truncate(event.errorType ? `${event.errorType}: ${first}` : first, 140);
+}
+
+type Outcome = { incident: Incident; isNew: boolean; regressed: boolean };
+
+async function upsertIncident(project: Project, event: NormalizedEvent, fp: string): Promise<Outcome> {
+  const existing = await prisma.incident.findUnique({
+    where: { projectId_fingerprint: { projectId: project.id, fingerprint: fp } },
+  });
+
+  if (existing) {
+    const regressed = existing.status === "resolved";
+    const incident = await prisma.incident.update({
+      where: { id: existing.id },
+      data: {
+        occurrences: { increment: 1 },
+        lastSeenAt: event.occurredAt > existing.lastSeenAt ? event.occurredAt : existing.lastSeenAt,
+        environment: event.environment ?? existing.environment,
+        ...(regressed
+          ? { status: "open", resolvedAt: null, stage: project.autoAnalyze ? "queued" : "idle" }
+          : {}),
+      },
+    });
+    return { incident, isNew: false, regressed };
+  }
+
+  try {
+    const incident = await prisma.$transaction(async (tx) => {
+      const ws = await tx.workspace.update({
+        where: { id: project.workspaceId },
+        data: { incidentSeq: { increment: 1 } },
+        select: { incidentSeq: true },
+      });
+      return tx.incident.create({
+        data: {
+          workspaceId: project.workspaceId,
+          projectId: project.id,
+          seq: ws.incidentSeq,
+          fingerprint: fp,
+          title: incidentTitle(event),
+          errorType: event.errorType,
+          message: truncate(event.message, 4000),
+          culprit: formatCulprit(topFrame(event.frames)),
+          severity: event.level === "fatal" ? "high" : "medium",
+          environment: event.environment,
+          stage: project.autoAnalyze ? "queued" : "idle",
+          firstSeenAt: event.occurredAt,
+          lastSeenAt: event.occurredAt,
+        },
+      });
+    });
+    return { incident, isNew: true, regressed: false };
+  } catch (err) {
+    // Two requests raced to create the same incident — fall back to the update path.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return upsertIncident(project, event, fp);
+    }
+    throw err;
+  }
+}
+
+async function pruneEvents(incidentId: string) {
+  const stale = await prisma.event.findMany({
+    where: { incidentId },
+    orderBy: { occurredAt: "desc" },
+    skip: MAX_EVENTS_PER_INCIDENT,
+    select: { id: true },
+  });
+  if (stale.length) await prisma.event.deleteMany({ where: { id: { in: stale.map((e) => e.id) } } });
+}
+
+/** Group, store and kick off the pipeline for a batch of normalized events. */
+export async function ingestEvents(project: Project, events: NormalizedEvent[]): Promise<IngestResultDTO> {
+  const result: IngestResultDTO = { accepted: 0, ignored: 0, incidents: [] };
+  const seen = new Map<string, IngestResultDTO["incidents"][number]>();
+
+  for (const event of events) {
+    if (shouldIgnore(project, event)) {
+      result.ignored++;
+      continue;
+    }
+    const fp = fingerprint(event);
+    const { incident, isNew, regressed } = await upsertIncident(project, event, fp);
+
+    await prisma.event.create({
+      data: {
+        incidentId: incident.id,
+        projectId: project.id,
+        level: event.level,
+        source: event.source,
+        message: truncate(event.message, 20_000),
+        errorType: event.errorType,
+        stack: event.stack ? truncate(event.stack, 100_000) : null,
+        frames: event.frames.slice(0, 100) as unknown as Prisma.InputJsonValue,
+        environment: event.environment,
+        release: event.release,
+        service: event.service,
+        url: event.url,
+        metadata: event.metadata as Prisma.InputJsonValue,
+        occurredAt: event.occurredAt,
+      },
+    });
+    result.accepted++;
+
+    if (isNew) {
+      await logActivity(incident.id, "incident.created", `First seen via ${event.source}`);
+      if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
+      else await enqueue("notify", { incidentId: incident.id, kind: "new" });
+    } else if (regressed) {
+      await logActivity(incident.id, "incident.regressed", "Seen again after being resolved");
+      if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
+      else await enqueue("notify", { incidentId: incident.id, kind: "regressed" });
+    } else if (incident.occurrences % 25 === 0) {
+      await pruneEvents(incident.id);
+    }
+
+    const prev = seen.get(incident.id);
+    seen.set(incident.id, {
+      id: incident.id,
+      shortId: formatShortId(incident.seq),
+      isNew: (prev?.isNew ?? false) || isNew,
+      url: `${appUrl}/incidents/${incident.id}`,
+    });
+  }
+
+  if (result.accepted > 0) {
+    await prisma.project.update({ where: { id: project.id }, data: { lastEventAt: new Date() } });
+  }
+  result.incidents = [...seen.values()];
+  if (result.accepted || result.ignored) {
+    logger.debug("ingested", { project: project.slug, accepted: result.accepted, ignored: result.ignored });
+  }
+  return result;
+}

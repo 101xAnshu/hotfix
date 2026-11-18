@@ -48,6 +48,9 @@ export const updateProjectSchema = z.object({
   environments: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   ignorePatterns: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
   pathPrefix: z.string().trim().max(200).optional(),
+  vercelVerifyToken: z.string().trim().max(200).nullable().optional(),
+  vercelSecret: z.string().trim().max(200).nullable().optional(),
+  sentrySecret: z.string().trim().max(200).nullable().optional(),
 });
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 
