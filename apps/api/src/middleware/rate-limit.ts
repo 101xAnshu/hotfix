@@ -8,7 +8,7 @@ interface Bucket {
 
 /**
  * In-memory token bucket. Good enough for a single self-hosted instance;
- * swap for Redis if you run several API replicas.
+ * swap for Redis if you run several API instances.
  */
 export function rateLimit(opts: {
   /** Requests allowed per window. */

@@ -104,6 +104,7 @@ export function IncidentReplay() {
     setStep(-1);
   }, [active]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `typed` re-arms the timer after every typing tick
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setTyped(s.stack.length);
