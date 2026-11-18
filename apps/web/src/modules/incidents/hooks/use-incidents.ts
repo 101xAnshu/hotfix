@@ -28,7 +28,9 @@ export function useIncidents(filters: IncidentQuery, opts: { limit?: number } = 
     queryKey: qk.incidents({ ...filters, limit: opts.limit }),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
-      api.get<Paginated<IncidentSummaryDTO>>(`/incidents${qs({ ...filters, cursor: pageParam, limit: opts.limit ?? 25 })}`),
+      api.get<Paginated<IncidentSummaryDTO>>(
+        `/incidents${qs({ ...filters, cursor: pageParam, limit: opts.limit ?? 25 })}`,
+      ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     // Keep the list live while Hotfix is working on something.
     refetchInterval: (query) =>
@@ -39,20 +41,27 @@ export function useIncidents(filters: IncidentQuery, opts: { limit?: number } = 
 export function useIncident(id: string) {
   return useQuery({
     queryKey: qk.incident(id),
-    queryFn: () => api.get<{ incident: IncidentDetailDTO }>(`/incidents/${id}`).then((r) => r.incident),
-    refetchInterval: (query) => (query.state.data && isWorking(query.state.data.stage) ? 2000 : 15_000),
+    queryFn: () =>
+      api.get<{ incident: IncidentDetailDTO }>(`/incidents/${id}`).then((r) => r.incident),
+    refetchInterval: (query) =>
+      query.state.data && isWorking(query.state.data.stage) ? 2000 : 15_000,
   });
 }
 
 export function useIncidentEvents(id: string, enabled = true) {
   return useQuery({
     queryKey: qk.incidentEvents(id),
-    queryFn: () => api.get<{ events: EventDTO[] }>(`/incidents/${id}/events?limit=25`).then((r) => r.events),
+    queryFn: () =>
+      api.get<{ events: EventDTO[] }>(`/incidents/${id}/events?limit=25`).then((r) => r.events),
     enabled,
   });
 }
 
-function useIncidentMutation<TVars>(id: string, fn: (vars: TVars) => Promise<{ incident: IncidentDetailDTO }>, success?: string) {
+function useIncidentMutation<TVars>(
+  id: string,
+  fn: (vars: TVars) => Promise<{ incident: IncidentDetailDTO }>,
+  success?: string,
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -66,7 +75,11 @@ function useIncidentMutation<TVars>(id: string, fn: (vars: TVars) => Promise<{ i
 }
 
 export function useSetIncidentStatus(id: string) {
-  return useIncidentMutation(id, (status: IncidentStatus) => api.patch(`/incidents/${id}`, { status }), undefined);
+  return useIncidentMutation(
+    id,
+    (status: IncidentStatus) => api.patch(`/incidents/${id}`, { status }),
+    undefined,
+  );
 }
 
 export function useReanalyze(id: string) {
@@ -74,7 +87,11 @@ export function useReanalyze(id: string) {
 }
 
 export function useOpenPullRequest(id: string) {
-  return useIncidentMutation(id, () => api.post(`/incidents/${id}/fix/open-pr`), "Opening a pull request…");
+  return useIncidentMutation(
+    id,
+    () => api.post(`/incidents/${id}/fix/open-pr`),
+    "Opening a pull request…",
+  );
 }
 
 export function useMergeFix(id: string) {

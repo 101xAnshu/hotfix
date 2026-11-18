@@ -3,17 +3,25 @@ import { cn } from "@/lib/utils";
 
 const STAGE: Record<IncidentStage, { label: string; className: string; pulse?: boolean }> = {
   queued: { label: "Queued", className: "border-border-strong text-muted-foreground", pulse: true },
-  analyzing: { label: "Analyzing", className: "border-warning/50 text-warning bg-warning/10", pulse: true },
+  analyzing: {
+    label: "Analyzing",
+    className: "border-warning/50 text-warning bg-warning/10",
+    pulse: true,
+  },
   diagnosed: { label: "Diagnosed", className: "border-info/50 text-info bg-info/10" },
   fixing: { label: "Opening PR", className: "border-mint/50 text-mint bg-mint/10", pulse: true },
   fix_ready: { label: "Patch ready", className: "border-mint/50 text-mint bg-mint/10" },
   pr_open: { label: "PR open", className: "border-mint/60 text-mint bg-mint/15" },
   merged: { label: "Merged", className: "border-mint text-primary-foreground bg-mint" },
-  failed: { label: "Needs you", className: "border-destructive/50 text-destructive bg-destructive/10" },
+  failed: {
+    label: "Needs you",
+    className: "border-destructive/50 text-destructive bg-destructive/10",
+  },
   idle: { label: "New", className: "border-border-strong text-muted-foreground" },
 };
 
-const base = "inline-flex h-5 items-center gap-1.5 border px-1.5 font-mono text-[10.5px] uppercase tracking-wide whitespace-nowrap";
+const base =
+  "inline-flex h-5 items-center gap-1.5 border px-1.5 font-mono text-[10.5px] uppercase tracking-wide whitespace-nowrap";
 
 export function StageBadge({ stage, className }: { stage: IncidentStage; className?: string }) {
   const s = STAGE[stage];

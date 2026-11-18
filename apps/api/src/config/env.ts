@@ -28,7 +28,9 @@ function load(): Env {
     RUN_WORKER_IN_PROCESS: process.env.RUN_WORKER_IN_PROCESS ?? "true",
   });
   if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `  • ${i.path.join(".")}: ${i.message}`).join("\n");
+    const issues = parsed.error.issues
+      .map((i) => `  • ${i.path.join(".")}: ${i.message}`)
+      .join("\n");
     console.error(`\n✖ Invalid environment configuration:\n${issues}\n\nSee .env.example\n`);
     process.exit(1);
   }

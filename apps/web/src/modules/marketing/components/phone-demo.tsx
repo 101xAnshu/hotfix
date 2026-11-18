@@ -5,7 +5,9 @@ function TelegramMessage() {
   return (
     <div className="mx-auto w-[300px] border border-border-strong bg-[#0e1621] p-2.5 shadow-2xl sm:w-[320px]">
       <div className="mb-2 flex items-center gap-2 border-b border-white/5 px-1 pb-2">
-        <div className="flex size-7 items-center justify-center bg-mint text-[11px] font-semibold text-primary-foreground">HF</div>
+        <div className="flex size-7 items-center justify-center bg-mint text-[11px] font-semibold text-primary-foreground">
+          HF
+        </div>
         <div className="leading-tight">
           <div className="text-[13px] text-white">Hotfix</div>
           <div className="text-[10px] text-[#6c7883]">bot</div>
@@ -17,13 +19,19 @@ function TelegramMessage() {
           🩹 <b>Fix ready to merge</b>
         </div>
         <div className="font-semibold">HF-03K · Checkout crashes on empty cart</div>
-        <div className="text-[11.5px] italic text-[#8a9aa9]">acme-shop · production · 214 events · high</div>
+        <div className="text-[11.5px] italic text-[#8a9aa9]">
+          acme-shop · production · 214 events · high
+        </div>
         <div className="mt-2.5 font-semibold">Root cause</div>
         <div className="text-[#c8d1d9]">
-          <code className="bg-black/30 px-1 text-[11.5px]">calcTotal()</code> reduces <code className="bg-black/30 px-1 text-[11.5px]">cart.items</code> without
-          an initial value, so an empty cart throws. Introduced in <code className="bg-black/30 px-1 text-[11.5px]">7c1e9a</code>.
+          <code className="bg-black/30 px-1 text-[11.5px]">calcTotal()</code> reduces{" "}
+          <code className="bg-black/30 px-1 text-[11.5px]">cart.items</code> without an initial
+          value, so an empty cart throws. Introduced in{" "}
+          <code className="bg-black/30 px-1 text-[11.5px]">7c1e9a</code>.
         </div>
-        <div className="mt-2.5 bg-black/25 px-1.5 py-1 font-mono text-[11px] text-[#9fb4c4]">PR #318 · +1 −1 in 1 file · 94% confidence</div>
+        <div className="mt-2.5 bg-black/25 px-1.5 py-1 font-mono text-[11px] text-[#9fb4c4]">
+          PR #318 · +1 −1 in 1 file · 94% confidence
+        </div>
         <div className="mt-1 text-right text-[10px] text-[#6c7883]">03:12 ✓✓</div>
       </div>
       <div className="mt-1 grid grid-cols-2 gap-1 text-[12px] text-white">
@@ -48,8 +56,9 @@ export function PhoneDemo() {
             Tap merge. Go back to sleep.
           </h2>
           <p className="mt-5 max-w-[460px] text-[16px] leading-relaxed text-muted-foreground">
-            Every incident lands in Telegram, Slack or Discord with the root cause, the patch size and a confidence score.
-            Merge, dismiss or open the PR in one tap — buttons work even when Hotfix runs on your laptop, no tunnel needed.
+            Every incident lands in Telegram, Slack or Discord with the root cause, the patch size
+            and a confidence score. Merge, dismiss or open the PR in one tap — buttons work even
+            when Hotfix runs on your laptop, no tunnel needed.
           </p>
           <dl className="mt-10 grid max-w-[460px] grid-cols-3 border border-border">
             {[

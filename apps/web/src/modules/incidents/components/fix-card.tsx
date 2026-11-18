@@ -38,7 +38,8 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
 
   if (!fix || fix.status === "dismissed") return null;
 
-  const busy = openPr.isPending || merge.isPending || dismiss.isPending || incident.stage === "fixing";
+  const busy =
+    openPr.isPending || merge.isPending || dismiss.isPending || incident.stage === "fixing";
 
   return (
     <section className="border border-mint/30 bg-card">
@@ -46,11 +47,19 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
         <h2 className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
           <BandaidsIcon className="size-4 text-mint" /> Proposed fix
           {fix.prNumber && <span className="text-mint">· PR #{fix.prNumber}</span>}
-          {fix.status === "merged" && <span className="bg-mint px-1.5 text-primary-foreground">merged</span>}
+          {fix.status === "merged" && (
+            <span className="bg-mint px-1.5 text-primary-foreground">merged</span>
+          )}
           {fix.status === "closed" && <span className="text-faint">· closed</span>}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <Toggle size="sm" pressed={wrap} onPressedChange={toggleWrap} aria-label="Wrap lines" title="Wrap lines">
+          <Toggle
+            size="sm"
+            pressed={wrap}
+            onPressedChange={toggleWrap}
+            aria-label="Wrap lines"
+            title="Wrap lines"
+          >
             <TextAlignLeftIcon />
           </Toggle>
           {fix.prUrl && (
@@ -78,14 +87,17 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Keep it</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => dismiss.mutate(undefined)}>Dismiss</AlertDialogAction>
+                  <AlertDialogAction onClick={() => dismiss.mutate(undefined)}>
+                    Dismiss
+                  </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
           )}
           {(fix.status === "ready" || fix.status === "failed") && (
             <Button size="sm" onClick={() => openPr.mutate(undefined)} disabled={busy}>
-              {busy ? <Spinner /> : <GitPullRequestIcon />} {incident.stage === "fixing" ? "Opening PR…" : "Open pull request"}
+              {busy ? <Spinner /> : <GitPullRequestIcon />}{" "}
+              {incident.stage === "fixing" ? "Opening PR…" : "Open pull request"}
             </Button>
           )}
           {fix.status === "pr_open" && (
@@ -99,7 +111,8 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Squash-merge PR #{fix.prNumber}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This merges into <span className="font-mono">{incident.repo.defaultBranch}</span> on{" "}
+                    This merges into{" "}
+                    <span className="font-mono">{incident.repo.defaultBranch}</span> on{" "}
                     <span className="font-mono">
                       {incident.repo.owner}/{incident.repo.name}
                     </span>{" "}
@@ -108,7 +121,9 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => merge.mutate(undefined)}>Merge</AlertDialogAction>
+                  <AlertDialogAction onClick={() => merge.mutate(undefined)}>
+                    Merge
+                  </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
@@ -116,7 +131,11 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
         </div>
       </div>
       <div className="space-y-4 p-5">
-        {fix.error && <p className="border-l-2 border-destructive bg-destructive/[0.06] px-3 py-2 text-sm text-destructive">{fix.error}</p>}
+        {fix.error && (
+          <p className="border-l-2 border-destructive bg-destructive/[0.06] px-3 py-2 text-sm text-destructive">
+            {fix.error}
+          </p>
+        )}
         {fix.explanation && <MarkdownText text={fix.explanation} />}
         {fix.diff && <DiffViewer diff={fix.diff} wrap={wrap} />}
         {fix.branch && (

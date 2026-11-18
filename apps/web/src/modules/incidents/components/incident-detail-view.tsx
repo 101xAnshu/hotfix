@@ -34,7 +34,9 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
       <dt className="shrink-0 font-mono text-[10.5px] uppercase text-faint">{label}</dt>
-      <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">{children}</dd>
+      <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">
+        {children}
+      </dd>
     </div>
   );
 }
@@ -59,7 +61,11 @@ export function IncidentDetailView() {
     return (
       <Empty className="py-24">
         <EmptyHeader>
-          <EmptyTitle>{error instanceof ApiError && error.status === 404 ? "Incident not found" : "Couldn't load incident"}</EmptyTitle>
+          <EmptyTitle>
+            {error instanceof ApiError && error.status === 404
+              ? "Incident not found"
+              : "Couldn't load incident"}
+          </EmptyTitle>
           <EmptyDescription>
             <Link href="/incidents" className="text-mint">
               Back to incidents
@@ -85,17 +91,29 @@ export function IncidentDetailView() {
           <div className="min-w-0">
             <h1 className="heading-section text-[26px] break-words">{incident.title}</h1>
             <p className="mt-2 font-mono text-xs break-all text-muted-foreground">
-              {incident.errorType && <span className="text-destructive">{incident.errorType}: </span>}
+              {incident.errorType && (
+                <span className="text-destructive">{incident.errorType}: </span>
+              )}
               {incident.message.split("\n")[0]}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {incident.status === "open" ? (
-              <Button variant="outline" size="sm" onClick={() => setStatus.mutate("resolved")} disabled={setStatus.isPending}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setStatus.mutate("resolved")}
+                disabled={setStatus.isPending}
+              >
                 <CheckCircleIcon /> Resolve
               </Button>
             ) : (
-              <Button variant="outline" size="sm" onClick={() => setStatus.mutate("open")} disabled={setStatus.isPending}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setStatus.mutate("open")}
+                disabled={setStatus.isPending}
+              >
                 <ArrowCounterClockwiseIcon /> Reopen
               </Button>
             )}
@@ -114,7 +132,9 @@ export function IncidentDetailView() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
-                  onSelect={() => del.mutate(incident.id, { onSuccess: () => router.push("/incidents") })}
+                  onSelect={() =>
+                    del.mutate(incident.id, { onSuccess: () => router.push("/incidents") })
+                  }
                 >
                   <TrashIcon /> Delete incident
                 </DropdownMenuItem>
@@ -147,18 +167,26 @@ export function IncidentDetailView() {
               <DetailRow label="Last seen">{timeAgo(incident.lastSeenAt)}</DetailRow>
               <DetailRow label="Environment">{incident.environment ?? "—"}</DetailRow>
               <DetailRow label="Source">{latest?.source ?? "—"}</DetailRow>
-              {latest?.release && <DetailRow label="Release">{latest.release.slice(0, 12)}</DetailRow>}
+              {latest?.release && (
+                <DetailRow label="Release">{latest.release.slice(0, 12)}</DetailRow>
+              )}
               {incident.culprit && <DetailRow label="Culprit">{incident.culprit}</DetailRow>}
               <DetailRow label="Fingerprint">
                 <span className="inline-flex items-center gap-1">
                   {incident.fingerprint}
-                  <CopyButton value={incident.fingerprint} size="icon-xs" label="Copy fingerprint" />
+                  <CopyButton
+                    value={incident.fingerprint}
+                    size="icon-xs"
+                    label="Copy fingerprint"
+                  />
                 </span>
               </DetailRow>
             </dl>
           </section>
           <section className="border border-border bg-card">
-            <h2 className="border-b border-border px-4 py-3 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">Activity</h2>
+            <h2 className="border-b border-border px-4 py-3 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+              Activity
+            </h2>
             <div className="max-h-[520px] overflow-y-auto p-4 scrollbar-thin">
               <ActivityTimeline activity={incident.activity} />
             </div>

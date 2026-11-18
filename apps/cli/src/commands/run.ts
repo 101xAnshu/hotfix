@@ -14,7 +14,11 @@ import { LogWatcher, lineSplitter } from "../watcher";
 export async function run(args: ParsedArgs) {
   if (args.rest.length === 0) fail("Usage: hotfix run [--fix-with claude|codex] -- <command>");
   const command = args.rest.join(" ");
-  const cfg = resolveConfig({ url: str(args.flags, "url"), key: str(args.flags, "key"), env: str(args.flags, "env") });
+  const cfg = resolveConfig({
+    url: str(args.flags, "url"),
+    key: str(args.flags, "key"),
+    env: str(args.flags, "env"),
+  });
   const report = args.flags.report !== false && !!cfg.url && !!cfg.key;
   const fixWith = str(args.flags, "fix-with");
 
@@ -23,7 +27,9 @@ export async function run(args: ParsedArgs) {
     fail(`${fixWith} isn't installed or not on PATH. Install it or drop --fix-with.`);
   }
   if (!report && args.flags.report !== false) {
-    warn(`not reporting to Hotfix (run ${c.cyan("npx hotfix init")} or pass --url/--key). Crashes are still detected locally.`);
+    warn(
+      `not reporting to Hotfix (run ${c.cyan("npx hotfix init")} or pass --url/--key). Crashes are still detected locally.`,
+    );
   }
 
   const client = report ? new HotfixClient(cfg.url, cfg.key) : null;
@@ -31,7 +37,9 @@ export async function run(args: ParsedArgs) {
   let fixQueue = Promise.resolve();
 
   async function handle(err: DetectedError, fp: string) {
-    say(`caught ${c.red(err.errorType ?? "error")}${c.dim(":")} ${err.message.split("\n")[0]!.slice(0, 120)}`);
+    say(
+      `caught ${c.red(err.errorType ?? "error")}${c.dim(":")} ${err.message.split("\n")[0]!.slice(0, 120)}`,
+    );
     let incidentUrl: string | undefined;
     if (client) {
       try {
@@ -39,7 +47,9 @@ export async function run(args: ParsedArgs) {
         const inc = res.incidents[0];
         if (inc) {
           incidentUrl = inc.url;
-          say(`reported → ${c.bold(inc.shortId)}${inc.isNew ? c.mint(" (new)") : ""} ${c.dim(inc.url)}`);
+          say(
+            `reported → ${c.bold(inc.shortId)}${inc.isNew ? c.mint(" (new)") : ""} ${c.dim(inc.url)}`,
+          );
         } else if (res.ignored) {
           say(c.dim("ignored by the project's filters"));
         }
@@ -58,7 +68,11 @@ export async function run(args: ParsedArgs) {
   }
 
   const watcher = new LogWatcher((err, fp) => void handle(err, fp));
-  const child = spawn(command, { shell: true, stdio: ["inherit", "pipe", "pipe"], env: { ...process.env, FORCE_COLOR: process.env.FORCE_COLOR ?? "1" } });
+  const child = spawn(command, {
+    shell: true,
+    stdio: ["inherit", "pipe", "pipe"],
+    env: { ...process.env, FORCE_COLOR: process.env.FORCE_COLOR ?? "1" },
+  });
   const out = lineSplitter((text) => watcher.feed(text));
   const errOut = lineSplitter((text) => watcher.feed(text));
   child.stdout.on("data", (chunk: Buffer) => {

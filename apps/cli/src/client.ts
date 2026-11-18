@@ -13,13 +13,17 @@ export class HotfixClient {
 
   async verify(): Promise<{ name: string; repo: string }> {
     const res = await fetch(this.endpoint(), { signal: AbortSignal.timeout(10_000) });
-    if (res.status === 404) throw new Error("Unknown ingest key — copy it from the project's Connect tab");
+    if (res.status === 404)
+      throw new Error("Unknown ingest key — copy it from the project's Connect tab");
     if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
     const body = (await res.json()) as { project: { name: string; repo: string } };
     return body.project;
   }
 
-  async report(error: DetectedError, meta: { environment: string; service?: string; command?: string }): Promise<IngestResultDTO> {
+  async report(
+    error: DetectedError,
+    meta: { environment: string; service?: string; command?: string },
+  ): Promise<IngestResultDTO> {
     // Local absolute paths → repo-relative, so frames map cleanly onto the repository.
     const cwd = `${process.cwd().replace(/\\/g, "/")}/`;
     const relative = (s: string) => s.split(`file://${cwd}`).join("").split(cwd).join("");

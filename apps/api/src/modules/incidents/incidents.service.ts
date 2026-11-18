@@ -52,7 +52,9 @@ export async function listIncidents(
   if (query.cursor) {
     const c = decodeCursor(query.cursor);
     if (!c) throw badRequest("Invalid cursor");
-    and.push({ OR: [{ lastSeenAt: { lt: c.lastSeenAt } }, { lastSeenAt: c.lastSeenAt, id: { lt: c.id } }] });
+    and.push({
+      OR: [{ lastSeenAt: { lt: c.lastSeenAt } }, { lastSeenAt: c.lastSeenAt, id: { lt: c.id } }],
+    });
   }
 
   const rows = await prisma.incident.findMany({
@@ -69,7 +71,10 @@ export async function listIncidents(
   };
 }
 
-export async function getIncidentDetail(workspaceId: string, id: string): Promise<IncidentDetailDTO> {
+export async function getIncidentDetail(
+  workspaceId: string,
+  id: string,
+): Promise<IncidentDetailDTO> {
   const incident = await prisma.incident.findFirst({
     where: { id, workspaceId },
     include: {
@@ -103,7 +108,10 @@ export async function listIncidentEvents(
   incidentId: string,
   limit = 20,
 ): Promise<EventDTO[]> {
-  const incident = await prisma.incident.findFirst({ where: { id: incidentId, workspaceId }, select: { id: true } });
+  const incident = await prisma.incident.findFirst({
+    where: { id: incidentId, workspaceId },
+    select: { id: true },
+  });
   if (!incident) throw notFound("Incident");
   const events = await prisma.event.findMany({
     where: { incidentId },
@@ -127,7 +135,9 @@ export async function setIncidentStatus(
       data: { status, resolvedAt: status === "resolved" ? new Date() : null },
     });
     const verb = { open: "reopened", resolved: "resolved", ignored: "ignored" }[status];
-    await logActivity(id, `incident.${verb}` as "incident.resolved", `Marked as ${status}`, { actor });
+    await logActivity(id, `incident.${verb}` as "incident.resolved", `Marked as ${status}`, {
+      actor,
+    });
   }
   return getIncidentDetail(workspaceId, id);
 }
@@ -145,7 +155,10 @@ export async function requestReanalysis(workspaceId: string, id: string, actor: 
 }
 
 export async function deleteIncident(workspaceId: string, id: string) {
-  const incident = await prisma.incident.findFirst({ where: { id, workspaceId }, select: { id: true } });
+  const incident = await prisma.incident.findFirst({
+    where: { id, workspaceId },
+    select: { id: true },
+  });
   if (!incident) throw notFound("Incident");
   await prisma.incident.delete({ where: { id } });
 }

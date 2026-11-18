@@ -38,7 +38,9 @@ function UrlField({ label, url }: { label: string; url: string }) {
     <div>
       <div className="mb-1.5 font-mono text-[10.5px] uppercase text-faint">{label}</div>
       <div className="flex items-center border border-border bg-surface">
-        <code className="min-w-0 flex-1 truncate px-3 py-2 font-mono text-[12.5px] text-foreground">{url}</code>
+        <code className="min-w-0 flex-1 truncate px-3 py-2 font-mono text-[12.5px] text-foreground">
+          {url}
+        </code>
         <CopyButton value={url} label="Copy URL" />
       </div>
     </div>
@@ -62,7 +64,11 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
       const res = await fetch(`${API_BASE}/ingest/${project.ingestKey}/events`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: "Cannot read properties of undefined (reading 'email')", stack: SAMPLE_ERROR, environment: "test" }),
+        body: JSON.stringify({
+          message: "Cannot read properties of undefined (reading 'email')",
+          stack: SAMPLE_ERROR,
+          environment: "test",
+        }),
       });
       const data = (await res.json()) as IngestResultDTO;
       if (!res.ok) throw new Error("Ingest failed");
@@ -81,10 +87,14 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
         <div>
           <div className="text-[15px] font-medium">Send a test error</div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Fires a sample <code className="font-mono text-xs">TypeError</code> into this project to see the whole pipeline run.
+            Fires a sample <code className="font-mono text-xs">TypeError</code> into this project to
+            see the whole pipeline run.
           </p>
           {lastTest?.incidents[0] && (
-            <Link href={`/incidents/${lastTest.incidents[0].id}`} className="mt-2 inline-block font-mono text-xs text-mint hover:underline">
+            <Link
+              href={`/incidents/${lastTest.incidents[0].id}`}
+              className="mt-2 inline-block font-mono text-xs text-mint hover:underline"
+            >
               → open {lastTest.incidents[0].shortId}
             </Link>
           )}
@@ -96,8 +106,8 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
 
       {isLocal && (
         <p className="border-l-2 border-warning/60 bg-warning/[0.06] px-4 py-3 text-sm text-muted-foreground">
-          You're on localhost — Vercel and Sentry can't reach this URL. Deploy Hotfix somewhere public (or use a tunnel)
-          for those. The CLI, Docker pipe and HTTP sources work locally.
+          You're on localhost — Vercel and Sentry can't reach this URL. Deploy Hotfix somewhere
+          public (or use a tunnel) for those. The CLI, Docker pipe and HTTP sources work locally.
         </p>
       )}
 
@@ -116,10 +126,25 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
           <UrlField label="Log drain endpoint" url={`${base}/vercel`} />
           <Steps
             items={[
-              <>In Vercel, open <b className="font-medium text-foreground">Team Settings → Drains → Add Drain</b> and pick <b className="font-medium text-foreground">Logs</b>.</>,
-              <>Select the project(s), sources <span className="font-mono text-xs">Functions</span> + <span className="font-mono text-xs">Edge</span>, and environment <span className="font-mono text-xs">Production</span>.</>,
-              <>Paste the endpoint above as the URL, delivery format <span className="font-mono text-xs">JSON</span>.</>,
-              <>If Vercel shows a verification token, paste it in this project's <b className="font-medium text-foreground">Settings → Vercel verify token</b> and click verify. Add the signing secret there too.</>,
+              <>
+                In Vercel, open{" "}
+                <b className="font-medium text-foreground">Team Settings → Drains → Add Drain</b>{" "}
+                and pick <b className="font-medium text-foreground">Logs</b>.
+              </>,
+              <>
+                Select the project(s), sources <span className="font-mono text-xs">Functions</span>{" "}
+                + <span className="font-mono text-xs">Edge</span>, and environment{" "}
+                <span className="font-mono text-xs">Production</span>.
+              </>,
+              <>
+                Paste the endpoint above as the URL, delivery format{" "}
+                <span className="font-mono text-xs">JSON</span>.
+              </>,
+              <>
+                If Vercel shows a verification token, paste it in this project's{" "}
+                <b className="font-medium text-foreground">Settings → Vercel verify token</b> and
+                click verify. Add the signing secret there too.
+              </>,
             ]}
           />
         </TabsContent>
@@ -128,10 +153,29 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
           <UrlField label="Webhook URL" url={`${base}/sentry`} />
           <Steps
             items={[
-              <>In Sentry, go to <b className="font-medium text-foreground">Settings → Developer Settings → Custom Integrations → Create New Integration → Internal</b>.</>,
-              <>Paste the URL above as the <b className="font-medium text-foreground">Webhook URL</b> and enable <b className="font-medium text-foreground">Alert Rule Action</b>.</>,
-              <>Grant <span className="font-mono text-xs">Issue & Event: Read</span>, subscribe to <span className="font-mono text-xs">issue</span> and <span className="font-mono text-xs">error</span>.</>,
-              <>Create an alert rule that sends a notification via the integration. Copy the <b className="font-medium text-foreground">Client Secret</b> into project settings to verify signatures.</>,
+              <>
+                In Sentry, go to{" "}
+                <b className="font-medium text-foreground">
+                  Settings → Developer Settings → Custom Integrations → Create New Integration →
+                  Internal
+                </b>
+                .
+              </>,
+              <>
+                Paste the URL above as the{" "}
+                <b className="font-medium text-foreground">Webhook URL</b> and enable{" "}
+                <b className="font-medium text-foreground">Alert Rule Action</b>.
+              </>,
+              <>
+                Grant <span className="font-mono text-xs">Issue & Event: Read</span>, subscribe to{" "}
+                <span className="font-mono text-xs">issue</span> and{" "}
+                <span className="font-mono text-xs">error</span>.
+              </>,
+              <>
+                Create an alert rule that sends a notification via the integration. Copy the{" "}
+                <b className="font-medium text-foreground">Client Secret</b> into project settings
+                to verify signatures.
+              </>,
             ]}
           />
         </TabsContent>
@@ -139,8 +183,9 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
         <TabsContent value="cli" className="space-y-5 p-5">
           <p className="text-sm text-muted-foreground">
             Wrap any command. Hotfix tails its output, catches stack traces and reports them. Add{" "}
-            <code className="font-mono text-xs">--fix-with claude</code> or <code className="font-mono text-xs">codex</code> to let your
-            local coding agent patch the crash in place.
+            <code className="font-mono text-xs">--fix-with claude</code> or{" "}
+            <code className="font-mono text-xs">codex</code> to let your local coding agent patch
+            the crash in place.
           </p>
           <CodeBlock
             title="terminal"
@@ -149,7 +194,9 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
         </TabsContent>
 
         <TabsContent value="docker" className="space-y-5 p-5">
-          <p className="text-sm text-muted-foreground">Pipe any log stream — Docker, Kubernetes, systemd, a file.</p>
+          <p className="text-sm text-muted-foreground">
+            Pipe any log stream — Docker, Kubernetes, systemd, a file.
+          </p>
           <CodeBlock
             title="terminal"
             code={`docker logs -f my-api 2>&1 | npx hotfix pipe --url ${origin} --key ${project.ingestKey}\nkubectl logs -f deploy/api | npx hotfix pipe\njournalctl -fu api | npx hotfix pipe`}

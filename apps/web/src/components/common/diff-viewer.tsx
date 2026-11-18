@@ -18,9 +18,16 @@ export function parseUnifiedDiff(diff: string): DiffFile[] {
   let oldNo = 0;
   let newNo = 0;
   for (const raw of diff.split("\n")) {
-    if (raw.startsWith("Index: ") || raw.startsWith("diff --git") || raw.startsWith("===")) continue;
+    if (raw.startsWith("Index: ") || raw.startsWith("diff --git") || raw.startsWith("==="))
+      continue;
     if (raw.startsWith("--- ")) {
-      current = { path: "", isNew: raw.includes("/dev/null"), lines: [], additions: 0, deletions: 0 };
+      current = {
+        path: "",
+        isNew: raw.includes("/dev/null"),
+        lines: [],
+        additions: 0,
+        deletions: 0,
+      };
       files.push(current);
       continue;
     }
@@ -51,7 +58,15 @@ export function parseUnifiedDiff(diff: string): DiffFile[] {
   return files.filter((f) => f.path);
 }
 
-export function DiffViewer({ diff, wrap = false, className }: { diff: string; wrap?: boolean; className?: string }) {
+export function DiffViewer({
+  diff,
+  wrap = false,
+  className,
+}: {
+  diff: string;
+  wrap?: boolean;
+  className?: string;
+}) {
   const files = useMemo(() => parseUnifiedDiff(diff), [diff]);
   if (files.length === 0) return <p className="text-sm text-muted-foreground">No changes.</p>;
   return (
@@ -66,7 +81,9 @@ export function DiffViewer({ diff, wrap = false, className }: { diff: string; wr
             </div>
             <div className="flex gap-1.5 font-mono text-[11px]">
               <span className="border border-mint/40 px-1.5 text-mint">+{file.additions}</span>
-              <span className="border border-destructive/40 px-1.5 text-destructive">−{file.deletions}</span>
+              <span className="border border-destructive/40 px-1.5 text-destructive">
+                −{file.deletions}
+              </span>
             </div>
           </div>
           <div className="scrollbar-thin overflow-x-auto">
@@ -87,8 +104,12 @@ export function DiffViewer({ diff, wrap = false, className }: { diff: string; wr
                         line.kind === "del" && "bg-destructive/[0.08]",
                       )}
                     >
-                      <td className="w-10 select-none px-2 text-right text-faint/70">{line.oldNo ?? ""}</td>
-                      <td className="w-10 select-none px-2 text-right text-faint/70">{line.newNo ?? ""}</td>
+                      <td className="w-10 select-none px-2 text-right text-faint/70">
+                        {line.oldNo ?? ""}
+                      </td>
+                      <td className="w-10 select-none px-2 text-right text-faint/70">
+                        {line.newNo ?? ""}
+                      </td>
                       <td
                         className={cn(
                           "px-3",

@@ -25,7 +25,10 @@ async function loadFix(fixId: string) {
 }
 
 export function branchName(seq: number, title: string): string {
-  return `hotfix/${formatShortId(seq).toLowerCase()}-${slugify(title).slice(0, 40)}`.replace(/-+$/, "");
+  return `hotfix/${formatShortId(seq).toLowerCase()}-${slugify(title).slice(0, 40)}`.replace(
+    /-+$/,
+    "",
+  );
 }
 
 export function pullRequestBody(input: {
@@ -76,7 +79,8 @@ export async function openPullRequest(fixId: string): Promise<void> {
   const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
   const edits = fix.edits as unknown as FileEdit[];
   const files: Record<string, string | null> = {};
-  for (const path of new Set(edits.map((e) => e.path))) files[path] = await gh.getFile(owner, repo, path, baseSha);
+  for (const path of new Set(edits.map((e) => e.path)))
+    files[path] = await gh.getFile(owner, repo, path, baseSha);
 
   let patched: ReturnType<typeof applyEdits>;
   try {
@@ -98,7 +102,11 @@ export async function openPullRequest(fixId: string): Promise<void> {
     repo,
     baseSha,
     branch,
-    message: `fix: ${truncate(title, 60)}\n\nHotfix ${shortId}: ${fix.analysis?.summary ?? incident.message}`.slice(0, 2000),
+    message:
+      `fix: ${truncate(title, 60)}\n\nHotfix ${shortId}: ${fix.analysis?.summary ?? incident.message}`.slice(
+        0,
+        2000,
+      ),
     files: patched.map((p) => ({ path: p.path, content: p.after })),
   });
 
@@ -127,12 +135,21 @@ export async function openPullRequest(fixId: string): Promise<void> {
     data: { status: "pr_open", branch, headSha, prNumber: pr.number, prUrl: pr.url, error: null },
   });
   await prisma.incident.update({ where: { id: incident.id }, data: { stage: "pr_open" } });
-  await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}`, { metadata: { url: pr.url } });
+  await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}`, {
+    metadata: { url: pr.url },
+  });
   await enqueue("notify", { incidentId: incident.id, kind: "pr_opened" });
 }
 
-async function latestFix(workspaceId: string, incidentId: string, statuses: ("ready" | "pr_open" | "failed")[]) {
-  const incident = await prisma.incident.findFirst({ where: { id: incidentId, workspaceId }, select: { id: true } });
+async function latestFix(
+  workspaceId: string,
+  incidentId: string,
+  statuses: ("ready" | "pr_open" | "failed")[],
+) {
+  const incident = await prisma.incident.findFirst({
+    where: { id: incidentId, workspaceId },
+    select: { id: true },
+  });
   if (!incident) throw notFound("Incident");
   const fix = await prisma.fix.findFirst({
     where: { incidentId, status: { in: statuses } },
@@ -141,11 +158,16 @@ async function latestFix(workspaceId: string, incidentId: string, statuses: ("re
   return fix;
 }
 
-export async function requestOpenPullRequest(workspaceId: string, incidentId: string, actor: string) {
+export async function requestOpenPullRequest(
+  workspaceId: string,
+  incidentId: string,
+  actor: string,
+) {
   const fix = await latestFix(workspaceId, incidentId, ["ready", "failed"]);
   if (!fix) throw badRequest("There is no patch ready to open as a pull request");
   await githubFor(workspaceId);
-  if (fix.status === "failed") await prisma.fix.update({ where: { id: fix.id }, data: { status: "ready", error: null } });
+  if (fix.status === "failed")
+    await prisma.fix.update({ where: { id: fix.id }, data: { status: "ready", error: null } });
   await prisma.incident.update({ where: { id: incidentId }, data: { stage: "fixing" } });
   await logActivity(incidentId, "fix.ready", "Pull request requested", { actor });
   await enqueue("open_pull_request", { fixId: fix.id });
@@ -157,7 +179,8 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
   const { incident } = fix;
   const { project } = incident;
   if (fix.status === "merged") return;
-  if (fix.status !== "pr_open" || !fix.prNumber) throw badRequest("This fix doesn't have an open pull request");
+  if (fix.status !== "pr_open" || !fix.prNumber)
+    throw badRequest("This fix doesn't have an open pull request");
 
   const gh = await githubFor(incident.workspaceId);
   try {
@@ -187,7 +210,10 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
     throw badRequest(`Couldn't merge PR #${fix.prNumber}: ${reason}`);
   }
 
-  await prisma.fix.update({ where: { id: fix.id }, data: { status: "merged", mergedAt: new Date() } });
+  await prisma.fix.update({
+    where: { id: fix.id },
+    data: { status: "merged", mergedAt: new Date() },
+  });
   await prisma.incident.update({
     where: { id: incident.id },
     data: { stage: "merged", status: "resolved", resolvedAt: new Date() },
@@ -208,18 +234,30 @@ export async function dismissFix(fixId: string, actor: string) {
   if (fix.status === "pr_open" && fix.prNumber) {
     try {
       const gh = await githubFor(incident.workspaceId);
-      await gh.closePullRequest(incident.project.repoOwner, incident.project.repoName, fix.prNumber);
-      if (fix.branch) await gh.deleteBranch(incident.project.repoOwner, incident.project.repoName, fix.branch);
+      await gh.closePullRequest(
+        incident.project.repoOwner,
+        incident.project.repoName,
+        fix.prNumber,
+      );
+      if (fix.branch)
+        await gh.deleteBranch(incident.project.repoOwner, incident.project.repoName, fix.branch);
     } catch (err) {
       logger.warn("could not close PR", { fixId, err });
     }
   }
-  await prisma.fix.update({ where: { id: fix.id }, data: { status: fix.status === "pr_open" ? "closed" : "dismissed" } });
+  await prisma.fix.update({
+    where: { id: fix.id },
+    data: { status: fix.status === "pr_open" ? "closed" : "dismissed" },
+  });
   await prisma.incident.update({ where: { id: incident.id }, data: { stage: "diagnosed" } });
   await logActivity(incident.id, "incident.ignored", "Patch dismissed", { actor });
 }
 
-export async function dismissFixForIncident(workspaceId: string, incidentId: string, actor: string) {
+export async function dismissFixForIncident(
+  workspaceId: string,
+  incidentId: string,
+  actor: string,
+) {
   const fix = await latestFix(workspaceId, incidentId, ["ready", "pr_open", "failed"]);
   if (!fix) throw badRequest("There is no patch to dismiss");
   await dismissFix(fix.id, actor);

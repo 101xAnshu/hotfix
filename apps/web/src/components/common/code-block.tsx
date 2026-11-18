@@ -21,7 +21,9 @@ export function CodeBlock({
     <div className={cn("group/code border border-border bg-surface", className)}>
       {(title || copy) && (
         <div className="flex h-9 items-center justify-between border-b border-border pl-3 pr-1">
-          <span className="font-mono text-[11px] uppercase tracking-wide text-faint">{title ?? language ?? ""}</span>
+          <span className="font-mono text-[11px] uppercase tracking-wide text-faint">
+            {title ?? language ?? ""}
+          </span>
           {copy && <CopyButton value={code} size="icon-xs" />}
         </div>
       )}

@@ -5,7 +5,17 @@ import { LogWatcher, lineSplitter } from "../src/watcher";
 
 describe("parseArgs", () => {
   test("splits command, flags and passthrough", () => {
-    const a = parseArgs(["run", "--fix-with", "claude", "--no-report", "--env=staging", "--", "npm", "run", "dev"]);
+    const a = parseArgs([
+      "run",
+      "--fix-with",
+      "claude",
+      "--no-report",
+      "--env=staging",
+      "--",
+      "npm",
+      "run",
+      "dev",
+    ]);
     expect(a.command).toBe("run");
     expect(a.flags).toEqual({ "fix-with": "claude", report: false, env: "staging" });
     expect(a.rest).toEqual(["npm", "run", "dev"]);
@@ -34,7 +44,13 @@ describe("LogWatcher", () => {
 describe("buildFixPrompt", () => {
   test("includes the error, the stack and the guardrails", () => {
     const p = buildFixPrompt(
-      { errorType: "TypeError", message: "boom", stack: "TypeError: boom\n    at f (src/a.ts:1:1)", frames: [], level: "error" },
+      {
+        errorType: "TypeError",
+        message: "boom",
+        stack: "TypeError: boom\n    at f (src/a.ts:1:1)",
+        frames: [],
+        level: "error",
+      },
       "npm run dev",
       "http://localhost:3000/incidents/1",
     );

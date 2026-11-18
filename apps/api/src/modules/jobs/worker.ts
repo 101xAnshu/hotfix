@@ -37,8 +37,17 @@ export function startWorker(): () => Promise<void> {
         logger.info("job done", { type: job.type, id: job.id, ms: Date.now() - started });
       } catch (err) {
         const final = await failJob(job, err);
-        logger.warn("job failed", { type: job.type, id: job.id, attempt: job.attempts, final, err });
-        if (final) await handler?.onFinalFailure?.(job.payload as never, err).catch((e) => logger.error("onFinalFailure", { e }));
+        logger.warn("job failed", {
+          type: job.type,
+          id: job.id,
+          attempt: job.attempts,
+          final,
+          err,
+        });
+        if (final)
+          await handler
+            ?.onFinalFailure?.(job.payload as never, err)
+            .catch((e) => logger.error("onFinalFailure", { e }));
       }
     }
   }

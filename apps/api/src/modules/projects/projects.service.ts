@@ -1,5 +1,10 @@
 import { type Project, prisma } from "@hotfix/db";
-import { type CreateProjectInput, type ProjectDTO, slugify, type UpdateProjectInput } from "@hotfix/shared";
+import {
+  type CreateProjectInput,
+  type ProjectDTO,
+  slugify,
+  type UpdateProjectInput,
+} from "@hotfix/shared";
 import { randomToken } from "../../lib/crypto";
 import { badRequest, conflict, notFound } from "../../lib/errors";
 
@@ -33,7 +38,9 @@ async function uniqueSlug(workspaceId: string, name: string, excludeId?: string)
   const base = slugify(name);
   for (let i = 0; i < 50; i++) {
     const slug = i === 0 ? base : `${base}-${i + 1}`;
-    const taken = await prisma.project.findFirst({ where: { workspaceId, slug, NOT: excludeId ? { id: excludeId } : undefined } });
+    const taken = await prisma.project.findFirst({
+      where: { workspaceId, slug, NOT: excludeId ? { id: excludeId } : undefined },
+    });
     if (!taken) return slug;
   }
   return `${base}-${randomToken(3).toLowerCase()}`;
@@ -49,7 +56,10 @@ async function openCounts(projectIds: string[]) {
 }
 
 export async function listProjects(workspaceId: string): Promise<ProjectDTO[]> {
-  const projects = await prisma.project.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } });
+  const projects = await prisma.project.findMany({
+    where: { workspaceId },
+    orderBy: { createdAt: "asc" },
+  });
   const counts = await openCounts(projects.map((p) => p.id));
   return projects.map((p) => toProjectDTO(p, counts.get(p.id) ?? 0));
 }
@@ -66,11 +76,15 @@ export async function getProjectDTO(workspaceId: string, id: string): Promise<Pr
   return toProjectDTO(project, counts.get(project.id) ?? 0);
 }
 
-export async function createProject(workspaceId: string, input: CreateProjectInput): Promise<ProjectDTO> {
+export async function createProject(
+  workspaceId: string,
+  input: CreateProjectInput,
+): Promise<ProjectDTO> {
   const dup = await prisma.project.findFirst({
     where: { workspaceId, repoOwner: input.repoOwner, repoName: input.repoName },
   });
-  if (dup) throw conflict(`${input.repoOwner}/${input.repoName} is already connected as "${dup.name}"`);
+  if (dup)
+    throw conflict(`${input.repoOwner}/${input.repoName} is already connected as "${dup.name}"`);
   const project = await prisma.project.create({
     data: {
       workspaceId,
@@ -85,7 +99,11 @@ export async function createProject(workspaceId: string, input: CreateProjectInp
   return toProjectDTO(project);
 }
 
-export async function updateProject(workspaceId: string, id: string, input: UpdateProjectInput): Promise<ProjectDTO> {
+export async function updateProject(
+  workspaceId: string,
+  id: string,
+  input: UpdateProjectInput,
+): Promise<ProjectDTO> {
   const existing = await getProject(workspaceId, id);
   for (const pattern of input.ignorePatterns ?? []) {
     if (pattern.startsWith("/") && pattern.endsWith("/") && pattern.length > 2) {
@@ -100,7 +118,10 @@ export async function updateProject(workspaceId: string, id: string, input: Upda
     where: { id: existing.id },
     data: {
       ...input,
-      slug: input.name && input.name !== existing.name ? await uniqueSlug(workspaceId, input.name, id) : undefined,
+      slug:
+        input.name && input.name !== existing.name
+          ? await uniqueSlug(workspaceId, input.name, id)
+          : undefined,
       pathPrefix: input.pathPrefix?.replace(/^\/+|\/+$/g, ""),
       vercelVerifyToken: input.vercelVerifyToken === "" ? null : input.vercelVerifyToken,
       vercelSecret: input.vercelSecret === "" ? null : input.vercelSecret,

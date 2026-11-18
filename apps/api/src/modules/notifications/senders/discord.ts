@@ -12,9 +12,14 @@ export function renderDiscord(msg: NotificationMessage) {
       {
         title: `${msg.emoji} ${msg.heading}`.slice(0, 256),
         url: msg.incidentUrl,
-        description: `**${msg.title}**\n_${msg.subtitle}_${links ? `\n\n${links}` : ""}`.slice(0, 4000),
+        description: `**${msg.title}**\n_${msg.subtitle}_${links ? `\n\n${links}` : ""}`.slice(
+          0,
+          4000,
+        ),
         color: msg.color,
-        fields: msg.sections.slice(0, 6).map((s) => ({ name: s.label, value: s.text.slice(0, 1000) })),
+        fields: msg.sections
+          .slice(0, 6)
+          .map((s) => ({ name: s.label, value: s.text.slice(0, 1000) })),
         footer: msg.footer ? { text: msg.footer } : undefined,
         timestamp: new Date().toISOString(),
       },
@@ -28,5 +33,6 @@ export async function sendDiscord(webhookUrl: string, msg: NotificationMessage):
     headers: { "content-type": "application/json" },
     body: JSON.stringify(renderDiscord(msg)),
   });
-  if (!res.ok) throw new Error(`Discord responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok)
+    throw new Error(`Discord responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }

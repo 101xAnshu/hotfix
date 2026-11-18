@@ -15,9 +15,12 @@ export class HttpError extends Error {
   }
 }
 
-export const badRequest = (message: string, details?: unknown) => new HttpError(400, "bad_request", message, details);
-export const unauthorized = (message = "Sign in to continue") => new HttpError(401, "unauthorized", message);
-export const forbidden = (message = "You don't have access to this") => new HttpError(403, "forbidden", message);
+export const badRequest = (message: string, details?: unknown) =>
+  new HttpError(400, "bad_request", message, details);
+export const unauthorized = (message = "Sign in to continue") =>
+  new HttpError(401, "unauthorized", message);
+export const forbidden = (message = "You don't have access to this") =>
+  new HttpError(403, "forbidden", message);
 export const notFound = (what = "Resource") => new HttpError(404, "not_found", `${what} not found`);
 export const conflict = (message: string) => new HttpError(409, "conflict", message);
 export const tooManyRequests = (message = "Too many requests, slow down") =>

@@ -12,7 +12,10 @@ projectsRouter.get("/", async (req, res) => {
 });
 
 projectsRouter.post("/", async (req, res) => {
-  const project = await projects.createProject(workspaceId(req), parseBody(createProjectSchema, req));
+  const project = await projects.createProject(
+    workspaceId(req),
+    parseBody(createProjectSchema, req),
+  );
   res.status(201).json({ project });
 });
 
@@ -21,7 +24,11 @@ projectsRouter.get("/:id", async (req, res) => {
 });
 
 projectsRouter.patch("/:id", async (req, res) => {
-  const project = await projects.updateProject(workspaceId(req), param(req, "id"), parseBody(updateProjectSchema, req));
+  const project = await projects.updateProject(
+    workspaceId(req),
+    param(req, "id"),
+    parseBody(updateProjectSchema, req),
+  );
   res.json({ project });
 });
 

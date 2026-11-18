@@ -45,7 +45,12 @@ export class GithubClient {
     const key = `${owner}/${repo}@${ref}`;
     const cached = this.treeCache.get(key);
     if (cached) return cached;
-    const { data } = await this.octokit.git.getTree({ owner, repo, tree_sha: ref, recursive: "true" });
+    const { data } = await this.octokit.git.getTree({
+      owner,
+      repo,
+      tree_sha: ref,
+      recursive: "true",
+    });
     const paths = data.tree.filter((t) => t.type === "blob" && t.path).map((t) => t.path!);
     this.treeCache.set(key, paths);
     return paths;
@@ -70,7 +75,11 @@ export class GithubClient {
     }
   }
 
-  async listCommits(owner: string, repo: string, opts: { sha: string; path?: string; perPage?: number }) {
+  async listCommits(
+    owner: string,
+    repo: string,
+    opts: { sha: string; path?: string; perPage?: number },
+  ) {
     const { data } = await this.octokit.repos.listCommits({
       owner,
       repo,
@@ -95,7 +104,11 @@ export class GithubClient {
       message: data.commit.message,
       author: data.commit.author?.name ?? null,
       date: data.commit.author?.date ?? null,
-      files: (data.files ?? []).map((f) => ({ filename: f.filename, status: f.status, patch: f.patch })),
+      files: (data.files ?? []).map((f) => ({
+        filename: f.filename,
+        status: f.status,
+        patch: f.patch,
+      })),
     };
   }
 
@@ -114,7 +127,12 @@ export class GithubClient {
       owner,
       repo,
       base_tree: baseCommit.data.tree.sha,
-      tree: opts.files.map((f) => ({ path: f.path, mode: "100644" as const, type: "blob" as const, content: f.content })),
+      tree: opts.files.map((f) => ({
+        path: f.path,
+        mode: "100644" as const,
+        type: "blob" as const,
+        content: f.content,
+      })),
     });
     const commit = await this.octokit.git.createCommit({
       owner,
@@ -124,11 +142,22 @@ export class GithubClient {
       parents: [opts.baseSha],
     });
     try {
-      await this.octokit.git.createRef({ owner, repo, ref: `refs/heads/${opts.branch}`, sha: commit.data.sha });
+      await this.octokit.git.createRef({
+        owner,
+        repo,
+        ref: `refs/heads/${opts.branch}`,
+        sha: commit.data.sha,
+      });
     } catch (err) {
       // Branch exists from a previous attempt — move it.
       if ((err as { status?: number }).status !== 422) throw err;
-      await this.octokit.git.updateRef({ owner, repo, ref: `heads/${opts.branch}`, sha: commit.data.sha, force: true });
+      await this.octokit.git.updateRef({
+        owner,
+        repo,
+        ref: `heads/${opts.branch}`,
+        sha: commit.data.sha,
+        force: true,
+      });
     }
     return commit.data.sha;
   }
@@ -152,7 +181,12 @@ export class GithubClient {
       draft: opts.draft,
     });
     try {
-      await this.octokit.issues.addLabels({ owner: opts.owner, repo: opts.repo, issue_number: data.number, labels: ["hotfix"] });
+      await this.octokit.issues.addLabels({
+        owner: opts.owner,
+        repo: opts.repo,
+        issue_number: data.number,
+        labels: ["hotfix"],
+      });
     } catch {
       // Labels are best effort (token may lack issues:write).
     }
@@ -161,7 +195,13 @@ export class GithubClient {
 
   async getPullRequest(owner: string, repo: string, number: number) {
     const { data } = await this.octokit.pulls.get({ owner, repo, pull_number: number });
-    return { state: data.state, merged: data.merged, draft: !!data.draft, mergeable: data.mergeable, headSha: data.head.sha };
+    return {
+      state: data.state,
+      merged: data.merged,
+      draft: !!data.draft,
+      mergeable: data.mergeable,
+      headSha: data.head.sha,
+    };
   }
 
   async markReadyForReview(owner: string, repo: string, number: number) {

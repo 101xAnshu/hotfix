@@ -44,13 +44,21 @@ export function Integrations() {
         </h2>
         <div className="mt-14 grid border-t border-l border-border sm:grid-cols-2">
           {GROUPS.map((g) => (
-            <div key={g.title} className="group border-r border-b border-border p-7 transition-colors hover:bg-card">
+            <div
+              key={g.title}
+              className="group border-r border-b border-border p-7 transition-colors hover:bg-card"
+            >
               <g.icon className="size-6 text-mint" />
               <h3 className="mt-5 text-lg font-medium tracking-tight">{g.title}</h3>
-              <p className="mt-2 max-w-[440px] text-[15px] leading-relaxed text-muted-foreground">{g.body}</p>
+              <p className="mt-2 max-w-[440px] text-[15px] leading-relaxed text-muted-foreground">
+                {g.body}
+              </p>
               <div className="mt-6 flex flex-wrap gap-1.5">
                 {g.items.map((item) => (
-                  <span key={item} className="border border-border px-2 py-1 font-mono text-[11px] uppercase text-faint group-hover:border-border-strong group-hover:text-muted-foreground">
+                  <span
+                    key={item}
+                    className="border border-border px-2 py-1 font-mono text-[11px] uppercase text-faint group-hover:border-border-strong group-hover:text-muted-foreground"
+                  >
                     {item}
                   </span>
                 ))}

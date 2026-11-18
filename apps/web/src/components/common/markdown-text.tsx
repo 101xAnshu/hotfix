@@ -10,7 +10,10 @@ function inline(text: string) {
   const parts = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
   return parts.map((p, i) =>
     p.startsWith("`") && p.endsWith("`") ? (
-      <code key={i} className="border border-border bg-muted px-1 py-px font-mono text-[0.88em] text-foreground">
+      <code
+        key={i}
+        className="border border-border bg-muted px-1 py-px font-mono text-[0.88em] text-foreground"
+      >
         {p.slice(1, -1)}
       </code>
     ) : p.startsWith("**") && p.endsWith("**") ? (
@@ -29,7 +32,10 @@ export function MarkdownText({ text, className }: { text: string; className?: st
   chunks.forEach((chunk, idx) => {
     if (idx % 2 === 1) {
       blocks.push(
-        <pre key={`c${idx}`} className="scrollbar-thin overflow-x-auto border border-border bg-surface p-3 font-mono text-[12px]">
+        <pre
+          key={`c${idx}`}
+          className="scrollbar-thin overflow-x-auto border border-border bg-surface p-3 font-mono text-[12px]"
+        >
           {chunk.trimEnd()}
         </pre>,
       );
@@ -52,5 +58,9 @@ export function MarkdownText({ text, className }: { text: string; className?: st
       }
     }
   });
-  return <div className={cn("space-y-2.5 text-sm leading-relaxed text-muted-foreground", className)}>{blocks}</div>;
+  return (
+    <div className={cn("space-y-2.5 text-sm leading-relaxed text-muted-foreground", className)}>
+      {blocks}
+    </div>
+  );
 }

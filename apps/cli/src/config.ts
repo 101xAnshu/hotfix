@@ -33,7 +33,10 @@ function readRc(path: string | null): Partial<HotfixConfig> {
 }
 
 /** flags > env vars > nearest .hotfixrc > ~/.hotfixrc */
-export function resolveConfig(flags: { url?: string; key?: string; env?: string }, cwd = process.cwd()) {
+export function resolveConfig(
+  flags: { url?: string; key?: string; env?: string },
+  cwd = process.cwd(),
+) {
   const rcPath = findRc(cwd);
   const rc = readRc(rcPath);
   const url = (flags.url ?? process.env.HOTFIX_URL ?? rc.url ?? "").replace(/\/+$/, "");

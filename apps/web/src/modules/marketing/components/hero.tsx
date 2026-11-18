@@ -26,8 +26,9 @@ export function Hero() {
               <br />A fix PR shows up.
             </h1>
             <p className="mx-auto mt-5 max-w-[470px] text-[16px] leading-relaxed text-muted-foreground">
-              Hotfix reads your error logs, traces the root cause in your code, and opens a pull request with the fix.
-              You tap <span className="text-foreground">merge</span> from your phone.
+              Hotfix reads your error logs, traces the root cause in your code, and opens a pull
+              request with the fix. You tap <span className="text-foreground">merge</span> from your
+              phone.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <Button asChild variant="outline" size="lg">
@@ -41,7 +42,9 @@ export function Hero() {
                 </Link>
               </Button>
             </div>
-            <p className="mt-4 text-xs italic text-faint">Self-host in 2 minutes. Your keys, your code, your infra.</p>
+            <p className="mt-4 text-xs italic text-faint">
+              Self-host in 2 minutes. Your keys, your code, your infra.
+            </p>
           </div>
         </div>
       </div>

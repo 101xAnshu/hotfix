@@ -34,10 +34,10 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { useMe, useLogout } from "@/modules/auth/hooks/use-auth";
+import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
+import { GITHUB_URL } from "@/modules/marketing/constants";
 import { useOverview } from "@/modules/overview/hooks/use-overview";
 import { useProjects } from "@/modules/projects/hooks/use-projects";
-import { GITHUB_URL } from "@/modules/marketing/constants";
 
 const NAV = [
   { href: "/overview", label: "Overview", icon: ChartLineIcon },
@@ -90,14 +90,27 @@ export function AppSidebar() {
               <SidebarMenu>
                 {projects.data.map((p) => (
                   <SidebarMenuItem key={p.id}>
-                    <SidebarMenuButton asChild size="sm" isActive={pathname === `/projects/${p.id}`} tooltip={p.name}>
+                    <SidebarMenuButton
+                      asChild
+                      size="sm"
+                      isActive={pathname === `/projects/${p.id}`}
+                      tooltip={p.name}
+                    >
                       <Link href={`/projects/${p.id}`}>
-                        <span className={p.openIncidents ? "size-1.5 shrink-0 bg-destructive" : "size-1.5 shrink-0 bg-mint"} />
+                        <span
+                          className={
+                            p.openIncidents
+                              ? "size-1.5 shrink-0 bg-destructive"
+                              : "size-1.5 shrink-0 bg-mint"
+                          }
+                        />
                         <span className="truncate">{p.name}</span>
                       </Link>
                     </SidebarMenuButton>
                     {p.openIncidents > 0 && (
-                      <SidebarMenuBadge className="font-mono text-[11px] text-faint">{p.openIncidents}</SidebarMenuBadge>
+                      <SidebarMenuBadge className="font-mono text-[11px] text-faint">
+                        {p.openIncidents}
+                      </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>
                 ))}
@@ -130,7 +143,11 @@ export function AppSidebar() {
                   <CaretUpDownIcon className="ml-auto size-4 text-faint" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+              <DropdownMenuContent
+                side="top"
+                align="start"
+                className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+              >
                 <DropdownMenuLabel className="font-normal">
                   <div className="text-sm">{me.data?.workspaceName}</div>
                   <div className="text-xs text-faint">{me.data?.email}</div>

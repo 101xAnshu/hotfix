@@ -13,7 +13,10 @@ authRouter.get("/config", async (_req, res) => {
 });
 
 authRouter.post("/signup", limiter, async (req, res) => {
-  const { token, user } = await auth.signup(parseBody(signupSchema, req), req.headers["user-agent"]);
+  const { token, user } = await auth.signup(
+    parseBody(signupSchema, req),
+    req.headers["user-agent"],
+  );
   setSessionCookie(res, token);
   res.status(201).json({ user, token });
 });

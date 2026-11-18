@@ -45,14 +45,27 @@ export function CommandMenu() {
   const items = incidents.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
-    <CommandDialog open={open} onOpenChange={setOpen} title="Search Hotfix" description="Jump to incidents, projects and settings">
-      <CommandInput placeholder="Search incidents (HF-012, TypeError…) or jump to…" value={search} onValueChange={setSearch} />
+    <CommandDialog
+      open={open}
+      onOpenChange={setOpen}
+      title="Search Hotfix"
+      description="Jump to incidents, projects and settings"
+    >
+      <CommandInput
+        placeholder="Search incidents (HF-012, TypeError…) or jump to…"
+        value={search}
+        onValueChange={setSearch}
+      />
       <CommandList>
         <CommandEmpty>No results.</CommandEmpty>
         {items.length > 0 && (
           <CommandGroup heading="Incidents">
             {items.map((i) => (
-              <CommandItem key={i.id} value={`${i.shortId} ${i.title}`} onSelect={() => go(`/incidents/${i.id}`)}>
+              <CommandItem
+                key={i.id}
+                value={`${i.shortId} ${i.title}`}
+                onSelect={() => go(`/incidents/${i.id}`)}
+              >
                 <SeverityDot severity={i.severity} />
                 <span className="font-mono text-xs text-faint">{i.shortId}</span>
                 <span className="truncate">{i.title}</span>
@@ -78,7 +91,11 @@ export function CommandMenu() {
             <GearIcon /> Settings
           </CommandItem>
           {projects.data?.map((p) => (
-            <CommandItem key={p.id} value={`project ${p.name}`} onSelect={() => go(`/projects/${p.id}`)}>
+            <CommandItem
+              key={p.id}
+              value={`project ${p.name}`}
+              onSelect={() => go(`/projects/${p.id}`)}
+            >
               <FolderIcon /> {p.name}
             </CommandItem>
           ))}

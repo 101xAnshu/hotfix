@@ -36,14 +36,20 @@ export function GithubSettings() {
           <ol className="grid gap-px border border-border bg-border text-sm sm:grid-cols-3">
             {[
               <>
-                <a href={TOKEN_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-mint hover:underline">
+                <a
+                  href={TOKEN_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-mint hover:underline"
+                >
                   Create a fine-grained token <ArrowSquareOutIcon className="size-3.5" />
                 </a>{" "}
                 (permissions are pre-filled).
               </>,
               <>Limit it to the repositories you want Hotfix to fix.</>,
               <>
-                Permissions: <span className="font-mono text-xs">Contents</span>, <span className="font-mono text-xs">Pull requests</span> read & write.
+                Permissions: <span className="font-mono text-xs">Contents</span>,{" "}
+                <span className="font-mono text-xs">Pull requests</span> read & write.
               </>,
             ].map((step, i) => (
               <li key={i} className="flex gap-3 bg-card p-4 text-muted-foreground">
@@ -59,18 +65,28 @@ export function GithubSettings() {
               type="password"
               autoComplete="off"
               className="font-mono"
-              placeholder={gh?.tokenPreview ? `${gh.tokenPreview} (saved — paste to replace)` : "github_pat_…"}
+              placeholder={
+                gh?.tokenPreview ? `${gh.tokenPreview} (saved — paste to replace)` : "github_pat_…"
+              }
               value={token}
               onChange={(e) => setToken(e.target.value)}
             />
-            <FieldDescription>Hotfix only ever pushes to hotfix/* branches and never to your base branch.</FieldDescription>
+            <FieldDescription>
+              Hotfix only ever pushes to hotfix/* branches and never to your base branch.
+            </FieldDescription>
           </Field>
           <div className="flex gap-2">
             <Button type="submit" disabled={!token || update.isPending}>
-              {update.isPending ? <Spinner /> : <GithubLogoIcon />} {gh?.hasToken ? "Replace token" : "Connect"}
+              {update.isPending ? <Spinner /> : <GithubLogoIcon />}{" "}
+              {gh?.hasToken ? "Replace token" : "Connect"}
             </Button>
             {gh?.hasToken && (
-              <Button type="button" variant="ghost" onClick={() => clear.mutate()} disabled={clear.isPending}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => clear.mutate()}
+                disabled={clear.isPending}
+              >
                 Disconnect
               </Button>
             )}

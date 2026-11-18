@@ -31,13 +31,24 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
       {visible.map((f, i) => {
         const url = githubBlobUrl(incident, f);
         return (
-          <div key={i} className={cn("flex gap-3 border-b border-border px-3 py-2 last:border-b-0", !f.inApp && "opacity-50")}>
+          <div
+            key={i}
+            className={cn(
+              "flex gap-3 border-b border-border px-3 py-2 last:border-b-0",
+              !f.inApp && "opacity-50",
+            )}
+          >
             <span className="w-5 shrink-0 text-right text-faint">{i}</span>
             <div className="min-w-0">
               <div className="text-foreground">{f.fn ?? "<anonymous>"}</div>
               <div className="truncate text-faint">
                 {url ? (
-                  <a href={url} target="_blank" rel="noreferrer" className="hover:text-mint hover:underline">
+                  <a
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-mint hover:underline"
+                  >
                     {f.file}
                     {f.line ? `:${f.line}` : ""}
                   </a>
@@ -49,12 +60,18 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
                 )}
               </div>
             </div>
-            {f.inApp && <span className="ml-auto shrink-0 text-[10px] uppercase text-mint">app</span>}
+            {f.inApp && (
+              <span className="ml-auto shrink-0 text-[10px] uppercase text-mint">app</span>
+            )}
           </div>
         );
       })}
       {hidden > 0 && (
-        <button type="button" onClick={() => setShowAll(true)} className="w-full px-3 py-2 text-left text-[11px] uppercase text-faint hover:text-foreground">
+        <button
+          type="button"
+          onClick={() => setShowAll(true)}
+          className="w-full px-3 py-2 text-left text-[11px] uppercase text-faint hover:text-foreground"
+        >
           + {hidden} framework frames
         </button>
       )}
@@ -67,9 +84,13 @@ function EventItem({ event }: { event: EventDTO }) {
     <Collapsible className="border-b border-border last:border-b-0">
       <CollapsibleTrigger className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40">
         <CaretRightIcon className="size-3.5 shrink-0 text-faint transition-transform group-data-[state=open]:rotate-90" />
-        <span className="w-16 shrink-0 font-mono text-[10.5px] uppercase text-faint">{event.source}</span>
+        <span className="w-16 shrink-0 font-mono text-[10.5px] uppercase text-faint">
+          {event.source}
+        </span>
         <span className="min-w-0 flex-1 truncate text-sm">{event.message.split("\n")[0]}</span>
-        <span className="shrink-0 font-mono text-[11px] text-faint">{timeAgo(event.occurredAt)}</span>
+        <span className="shrink-0 font-mono text-[11px] text-faint">
+          {timeAgo(event.occurredAt)}
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3 px-4 pb-4">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-[11px] sm:grid-cols-4">
@@ -119,7 +140,11 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
           )}
         </TabsContent>
         <TabsContent value="raw" className="p-4">
-          <CodeBlock code={latest?.stack ?? incident.message} title={latest?.errorType ?? "message"} wrap={wrap} />
+          <CodeBlock
+            code={latest?.stack ?? incident.message}
+            title={latest?.errorType ?? "message"}
+            wrap={wrap}
+          />
         </TabsContent>
         <TabsContent value="events">
           {events.isLoading ? (
@@ -132,7 +157,8 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
           )}
           {incident.occurrences > (events.data?.length ?? 0) && events.data && (
             <p className="border-t border-border px-4 py-2.5 font-mono text-[11px] text-faint">
-              Showing the latest {events.data.length} of {incident.occurrences} events (samples are capped per incident).
+              Showing the latest {events.data.length} of {incident.occurrences} events (samples are
+              capped per incident).
             </p>
           )}
         </TabsContent>

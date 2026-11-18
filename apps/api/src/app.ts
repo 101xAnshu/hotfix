@@ -1,7 +1,7 @@
 import express, { type Express, Router } from "express";
 import { errorHandler, notFoundHandler } from "./lib/errors";
-import { authRouter } from "./modules/auth/auth.routes";
 import { registerModules } from "./modules";
+import { authRouter } from "./modules/auth/auth.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -20,7 +20,9 @@ export function createApp(): Express {
     req.rawBody = buf;
   };
   app.use(express.json({ limit: "5mb", verify: keepRaw }));
-  app.use(express.text({ type: ["text/plain", "application/x-ndjson"], limit: "5mb", verify: keepRaw }));
+  app.use(
+    express.text({ type: ["text/plain", "application/x-ndjson"], limit: "5mb", verify: keepRaw }),
+  );
 
   app.get("/health", (_req, res) => {
     res.json({ ok: true, service: "hotfix-api", time: new Date().toISOString() });

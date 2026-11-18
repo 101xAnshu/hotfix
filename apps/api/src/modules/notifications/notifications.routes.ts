@@ -12,12 +12,19 @@ channelsRouter.get("/", async (req, res) => {
 });
 
 channelsRouter.post("/", async (req, res) => {
-  const channel = await notifications.createChannel(workspaceId(req), parseBody(createChannelSchema, req));
+  const channel = await notifications.createChannel(
+    workspaceId(req),
+    parseBody(createChannelSchema, req),
+  );
   res.status(201).json({ channel });
 });
 
 channelsRouter.patch("/:id", async (req, res) => {
-  const channel = await notifications.updateChannel(workspaceId(req), param(req, "id"), parseBody(updateChannelSchema, req));
+  const channel = await notifications.updateChannel(
+    workspaceId(req),
+    param(req, "id"),
+    parseBody(updateChannelSchema, req),
+  );
   res.json({ channel });
 });
 

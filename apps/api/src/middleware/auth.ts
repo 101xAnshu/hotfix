@@ -16,7 +16,8 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     where: { tokenHash: sha256(token) },
     include: { user: { include: { memberships: { orderBy: { createdAt: "asc" }, take: 1 } } } },
   });
-  if (!session || session.expiresAt < new Date()) return next(unauthorized("Your session expired, sign in again"));
+  if (!session || session.expiresAt < new Date())
+    return next(unauthorized("Your session expired, sign in again"));
   const membership = session.user.memberships[0];
   if (!membership) return next(unauthorized("No workspace for this account"));
 

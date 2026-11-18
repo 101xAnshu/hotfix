@@ -15,7 +15,10 @@ import { useActionLink, useExecuteAction } from "../hooks/use-action";
 const COPY = {
   merge: { verb: "Merge pull request", done: "Merged — incident resolved." },
   dismiss: { verb: "Dismiss patch", done: "Patch dismissed." },
-  open_pr: { verb: "Open pull request", done: "Opening the pull request — check back in a few seconds." },
+  open_pr: {
+    verb: "Open pull request",
+    done: "Opening the pull request — check back in a few seconds.",
+  },
   resolve: { verb: "Mark resolved", done: "Incident resolved." },
 } as const;
 
@@ -67,9 +70,15 @@ export function ActionConfirm() {
               </div>
             ) : (
               <>
-                {exec.isError && <p className="mt-5 text-sm text-destructive">{errorMessage(exec.error)}</p>}
+                {exec.isError && (
+                  <p className="mt-5 text-sm text-destructive">{errorMessage(exec.error)}</p>
+                )}
                 <div className="mt-6 flex flex-wrap gap-2">
-                  <Button onClick={() => exec.mutate()} disabled={exec.isPending} variant={action.action === "dismiss" ? "outline" : "default"}>
+                  <Button
+                    onClick={() => exec.mutate()}
+                    disabled={exec.isPending}
+                    variant={action.action === "dismiss" ? "outline" : "default"}
+                  >
                     {exec.isPending && <Spinner />} {COPY[action.action].verb}
                   </Button>
                   {action.fix?.prUrl && (

@@ -16,7 +16,10 @@ const STRIP_PREFIXES = [
 
 /** Turn a stack-frame file reference into a repo-ish relative path. */
 export function normalizeFramePath(file: string): string {
-  let p = file.trim().replace(/\\/g, "/").replace(/[?#].*$/, "");
+  let p = file
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/[?#].*$/, "");
   // Repeat because some paths stack prefixes: "webpack-internal:///(rsc)/./src/app/page.tsx"
   for (let i = 0; i < 4; i++) {
     const before = p;
@@ -44,7 +47,8 @@ export function resolveRepoPath(
   pathPrefix = "",
 ): string | null {
   const normalized = normalizeFramePath(framePath);
-  if (!normalized || normalized.includes("node_modules/") || normalized.startsWith(".next/")) return null;
+  if (!normalized || normalized.includes("node_modules/") || normalized.startsWith(".next/"))
+    return null;
 
   const prefix = pathPrefix.replace(/^\/+|\/+$/g, "");
   const candidates = prefix ? repoPaths.filter((p) => p.startsWith(`${prefix}/`)) : repoPaths;

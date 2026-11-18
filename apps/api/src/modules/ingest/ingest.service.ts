@@ -1,5 +1,10 @@
 import { type Incident, Prisma, type Project, prisma } from "@hotfix/db";
-import { formatShortId, type IngestResultDTO, MAX_EVENTS_PER_INCIDENT, truncate } from "@hotfix/shared";
+import {
+  formatShortId,
+  type IngestResultDTO,
+  MAX_EVENTS_PER_INCIDENT,
+  truncate,
+} from "@hotfix/shared";
 import { fingerprint, formatCulprit, type NormalizedEvent, topFrame } from "@hotfix/shared/logs";
 import { appUrl } from "../../config/env";
 import { logger } from "../../lib/logger";
@@ -19,9 +24,16 @@ function matchesIgnore(message: string, patterns: string[]): boolean {
   });
 }
 
-export function shouldIgnore(project: Pick<Project, "environments" | "ignorePatterns">, event: NormalizedEvent): boolean {
+export function shouldIgnore(
+  project: Pick<Project, "environments" | "ignorePatterns">,
+  event: NormalizedEvent,
+): boolean {
   if (event.level !== "error" && event.level !== "fatal") return true;
-  if (project.environments.length > 0 && event.environment && !project.environments.includes(event.environment)) {
+  if (
+    project.environments.length > 0 &&
+    event.environment &&
+    !project.environments.includes(event.environment)
+  ) {
     return true;
   }
   return matchesIgnore(`${event.errorType ?? ""}: ${event.message}`, project.ignorePatterns);
@@ -34,7 +46,11 @@ export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "messag
 
 type Outcome = { incident: Incident; isNew: boolean; regressed: boolean };
 
-async function upsertIncident(project: Project, event: NormalizedEvent, fp: string): Promise<Outcome> {
+async function upsertIncident(
+  project: Project,
+  event: NormalizedEvent,
+  fp: string,
+): Promise<Outcome> {
   const existing = await prisma.incident.findUnique({
     where: { projectId_fingerprint: { projectId: project.id, fingerprint: fp } },
   });
@@ -97,11 +113,15 @@ async function pruneEvents(incidentId: string) {
     skip: MAX_EVENTS_PER_INCIDENT,
     select: { id: true },
   });
-  if (stale.length) await prisma.event.deleteMany({ where: { id: { in: stale.map((e) => e.id) } } });
+  if (stale.length)
+    await prisma.event.deleteMany({ where: { id: { in: stale.map((e) => e.id) } } });
 }
 
 /** Group, store and kick off the pipeline for a batch of normalized events. */
-export async function ingestEvents(project: Project, events: NormalizedEvent[]): Promise<IngestResultDTO> {
+export async function ingestEvents(
+  project: Project,
+  events: NormalizedEvent[],
+): Promise<IngestResultDTO> {
   const result: IngestResultDTO = { accepted: 0, ignored: 0, incidents: [] };
   const seen = new Map<string, IngestResultDTO["incidents"][number]>();
 
@@ -159,7 +179,11 @@ export async function ingestEvents(project: Project, events: NormalizedEvent[]):
   }
   result.incidents = [...seen.values()];
   if (result.accepted || result.ignored) {
-    logger.debug("ingested", { project: project.slug, accepted: result.accepted, ignored: result.ignored });
+    logger.debug("ingested", {
+      project: project.slug,
+      accepted: result.accepted,
+      ignored: result.ignored,
+    });
   }
   return result;
 }

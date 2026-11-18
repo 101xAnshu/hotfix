@@ -45,24 +45,37 @@ function looseReplace(content: string, search: string, replace: string): string 
   }
   if (matches.length !== 1) return null;
   const start = matches[0]!;
-  return [...contentLines.slice(0, start), replace, ...contentLines.slice(start + searchLines.length)].join("\n");
+  return [
+    ...contentLines.slice(0, start),
+    replace,
+    ...contentLines.slice(start + searchLines.length),
+  ].join("\n");
 }
 
 /** Apply a single search/replace edit. `original === null` means the file does not exist yet. */
 export function applyEdit(original: string | null, edit: FileEdit): string {
   if (original === null) {
     if (edit.search.trim() !== "") {
-      throw new PatchError(`File ${edit.path} does not exist but the edit expects existing content`, edit.path);
+      throw new PatchError(
+        `File ${edit.path} does not exist but the edit expects existing content`,
+        edit.path,
+      );
     }
     return edit.replace;
   }
   if (edit.search === "") {
-    throw new PatchError(`Edit for ${edit.path} has an empty search block for an existing file`, edit.path);
+    throw new PatchError(
+      `Edit for ${edit.path} has an empty search block for an existing file`,
+      edit.path,
+    );
   }
   const occurrences = countOccurrences(original, edit.search);
   if (occurrences === 1) return original.replace(edit.search, () => edit.replace);
   if (occurrences > 1) {
-    throw new PatchError(`Search block matches ${occurrences} places in ${edit.path}; it must be unique`, edit.path);
+    throw new PatchError(
+      `Search block matches ${occurrences} places in ${edit.path}; it must be unique`,
+      edit.path,
+    );
   }
   const loose = looseReplace(original, edit.search, edit.replace);
   if (loose !== null) return loose;
@@ -83,7 +96,8 @@ export function applyEdits(files: Record<string, string | null>, edits: FileEdit
   const working = new Map<string, { before: string | null; after: string | null }>();
   for (const edit of edits) {
     const path = edit.path.replace(/^\/+/, "");
-    if (path.includes("..")) throw new PatchError(`Refusing to edit path outside the repo: ${path}`, path);
+    if (path.includes(".."))
+      throw new PatchError(`Refusing to edit path outside the repo: ${path}`, path);
     const entry = working.get(path) ?? { before: files[path] ?? null, after: files[path] ?? null };
     entry.after = applyEdit(entry.after, { ...edit, path });
     working.set(path, entry);

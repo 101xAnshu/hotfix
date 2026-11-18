@@ -23,7 +23,9 @@ import { useCreateProject } from "../hooks/use-projects";
 
 /** Accepts "owner/repo", "github.com/owner/repo" or a full clone URL. */
 export function parseRepo(input: string): { owner: string; repo: string } | null {
-  const m = /(?:github\.com[/:])?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(input.trim());
+  const m = /(?:github\.com[/:])?([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(
+    input.trim(),
+  );
   return m ? { owner: m[1]!, repo: m[2]! } : null;
 }
 
@@ -59,7 +61,12 @@ export function CreateProjectDialog({
     e.preventDefault();
     if (!parsed) return;
     create.mutate(
-      { name: name || parsed.repo, repoOwner: parsed.owner, repoName: parsed.repo, defaultBranch: branch || "main" },
+      {
+        name: name || parsed.repo,
+        repoOwner: parsed.owner,
+        repoName: parsed.repo,
+        defaultBranch: branch || "main",
+      },
       {
         onSuccess: (project) => {
           onOpenChange?.(false);
@@ -82,7 +89,9 @@ export function CreateProjectDialog({
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
-            <DialogDescription>A project links one deployed app to the GitHub repo Hotfix should fix.</DialogDescription>
+            <DialogDescription>
+              A project links one deployed app to the GitHub repo Hotfix should fix.
+            </DialogDescription>
           </DialogHeader>
           <FieldGroup className="my-6">
             {create.isError && (
@@ -107,7 +116,8 @@ export function CreateProjectDialog({
                   </span>
                 ) : check.isSuccess ? (
                   <span className="inline-flex items-center gap-1.5 text-mint">
-                    <CheckCircleIcon /> Access OK{check.data.canPush ? " · can open PRs" : " · read-only token (PRs will fail)"}
+                    <CheckCircleIcon /> Access OK
+                    {check.data.canPush ? " · can open PRs" : " · read-only token (PRs will fail)"}
                   </span>
                 ) : check.isError ? (
                   <span className="inline-flex items-center gap-1.5 text-warning">
@@ -125,7 +135,12 @@ export function CreateProjectDialog({
             <div className="grid grid-cols-2 gap-3">
               <Field>
                 <FieldLabel htmlFor="name">Display name</FieldLabel>
-                <Input id="name" placeholder={parsed?.repo ?? "acme-web"} value={name} onChange={(e) => setName(e.target.value)} />
+                <Input
+                  id="name"
+                  placeholder={parsed?.repo ?? "acme-web"}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
               </Field>
               <Field>
                 <FieldLabel htmlFor="branch">Base branch</FieldLabel>

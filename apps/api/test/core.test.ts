@@ -23,7 +23,9 @@ describe("crypto", () => {
 
 const ctx = (content: string): RepoContext => ({
   baseSha: "abc",
-  files: [{ path: "src/a.ts", content, shown: content, startLine: 1, partial: false, frameLines: [2] }],
+  files: [
+    { path: "src/a.ts", content, shown: content, startLine: 1, partial: false, frameLines: [2] },
+  ],
   allPaths: ["src/a.ts", "src/b.ts"],
   recentCommits: [],
   suspectDiffs: [],
@@ -36,7 +38,13 @@ describe("validateEdits", () => {
 
   test("accepts exact edits and tolerates copied line-number prefixes", async () => {
     const res = await validateEdits(
-      [{ path: "src/a.ts", search: "    2|   return u.email;", replace: "    2|   return u?.email;" }],
+      [
+        {
+          path: "src/a.ts",
+          search: "    2|   return u.email;",
+          replace: "    2|   return u?.email;",
+        },
+      ],
       ctx(file),
       async () => null,
     );
@@ -54,7 +62,11 @@ describe("validateEdits", () => {
   });
 
   test("reports errors for search blocks that don't match", async () => {
-    const res = await validateEdits([{ path: "src/a.ts", search: "nope", replace: "x" }], ctx(file), async () => null);
+    const res = await validateEdits(
+      [{ path: "src/a.ts", search: "nope", replace: "x" }],
+      ctx(file),
+      async () => null,
+    );
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.errors[0]).toContain("not found");
   });
@@ -117,7 +129,10 @@ describe("telegram rendering", () => {
     expect(text).toContain("&lt;script&gt;");
     expect(text).toContain("<code>user</code> is <b>null</b>");
     expect(reply_markup).toEqual({
-      inline_keyboard: [[{ text: "✅ Merge", callback_data: "m:fix1" }], [{ text: "🔗 PR", url: "https://github.com/a/b/pull/4" }]],
+      inline_keyboard: [
+        [{ text: "✅ Merge", callback_data: "m:fix1" }],
+        [{ text: "🔗 PR", url: "https://github.com/a/b/pull/4" }],
+      ],
     });
   });
 });

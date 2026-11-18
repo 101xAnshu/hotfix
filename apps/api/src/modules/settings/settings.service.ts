@@ -13,7 +13,11 @@ import { GithubClient } from "../github/github.client";
 import { createLlmClient } from "../llm";
 
 async function getRow(workspaceId: string): Promise<WorkspaceSettings> {
-  return prisma.workspaceSettings.upsert({ where: { workspaceId }, create: { workspaceId }, update: {} });
+  return prisma.workspaceSettings.upsert({
+    where: { workspaceId },
+    create: { workspaceId },
+    update: {},
+  });
 }
 
 export function toLlmDTO(s: WorkspaceSettings): LlmSettingsDTO {
@@ -35,7 +39,10 @@ export async function getSettings(workspaceId: string) {
   return { llm: toLlmDTO(row), github: toGithubDTO(row) };
 }
 
-export async function updateLlmSettings(workspaceId: string, input: LlmSettingsInput): Promise<LlmSettingsDTO> {
+export async function updateLlmSettings(
+  workspaceId: string,
+  input: LlmSettingsInput,
+): Promise<LlmSettingsDTO> {
   const current = await getRow(workspaceId);
   const providerChanged = current.llmProvider && current.llmProvider !== input.provider;
   const apiKey = input.apiKey?.trim();
@@ -45,7 +52,9 @@ export async function updateLlmSettings(workspaceId: string, input: LlmSettingsI
     throw badRequest("Add an API key for this provider");
   }
   if (input.provider === "openai_compatible" && !input.baseUrl) {
-    throw badRequest("Base URL is required for OpenAI-compatible providers (e.g. http://localhost:11434/v1)");
+    throw badRequest(
+      "Base URL is required for OpenAI-compatible providers (e.g. http://localhost:11434/v1)",
+    );
   }
 
   const row = await prisma.workspaceSettings.update({
@@ -68,12 +77,21 @@ export async function clearLlmSettings(workspaceId: string): Promise<LlmSettings
   await getRow(workspaceId);
   const row = await prisma.workspaceSettings.update({
     where: { workspaceId },
-    data: { llmProvider: null, llmModel: null, llmBaseUrl: null, llmApiKeyEnc: null, llmApiKeyHint: null },
+    data: {
+      llmProvider: null,
+      llmModel: null,
+      llmBaseUrl: null,
+      llmApiKeyEnc: null,
+      llmApiKeyHint: null,
+    },
   });
   return toLlmDTO(row);
 }
 
-export async function updateGithubSettings(workspaceId: string, input: GithubSettingsInput): Promise<GithubSettingsDTO> {
+export async function updateGithubSettings(
+  workspaceId: string,
+  input: GithubSettingsInput,
+): Promise<GithubSettingsDTO> {
   const token = input.token?.trim();
   if (!token) throw badRequest("Paste a GitHub token");
   const login = await new GithubClient(token).getLogin().catch(() => {
@@ -82,7 +100,11 @@ export async function updateGithubSettings(workspaceId: string, input: GithubSet
   await getRow(workspaceId);
   const row = await prisma.workspaceSettings.update({
     where: { workspaceId },
-    data: { githubTokenEnc: encrypt(token), githubTokenHint: maskSecret(token), githubLogin: login },
+    data: {
+      githubTokenEnc: encrypt(token),
+      githubTokenHint: maskSecret(token),
+      githubLogin: login,
+    },
   });
   return toGithubDTO(row);
 }
@@ -104,7 +126,9 @@ export interface ResolvedLlmConfig {
 }
 
 /** Decrypted credentials for internal use by the pipeline. Never return these over HTTP. */
-export async function getSecrets(workspaceId: string): Promise<{ llm: ResolvedLlmConfig | null; githubToken: string | null }> {
+export async function getSecrets(
+  workspaceId: string,
+): Promise<{ llm: ResolvedLlmConfig | null; githubToken: string | null }> {
   const row = await getRow(workspaceId);
   const llm =
     row.llmProvider && row.llmModel && (row.llmApiKeyEnc || row.llmProvider === "openai_compatible")
@@ -118,7 +142,9 @@ export async function getSecrets(workspaceId: string): Promise<{ llm: ResolvedLl
   return { llm, githubToken: row.githubTokenEnc ? decrypt(row.githubTokenEnc) : null };
 }
 
-export async function testLlm(workspaceId: string): Promise<{ ok: true; model: string; latencyMs: number }> {
+export async function testLlm(
+  workspaceId: string,
+): Promise<{ ok: true; model: string; latencyMs: number }> {
   const { llm } = await getSecrets(workspaceId);
   if (!llm) throw badRequest("Configure an AI provider first");
   const started = Date.now();
@@ -135,7 +161,12 @@ export async function testGithubRepo(workspaceId: string, owner: string, repo: s
   if (!githubToken) throw badRequest("Connect GitHub first");
   try {
     const info = await new GithubClient(githubToken).getRepo(owner, repo);
-    return { ok: true, defaultBranch: info.defaultBranch, canPush: info.canPush, private: info.private };
+    return {
+      ok: true,
+      defaultBranch: info.defaultBranch,
+      canPush: info.canPush,
+      private: info.private,
+    };
   } catch {
     throw badRequest(`Can't access ${owner}/${repo} with this token`);
   }

@@ -38,7 +38,8 @@ function SegmentLabel({ parent, part }: { parent?: string; part: string }) {
   const project = useQuery<ProjectDTO>({ queryKey: qk.project(part), enabled: false });
   if (LABELS[part]) return <>{LABELS[part]}</>;
   if (parent === "incidents" && incident.data) return <>{incident.data.shortId}</>;
-  if (parent === "projects" && project.data) return <span className="normal-case">{project.data.name}</span>;
+  if (parent === "projects" && project.data)
+    return <span className="normal-case">{project.data.name}</span>;
   return <>{part.length > 12 ? `${part.slice(0, 8)}…` : part}</>;
 }
 
@@ -95,7 +96,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="font-sans text-[13px] tracking-normal">Search…</span>
               <Kbd className="ml-auto">⌘K</Kbd>
             </Button>
-            <Button variant="ghost" size="icon-sm" onClick={() => setCommandOpen(true)} className="sm:hidden" aria-label="Search">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setCommandOpen(true)}
+              className="sm:hidden"
+              aria-label="Search"
+            >
               <MagnifyingGlassIcon />
             </Button>
           </div>

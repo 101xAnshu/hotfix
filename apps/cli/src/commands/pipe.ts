@@ -6,9 +6,15 @@ import { LogWatcher, lineSplitter } from "../watcher";
 
 /** `docker logs -f api | hotfix pipe` — passes input through and reports errors it sees. */
 export async function pipe(args: ParsedArgs) {
-  const cfg = resolveConfig({ url: str(args.flags, "url"), key: str(args.flags, "key"), env: str(args.flags, "env") });
-  if (!cfg.url || !cfg.key) fail(`Missing config — run ${c.cyan("npx hotfix init")} or pass --url and --key`);
-  if (process.stdin.isTTY) fail("Pipe logs into this command, e.g. docker logs -f api 2>&1 | npx hotfix pipe");
+  const cfg = resolveConfig({
+    url: str(args.flags, "url"),
+    key: str(args.flags, "key"),
+    env: str(args.flags, "env"),
+  });
+  if (!cfg.url || !cfg.key)
+    fail(`Missing config — run ${c.cyan("npx hotfix init")} or pass --url and --key`);
+  if (process.stdin.isTTY)
+    fail("Pipe logs into this command, e.g. docker logs -f api 2>&1 | npx hotfix pipe");
 
   const client = new HotfixClient(cfg.url, cfg.key);
   const quiet = args.flags.quiet === true;
@@ -19,7 +25,10 @@ export async function pipe(args: ParsedArgs) {
       .report(err, { environment: cfg.environment, service: str(args.flags, "service") })
       .then((res) => {
         const inc = res.incidents[0];
-        if (inc) say(`${err.errorType ?? "error"} → ${c.bold(inc.shortId)}${inc.isNew ? c.mint(" (new)") : ""} ${c.dim(inc.url)}`);
+        if (inc)
+          say(
+            `${err.errorType ?? "error"} → ${c.bold(inc.shortId)}${inc.isNew ? c.mint(" (new)") : ""} ${c.dim(inc.url)}`,
+          );
       })
       .catch((e) => warn(`couldn't report: ${(e as Error).message}`))
       .finally(() => pending.delete(p));

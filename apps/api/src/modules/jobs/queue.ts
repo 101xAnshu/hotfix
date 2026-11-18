@@ -7,7 +7,14 @@ export interface JobPayloads {
   merge_pull_request: { fixId: string; actor?: string };
   notify: { incidentId: string; kind: NotifyKind };
 }
-export type NotifyKind = "new" | "diagnosed" | "pr_opened" | "merged" | "failed" | "regressed" | "test";
+export type NotifyKind =
+  | "new"
+  | "diagnosed"
+  | "pr_opened"
+  | "merged"
+  | "failed"
+  | "regressed"
+  | "test";
 
 export async function enqueue<T extends JobType>(
   type: T,
@@ -45,7 +52,10 @@ export async function claimNextJob(workerId: string): Promise<Job | null> {
 }
 
 export async function completeJob(id: string) {
-  await prisma.job.update({ where: { id }, data: { status: "done", lockedAt: null, lockedBy: null } });
+  await prisma.job.update({
+    where: { id },
+    data: { status: "done", lockedAt: null, lockedBy: null },
+  });
 }
 
 /** Retry with exponential backoff, or mark failed. Returns true when the job will not run again. */
@@ -77,6 +87,9 @@ export async function recoverStaleJobs(staleAfterMs = 10 * 60_000) {
 /** Drop finished jobs older than a week to keep the table small. */
 export async function pruneJobs() {
   await prisma.job.deleteMany({
-    where: { status: { in: ["done", "failed"] }, updatedAt: { lt: new Date(Date.now() - 7 * 24 * 60 * 60_000) } },
+    where: {
+      status: { in: ["done", "failed"] },
+      updatedAt: { lt: new Date(Date.now() - 7 * 24 * 60 * 60_000) },
+    },
   });
 }

@@ -39,14 +39,18 @@ export function SelfHost() {
         <SectionLabel>Self-host</SectionLabel>
         <div className="mt-5 grid gap-14 md:grid-cols-2">
           <div>
-            <h2 className="heading-section text-[34px] sm:text-[44px]">Your keys. Your code. Your infra.</h2>
+            <h2 className="heading-section text-[34px] sm:text-[44px]">
+              Your keys. Your code. Your infra.
+            </h2>
             <div className="mt-10 space-y-7">
               {POINTS.map((p) => (
                 <div key={p.title} className="flex gap-4">
                   <p.icon className="mt-0.5 size-5 shrink-0 text-mint" />
                   <div>
                     <h3 className="font-medium tracking-tight">{p.title}</h3>
-                    <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground">{p.body}</p>
+                    <p className="mt-1 text-[15px] leading-relaxed text-muted-foreground">
+                      {p.body}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -62,16 +66,22 @@ export function SelfHost() {
               <thead className="bg-surface font-mono text-[11px] uppercase text-faint">
                 <tr>
                   <th className="border-b border-border p-3 font-normal" />
-                  <th className="border-b border-l border-border p-3 font-normal text-foreground">Hotfix</th>
+                  <th className="border-b border-l border-border p-3 font-normal text-foreground">
+                    Hotfix
+                  </th>
                   <th className="border-b border-l border-border p-3 font-normal">Hosted AI SRE</th>
                 </tr>
               </thead>
               <tbody>
                 {COMPARE.map(([k, a, b]) => (
                   <tr key={k}>
-                    <td className="border-b border-border p-3 font-mono text-[11px] uppercase text-faint">{k}</td>
+                    <td className="border-b border-border p-3 font-mono text-[11px] uppercase text-faint">
+                      {k}
+                    </td>
                     <td className="border-b border-l border-border p-3">{a}</td>
-                    <td className="border-b border-l border-border p-3 text-muted-foreground">{b}</td>
+                    <td className="border-b border-l border-border p-3 text-muted-foreground">
+                      {b}
+                    </td>
                   </tr>
                 ))}
               </tbody>

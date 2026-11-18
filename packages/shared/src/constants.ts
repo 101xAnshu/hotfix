@@ -59,7 +59,12 @@ export type FixStatus = (typeof FIX_STATUSES)[number];
 export const ANALYSIS_STATUSES = ["pending", "running", "completed", "failed"] as const;
 export type AnalysisStatus = (typeof ANALYSIS_STATUSES)[number];
 
-export const JOB_TYPES = ["analyze_incident", "open_pull_request", "notify", "merge_pull_request"] as const;
+export const JOB_TYPES = [
+  "analyze_incident",
+  "open_pull_request",
+  "notify",
+  "merge_pull_request",
+] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
 export const ACTIVITY_TYPES = [

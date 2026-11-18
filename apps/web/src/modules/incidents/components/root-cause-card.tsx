@@ -17,7 +17,10 @@ function Confidence({ value }: { value: number }) {
     <div className="flex items-center gap-2">
       <div className="flex gap-0.5">
         {Array.from({ length: 10 }, (_, i) => (
-          <span key={i} className={cn("h-3 w-1.5", i < Math.round(value * 10) ? tone : "bg-muted")} />
+          <span
+            key={i}
+            className={cn("h-3 w-1.5", i < Math.round(value * 10) ? tone : "bg-muted")}
+          />
         ))}
       </div>
       <span className="font-mono text-xs text-foreground">{percent(value)}</span>
@@ -29,7 +32,8 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
   const reanalyze = useReanalyze(incident.id);
   const a = incident.analysis;
   const working = isWorking(incident.stage) && incident.stage !== "fixing";
-  const commitUrl = (sha: string) => `https://github.com/${incident.repo.owner}/${incident.repo.name}/commit/${sha}`;
+  const commitUrl = (sha: string) =>
+    `https://github.com/${incident.repo.owner}/${incident.repo.name}/commit/${sha}`;
 
   return (
     <section className="border border-border bg-card">
@@ -37,7 +41,12 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
         <h2 className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
           <RobotIcon className="size-4 text-mint" /> Root cause
         </h2>
-        <Button variant="ghost" size="xs" onClick={() => reanalyze.mutate(undefined)} disabled={working || reanalyze.isPending}>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => reanalyze.mutate(undefined)}
+          disabled={working || reanalyze.isPending}
+        >
           {reanalyze.isPending ? <Spinner /> : <ArrowClockwiseIcon />} Re-analyze
         </Button>
       </div>
@@ -45,7 +54,10 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
       {working ? (
         <div className="space-y-3 p-5">
           <div className="flex items-center gap-2 text-sm text-warning">
-            <Spinner /> {incident.stage === "queued" ? "Queued — picking this up in a moment…" : "Reading your code, stack trace and recent commits…"}
+            <Spinner />{" "}
+            {incident.stage === "queued"
+              ? "Queued — picking this up in a moment…"
+              : "Reading your code, stack trace and recent commits…"}
           </div>
           <Skeleton className="h-4 w-3/4" />
           <Skeleton className="h-4 w-full" />
@@ -53,7 +65,8 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
         </div>
       ) : !a ? (
         <div className="p-5 text-sm text-muted-foreground">
-          Not analyzed yet. Hotfix analyzes new incidents automatically when “Auto-analyze” is on for the project.
+          Not analyzed yet. Hotfix analyzes new incidents automatically when “Auto-analyze” is on
+          for the project.
         </div>
       ) : a.status === "failed" ? (
         <div className="space-y-3 p-5">
@@ -72,7 +85,9 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           {a.rootCause && <MarkdownText text={a.rootCause} />}
           {a.manualSteps.length > 0 && (
             <div className="border-l-2 border-warning/60 bg-warning/[0.06] px-4 py-3">
-              <div className="mb-2 font-mono text-[10.5px] uppercase tracking-wide text-warning">Manual steps</div>
+              <div className="mb-2 font-mono text-[10.5px] uppercase tracking-wide text-warning">
+                Manual steps
+              </div>
               <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground marker:text-faint">
                 {a.manualSteps.map((s) => (
                   <li key={s}>{s}</li>
@@ -83,7 +98,9 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           <dl className="grid grid-cols-2 gap-px border border-border bg-border text-sm sm:grid-cols-4">
             <div className="bg-card p-3">
               <dt className="font-mono text-[10px] uppercase text-faint">Confidence</dt>
-              <dd className="mt-1.5">{a.confidence != null ? <Confidence value={a.confidence} /> : "—"}</dd>
+              <dd className="mt-1.5">
+                {a.confidence != null ? <Confidence value={a.confidence} /> : "—"}
+              </dd>
             </div>
             <div className="bg-card p-3">
               <dt className="font-mono text-[10px] uppercase text-faint">Category</dt>
@@ -93,7 +110,12 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
               <dt className="font-mono text-[10px] uppercase text-faint">Suspect commit</dt>
               <dd className="mt-1 font-mono text-xs">
                 {a.suspectCommit ? (
-                  <a href={commitUrl(a.suspectCommit)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-mint hover:underline">
+                  <a
+                    href={commitUrl(a.suspectCommit)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-mint hover:underline"
+                  >
                     <GitCommitIcon className="size-3.5" />
                     {a.suspectCommit.slice(0, 7)}
                   </a>
@@ -114,7 +136,8 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
             {a.durationMs != null && <span>· {(a.durationMs / 1000).toFixed(1)}s</span>}
             {a.inputTokens != null && (
               <span>
-                · {compactNumber(a.inputTokens)} in / {compactNumber(a.outputTokens ?? 0)} out tokens
+                · {compactNumber(a.inputTokens)} in / {compactNumber(a.outputTokens ?? 0)} out
+                tokens
               </span>
             )}
           </div>

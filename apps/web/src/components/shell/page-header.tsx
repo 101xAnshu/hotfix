@@ -12,7 +12,12 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col gap-4 border-b border-border px-6 py-6 sm:flex-row sm:items-end sm:justify-between", className)}>
+    <div
+      className={cn(
+        "flex flex-col gap-4 border-b border-border px-6 py-6 sm:flex-row sm:items-end sm:justify-between",
+        className,
+      )}
+    >
       <div className="min-w-0">
         <h1 className="heading-section text-[28px]">{title}</h1>
         {description && <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>}
@@ -22,6 +27,12 @@ export function PageHeader({
   );
 }
 
-export function PageBody({ children, className }: { children: React.ReactNode; className?: string }) {
+export function PageBody({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return <div className={cn("px-6 py-6", className)}>{children}</div>;
 }

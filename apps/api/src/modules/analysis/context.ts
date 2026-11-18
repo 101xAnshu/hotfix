@@ -20,7 +20,14 @@ export interface RepoContext {
   files: ContextFile[];
   allPaths: string[];
   recentCommits: CommitSummary[];
-  suspectDiffs: { sha: string; message: string; author: string | null; date: string | null; path: string; patch: string }[];
+  suspectDiffs: {
+    sha: string;
+    message: string;
+    author: string | null;
+    date: string | null;
+    path: string;
+    patch: string;
+  }[];
   manifest: { path: string; content: string } | null;
   notes: string[];
 }
@@ -82,7 +89,12 @@ export async function buildRepoContext(
   // package.json / pyproject / go.mod tells the model which framework versions it's dealing with.
   let manifest: RepoContext["manifest"] = null;
   const prefix = project.pathPrefix ? `${project.pathPrefix}/` : "";
-  for (const name of [`${prefix}package.json`, "package.json", `${prefix}pyproject.toml`, `${prefix}go.mod`]) {
+  for (const name of [
+    `${prefix}package.json`,
+    "package.json",
+    `${prefix}pyproject.toml`,
+    `${prefix}go.mod`,
+  ]) {
     if (!allPaths.includes(name)) continue;
     const content = await gh.getFile(owner, repo, name, baseSha);
     if (content) {
@@ -98,7 +110,11 @@ export async function buildRepoContext(
     // The most recent change to the failing file is the #1 regression suspect.
     const cutoff = Date.now() - RECENT_COMMIT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
     for (const file of files.slice(0, 2)) {
-      const [latest] = await gh.listCommits(owner, repo, { sha: baseSha, path: file.path, perPage: 1 });
+      const [latest] = await gh.listCommits(owner, repo, {
+        sha: baseSha,
+        path: file.path,
+        perPage: 1,
+      });
       if (!latest || (latest.date && new Date(latest.date).getTime() < cutoff)) continue;
       const detail = await gh.getCommit(owner, repo, latest.sha);
       const patch = detail.files.find((f) => f.filename === file.path)?.patch;

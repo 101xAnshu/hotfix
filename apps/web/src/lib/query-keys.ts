@@ -4,7 +4,8 @@ export const qk = {
   authConfig: ["auth-config"] as const,
   projects: ["projects"] as const,
   project: (id: string) => ["projects", id] as const,
-  incidents: (filters?: object) => (filters ? (["incidents", "list", filters] as const) : (["incidents"] as const)),
+  incidents: (filters?: object) =>
+    filters ? (["incidents", "list", filters] as const) : (["incidents"] as const),
   incident: (id: string) => ["incidents", "detail", id] as const,
   incidentEvents: (id: string) => ["incidents", "events", id] as const,
   settings: ["settings"] as const,

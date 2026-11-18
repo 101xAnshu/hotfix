@@ -14,7 +14,9 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
             <div className="text-mint">hotfix ▸ opened PR #142 · +3 −1</div>
             <div className="text-mint">hotfix ▸ merged from Telegram by @you</div>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-wide text-faint">Open source · BYOK · Self-hosted</p>
+          <p className="font-mono text-[11px] uppercase tracking-wide text-faint">
+            Open source · BYOK · Self-hosted
+          </p>
         </div>
       </aside>
       <main className="flex items-center justify-center px-5 py-12">

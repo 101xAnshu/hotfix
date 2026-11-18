@@ -52,10 +52,20 @@ export async function validateEdits(
   }
 }
 
-async function failAnalysis(analysisId: string, incidentId: string, message: string, started: number) {
+async function failAnalysis(
+  analysisId: string,
+  incidentId: string,
+  message: string,
+  started: number,
+) {
   await prisma.analysis.update({
     where: { id: analysisId },
-    data: { status: "failed", error: message, completedAt: new Date(), durationMs: Date.now() - started },
+    data: {
+      status: "failed",
+      error: message,
+      completedAt: new Date(),
+      durationMs: Date.now() - started,
+    },
   });
   await prisma.incident.update({ where: { id: incidentId }, data: { stage: "failed" } });
   await logActivity(incidentId, "analysis.failed", message);
@@ -89,7 +99,12 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   });
 
   if (!secrets.llm) {
-    await failAnalysis(analysis.id, incidentId, "No AI provider configured — add your API key in Settings → AI provider.", started);
+    await failAnalysis(
+      analysis.id,
+      incidentId,
+      "No AI provider configured — add your API key in Settings → AI provider.",
+      started,
+    );
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "idle" } });
     await enqueue("notify", { incidentId, kind: "new" });
     return;
@@ -122,7 +137,13 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   const messages: ChatTurn[] = [
     {
       role: "user",
-      content: buildUserPrompt({ incident, project, events: incident.events, context, githubAvailable: !!context }),
+      content: buildUserPrompt({
+        incident,
+        project,
+        events: incident.events,
+        context,
+        githubAvailable: !!context,
+      }),
     },
   ];
 
@@ -153,10 +174,15 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         inputTokens += result.usage.inputTokens;
         outputTokens += result.usage.outputTokens;
         diagnosis = result.diagnosis;
-        check = diagnosis.fix ? await validateEdits(diagnosis.fix.edits, context, fetchFile) : check;
+        check = diagnosis.fix
+          ? await validateEdits(diagnosis.fix.edits, context, fetchFile)
+          : check;
       }
       if (check.ok && diagnosis.fix) fix = check.fix;
-      else if (diagnosis.fix) fixNotes.push(`The suggested patch could not be applied automatically (${check.ok ? "" : check.errors.join("; ")}).`);
+      else if (diagnosis.fix)
+        fixNotes.push(
+          `The suggested patch could not be applied automatically (${check.ok ? "" : check.errors.join("; ")}).`,
+        );
     } else if (diagnosis.fix && !context) {
       fixNotes.push("Connect GitHub so Hotfix can read your code and open pull requests.");
     }

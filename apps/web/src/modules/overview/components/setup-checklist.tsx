@@ -80,21 +80,31 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
       </div>
       <ol className="grid md:grid-cols-5">
         {steps.map((s, i) => (
-          <li key={s.key} className="border-b border-border md:border-r md:border-b-0 md:last:border-r-0">
+          <li
+            key={s.key}
+            className="border-b border-border md:border-r md:border-b-0 md:last:border-r-0"
+          >
             <Link
               href={s.href}
-              className={cn("flex h-full flex-col gap-2 p-4 transition-colors hover:bg-muted/60", s.key === next?.key && "bg-mint/[0.06]")}
+              className={cn(
+                "flex h-full flex-col gap-2 p-4 transition-colors hover:bg-muted/60",
+                s.key === next?.key && "bg-mint/[0.06]",
+              )}
             >
               <div className="flex items-center gap-2">
                 <span
                   className={cn(
                     "flex size-5 items-center justify-center border font-mono text-[10px]",
-                    s.done ? "border-mint bg-mint text-primary-foreground" : "border-border-strong text-faint",
+                    s.done
+                      ? "border-mint bg-mint text-primary-foreground"
+                      : "border-border-strong text-faint",
                   )}
                 >
                   {s.done ? <CheckIcon className="size-3" weight="bold" /> : i + 1}
                 </span>
-                <span className={cn("text-sm", s.done && "text-muted-foreground line-through")}>{s.title}</span>
+                <span className={cn("text-sm", s.done && "text-muted-foreground line-through")}>
+                  {s.title}
+                </span>
               </div>
               <p className="text-xs leading-relaxed text-faint">{s.body}</p>
               {s.key === next?.key && (

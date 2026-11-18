@@ -38,7 +38,10 @@ export function SettingsView() {
 
   return (
     <>
-      <PageHeader title="Settings" description="Keys, integrations and where Hotfix should reach you." />
+      <PageHeader
+        title="Settings"
+        description="Keys, integrations and where Hotfix should reach you."
+      />
       <PageBody>
         <Tabs value={tab} onValueChange={(t) => router.replace(`/settings?tab=${t}`)}>
           <TabsList variant="line" className="mb-6">

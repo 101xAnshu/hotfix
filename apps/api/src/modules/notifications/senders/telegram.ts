@@ -20,8 +20,13 @@ export async function telegramApi<T = unknown>(
     body: JSON.stringify(body),
     signal,
   });
-  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; result?: T; description?: string };
-  if (!json.ok) throw new TelegramError(json.description ?? `Telegram ${method} failed (${res.status})`);
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    result?: T;
+    description?: string;
+  };
+  if (!json.ok)
+    throw new TelegramError(json.description ?? `Telegram ${method} failed (${res.status})`);
   return json.result as T;
 }
 
@@ -34,10 +39,15 @@ function md(s: string): string {
     .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
 }
 
-const isTelegramSafeUrl = (url: string) => /^https?:\/\//.test(url) && !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(url);
+const isTelegramSafeUrl = (url: string) =>
+  /^https?:\/\//.test(url) && !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(url);
 
 export function renderTelegram(msg: NotificationMessage): { text: string; reply_markup?: unknown } {
-  const lines = [`${msg.emoji} <b>${esc(msg.heading)}</b>`, `<b>${esc(msg.title)}</b>`, `<i>${esc(msg.subtitle)}</i>`];
+  const lines = [
+    `${msg.emoji} <b>${esc(msg.heading)}</b>`,
+    `<b>${esc(msg.title)}</b>`,
+    `<i>${esc(msg.subtitle)}</i>`,
+  ];
   for (const s of msg.sections) lines.push("", `<b>${esc(s.label)}</b>`, md(s.text));
   if (msg.footer) lines.push("", `<code>${esc(msg.footer)}</code>`);
   // Telegram rejects non-public URLs in buttons, so fall back to a text link for localhost.
@@ -57,18 +67,29 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
   };
 }
 
-export async function sendTelegram(config: TelegramConfig, msg: NotificationMessage): Promise<string> {
+export async function sendTelegram(
+  config: TelegramConfig,
+  msg: NotificationMessage,
+): Promise<string> {
   const rendered = renderTelegram(msg);
-  const result = await telegramApi<{ message_id: number; chat: { id: number } }>(config.botToken, "sendMessage", {
-    chat_id: config.chatId,
-    parse_mode: "HTML",
-    link_preview_options: { is_disabled: true },
-    ...rendered,
-  });
+  const result = await telegramApi<{ message_id: number; chat: { id: number } }>(
+    config.botToken,
+    "sendMessage",
+    {
+      chat_id: config.chatId,
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+      ...rendered,
+    },
+  );
   return `${result.chat.id}:${result.message_id}`;
 }
 
-export async function editTelegram(config: TelegramConfig, externalId: string, msg: NotificationMessage) {
+export async function editTelegram(
+  config: TelegramConfig,
+  externalId: string,
+  msg: NotificationMessage,
+) {
   const [chatId, messageId] = externalId.split(":");
   const rendered = renderTelegram(msg);
   await telegramApi(config.botToken, "editMessageText", {

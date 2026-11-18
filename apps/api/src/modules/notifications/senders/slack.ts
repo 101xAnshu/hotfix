@@ -3,13 +3,23 @@ import type { NotificationMessage } from "../message";
 /** Slack incoming webhook with Block Kit. Buttons are links (signed action URLs). */
 export function renderSlack(msg: NotificationMessage) {
   const blocks: unknown[] = [
-    { type: "section", text: { type: "mrkdwn", text: `${msg.emoji} *${msg.heading}*\n*<${msg.incidentUrl}|${msg.title}>*` } },
+    {
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: `${msg.emoji} *${msg.heading}*\n*<${msg.incidentUrl}|${msg.title}>*`,
+      },
+    },
     { type: "context", elements: [{ type: "mrkdwn", text: msg.subtitle }] },
   ];
   for (const s of msg.sections) {
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: `*${s.label}*\n${s.text.slice(0, 2900)}` } });
+    blocks.push({
+      type: "section",
+      text: { type: "mrkdwn", text: `*${s.label}*\n${s.text.slice(0, 2900)}` },
+    });
   }
-  if (msg.footer) blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `\`${msg.footer}\`` }] });
+  if (msg.footer)
+    blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `\`${msg.footer}\`` }] });
   const buttons = msg.buttons
     .filter((b) => b.url)
     .slice(0, 5)
@@ -29,5 +39,6 @@ export async function sendSlack(webhookUrl: string, msg: NotificationMessage): P
     headers: { "content-type": "application/json" },
     body: JSON.stringify(renderSlack(msg)),
   });
-  if (!res.ok) throw new Error(`Slack responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok)
+    throw new Error(`Slack responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }

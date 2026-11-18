@@ -30,11 +30,21 @@ import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/api-client";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useChannels, useCreateChannel, useDeleteChannel, useTestChannel, useUpdateChannel } from "../hooks/use-settings";
+import {
+  useChannels,
+  useCreateChannel,
+  useDeleteChannel,
+  useTestChannel,
+  useUpdateChannel,
+} from "../hooks/use-settings";
 import { SettingsCard } from "./settings-card";
 
 const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb: string }> = {
-  telegram: { label: "Telegram", icon: TelegramLogoIcon, blurb: "One-tap Merge / Dismiss buttons. Works on localhost." },
+  telegram: {
+    label: "Telegram",
+    icon: TelegramLogoIcon,
+    blurb: "One-tap Merge / Dismiss buttons. Works on localhost.",
+  },
   slack: { label: "Slack", icon: SlackLogoIcon, blurb: "Incoming webhook with action links." },
   discord: { label: "Discord", icon: DiscordLogoIcon, blurb: "Webhook embed with action links." },
   webhook: { label: "Webhook", icon: WebhooksLogoIcon, blurb: "Signed JSON POST to any URL." },
@@ -46,7 +56,8 @@ function AddChannelDialog() {
   const [name, setName] = useState("");
   const [cfg, setCfg] = useState<Record<string, string>>({});
   const create = useCreateChannel();
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setCfg((c) => ({ ...c, [k]: e.target.value }));
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setCfg((c) => ({ ...c, [k]: e.target.value }));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -80,7 +91,9 @@ function AddChannelDialog() {
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>Add a notification channel</DialogTitle>
-            <DialogDescription>Where Hotfix should ping you about new incidents and fixes.</DialogDescription>
+            <DialogDescription>
+              Where Hotfix should ping you about new incidents and fixes.
+            </DialogDescription>
           </DialogHeader>
           <FieldGroup className="my-6">
             <div className="grid grid-cols-4 gap-px border border-border bg-border">
@@ -93,7 +106,8 @@ function AddChannelDialog() {
                     onClick={() => setType(t)}
                     className={cn(
                       "flex flex-col items-center gap-1.5 bg-card py-3 text-xs transition-colors hover:bg-muted",
-                      type === t && "bg-mint/10 text-mint outline outline-1 -outline-offset-1 outline-mint",
+                      type === t &&
+                        "bg-mint/10 text-mint outline outline-1 -outline-offset-1 outline-mint",
                     )}
                   >
                     <Icon className="size-5" />
@@ -110,16 +124,32 @@ function AddChannelDialog() {
             )}
             <Field>
               <FieldLabel htmlFor="ch-name">Name</FieldLabel>
-              <Input id="ch-name" placeholder={`${META[type].label} — on-call`} value={name} onChange={(e) => setName(e.target.value)} />
+              <Input
+                id="ch-name"
+                placeholder={`${META[type].label} — on-call`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </Field>
             {type === "telegram" && (
               <>
                 <Field>
                   <FieldLabel htmlFor="ch-bot">Bot token</FieldLabel>
-                  <Input id="ch-bot" className="font-mono" placeholder="123456:ABC-DEF…" value={cfg.botToken ?? ""} onChange={set("botToken")} />
+                  <Input
+                    id="ch-bot"
+                    className="font-mono"
+                    placeholder="123456:ABC-DEF…"
+                    value={cfg.botToken ?? ""}
+                    onChange={set("botToken")}
+                  />
                   <FieldDescription>
                     Message{" "}
-                    <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="text-mint">
+                    <a
+                      href="https://t.me/BotFather"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-mint"
+                    >
                       @BotFather
                     </a>
                     , send <code className="font-mono">/newbot</code>, and paste the token.
@@ -127,10 +157,22 @@ function AddChannelDialog() {
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="ch-chat">Chat ID</FieldLabel>
-                  <Input id="ch-chat" className="font-mono" placeholder="123456789 or -100…" value={cfg.chatId ?? ""} onChange={set("chatId")} />
+                  <Input
+                    id="ch-chat"
+                    className="font-mono"
+                    placeholder="123456789 or -100…"
+                    value={cfg.chatId ?? ""}
+                    onChange={set("chatId")}
+                  />
                   <FieldDescription>
-                    Send <code className="font-mono">/start</code> to your bot, then get your ID from{" "}
-                    <a href="https://t.me/userinfobot" target="_blank" rel="noreferrer" className="text-mint">
+                    Send <code className="font-mono">/start</code> to your bot, then get your ID
+                    from{" "}
+                    <a
+                      href="https://t.me/userinfobot"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-mint"
+                    >
                       @userinfobot
                     </a>
                     . For a group, add the bot and use the group ID.
@@ -144,7 +186,11 @@ function AddChannelDialog() {
                 <Input
                   id="ch-hook"
                   className="font-mono"
-                  placeholder={type === "slack" ? "https://hooks.slack.com/services/…" : "https://discord.com/api/webhooks/…"}
+                  placeholder={
+                    type === "slack"
+                      ? "https://hooks.slack.com/services/…"
+                      : "https://discord.com/api/webhooks/…"
+                  }
                   value={cfg.webhookUrl ?? ""}
                   onChange={set("webhookUrl")}
                 />
@@ -159,13 +205,25 @@ function AddChannelDialog() {
               <>
                 <Field>
                   <FieldLabel htmlFor="ch-url">URL</FieldLabel>
-                  <Input id="ch-url" className="font-mono" placeholder="https://example.com/hotfix" value={cfg.url ?? ""} onChange={set("url")} />
+                  <Input
+                    id="ch-url"
+                    className="font-mono"
+                    placeholder="https://example.com/hotfix"
+                    value={cfg.url ?? ""}
+                    onChange={set("url")}
+                  />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="ch-secret">Signing secret (optional)</FieldLabel>
-                  <Input id="ch-secret" className="font-mono" value={cfg.secret ?? ""} onChange={set("secret")} />
+                  <Input
+                    id="ch-secret"
+                    className="font-mono"
+                    value={cfg.secret ?? ""}
+                    onChange={set("secret")}
+                  />
                   <FieldDescription>
-                    Requests include <code className="font-mono">X-Hotfix-Signature: sha256=…</code> (HMAC of the body).
+                    Requests include <code className="font-mono">X-Hotfix-Signature: sha256=…</code>{" "}
+                    (HMAC of the body).
                   </FieldDescription>
                 </Field>
               </>
@@ -200,7 +258,9 @@ export function ChannelsSettings() {
         <Empty className="border border-dashed border-border py-10">
           <EmptyHeader>
             <EmptyTitle>No channels yet</EmptyTitle>
-            <EmptyDescription>Add Telegram for the full “merge from your phone” experience.</EmptyDescription>
+            <EmptyDescription>
+              Add Telegram for the full “merge from your phone” experience.
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -208,7 +268,10 @@ export function ChannelsSettings() {
           {channels.data.map((c) => {
             const Icon = META[c.type].icon;
             return (
-              <div key={c.id} className="flex flex-col gap-3 border-b border-border p-4 last:border-b-0 sm:flex-row sm:items-center">
+              <div
+                key={c.id}
+                className="flex flex-col gap-3 border-b border-border p-4 last:border-b-0 sm:flex-row sm:items-center"
+              >
                 <Icon className="size-5 shrink-0 text-mint" />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm">{c.name}</div>
@@ -217,16 +280,42 @@ export function ChannelsSettings() {
                       .map(([k, v]) => `${k}: ${v}`)
                       .join(" · ")}
                   </div>
-                  <div className={cn("mt-1 font-mono text-[11px]", c.lastError ? "text-destructive" : "text-faint")}>
-                    {c.lastError ? `Last error: ${c.lastError}` : `Last delivery ${timeAgo(c.lastDeliveredAt)}`}
+                  <div
+                    className={cn(
+                      "mt-1 font-mono text-[11px]",
+                      c.lastError ? "text-destructive" : "text-faint",
+                    )}
+                  >
+                    {c.lastError
+                      ? `Last error: ${c.lastError}`
+                      : `Last delivery ${timeAgo(c.lastDeliveredAt)}`}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Switch checked={c.enabled} onCheckedChange={(enabled) => update.mutate({ id: c.id, enabled })} aria-label="Enabled" />
-                  <Button variant="outline" size="sm" onClick={() => test.mutate(c.id)} disabled={test.isPending && test.variables === c.id}>
-                    {test.isPending && test.variables === c.id ? <Spinner /> : <PaperPlaneTiltIcon />} Test
+                  <Switch
+                    checked={c.enabled}
+                    onCheckedChange={(enabled) => update.mutate({ id: c.id, enabled })}
+                    aria-label="Enabled"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => test.mutate(c.id)}
+                    disabled={test.isPending && test.variables === c.id}
+                  >
+                    {test.isPending && test.variables === c.id ? (
+                      <Spinner />
+                    ) : (
+                      <PaperPlaneTiltIcon />
+                    )}{" "}
+                    Test
                   </Button>
-                  <Button variant="ghost" size="icon-sm" onClick={() => del.mutate(c.id)} aria-label="Delete channel">
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => del.mutate(c.id)}
+                    aria-label="Delete channel"
+                  >
                     <TrashIcon />
                   </Button>
                 </div>

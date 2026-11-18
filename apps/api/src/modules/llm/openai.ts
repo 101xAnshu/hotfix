@@ -37,7 +37,8 @@ export class OpenAiCompatibleLlm implements LlmClient {
       baseURL,
       maxRetries: 2,
       timeout: 10 * 60 * 1000,
-      defaultHeaders: provider === "openrouter" ? { "HTTP-Referer": appUrl, "X-Title": "Hotfix" } : undefined,
+      defaultHeaders:
+        provider === "openrouter" ? { "HTTP-Referer": appUrl, "X-Title": "Hotfix" } : undefined,
     });
   }
 
@@ -69,23 +70,37 @@ export class OpenAiCompatibleLlm implements LlmClient {
       try {
         completion = await this.complete(req, mode);
       } catch (err) {
-        if (err instanceof OpenAI.AuthenticationError) throw new LlmError(`${this.provider} rejected the API key`);
-        if (err instanceof OpenAI.NotFoundError) throw new LlmError(`Unknown model "${this.model}"`);
-        if (err instanceof OpenAI.RateLimitError) throw new LlmError("Provider rate limit hit", true);
-        if (err instanceof OpenAI.APIConnectionError) throw new LlmError(`Provider unreachable: ${err.message}`, true);
-        if (err instanceof OpenAI.BadRequestError || err instanceof OpenAI.UnprocessableEntityError) {
+        if (err instanceof OpenAI.AuthenticationError)
+          throw new LlmError(`${this.provider} rejected the API key`);
+        if (err instanceof OpenAI.NotFoundError)
+          throw new LlmError(`Unknown model "${this.model}"`);
+        if (err instanceof OpenAI.RateLimitError)
+          throw new LlmError("Provider rate limit hit", true);
+        if (err instanceof OpenAI.APIConnectionError)
+          throw new LlmError(`Provider unreachable: ${err.message}`, true);
+        if (
+          err instanceof OpenAI.BadRequestError ||
+          err instanceof OpenAI.UnprocessableEntityError
+        ) {
           lastError = err;
           continue; // response_format probably unsupported — try the next mode
         }
         throw err;
       }
       const choice = completion.choices[0];
-      if (choice?.message.refusal) throw new LlmError("The model declined to analyze this incident");
-      if (choice?.finish_reason === "length") throw new LlmError("The model ran out of output tokens", true);
+      if (choice?.message.refusal)
+        throw new LlmError("The model declined to analyze this incident");
+      if (choice?.finish_reason === "length")
+        throw new LlmError("The model ran out of output tokens", true);
       const text = choice?.message.content ?? "";
-      const parsed = diagnosisSchema.safeParse(mode === "schema" ? safeJson(text) : extractJson(text));
+      const parsed = diagnosisSchema.safeParse(
+        mode === "schema" ? safeJson(text) : extractJson(text),
+      );
       if (!parsed.success) {
-        lastError = new LlmError(`Diagnosis did not match the schema: ${parsed.error.issues[0]?.message}`, true);
+        lastError = new LlmError(
+          `Diagnosis did not match the schema: ${parsed.error.issues[0]?.message}`,
+          true,
+        );
         continue;
       }
       const diagnosis: Diagnosis = parsed.data;

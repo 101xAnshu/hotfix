@@ -4,15 +4,18 @@ import { cn } from "@/lib/utils";
 
 const STEPS = ["Caught", "Diagnosed", "Patched", "PR opened", "Merged"] as const;
 
-function progress(incident: IncidentDetailDTO): { reached: number; active: number | null; failed: boolean } {
+function progress(incident: IncidentDetailDTO): {
+  reached: number;
+  active: number | null;
+  failed: boolean;
+} {
   const { stage, analysis, fix } = incident;
   let reached = 0;
   if (analysis?.status === "completed") reached = 1;
   if (fix && fix.status !== "dismissed") reached = 2;
   if (fix?.prNumber) reached = 3;
   if (fix?.status === "merged") reached = 4;
-  const active =
-    stage === "queued" || stage === "analyzing" ? 1 : stage === "fixing" ? 3 : null;
+  const active = stage === "queued" || stage === "analyzing" ? 1 : stage === "fixing" ? 3 : null;
   return { reached, active, failed: stage === "failed" };
 }
 
@@ -29,7 +32,13 @@ export function PipelineSteps({ incident }: { incident: IncidentDetailDTO }) {
             key={label}
             className={cn(
               "relative flex items-center gap-2 border-r border-border px-3 py-2.5 font-mono text-[10.5px] uppercase tracking-wide last:border-r-0",
-              done ? "text-mint" : isActive ? "text-warning" : isFailed ? "text-destructive" : "text-faint",
+              done
+                ? "text-mint"
+                : isActive
+                  ? "text-warning"
+                  : isFailed
+                    ? "text-destructive"
+                    : "text-faint",
             )}
           >
             <span
@@ -44,7 +53,9 @@ export function PipelineSteps({ incident }: { incident: IncidentDetailDTO }) {
               {done && <CheckIcon className="size-2.5" weight="bold" />}
             </span>
             <span className="hidden truncate sm:inline">{label}</span>
-            {done && i === reached && i < STEPS.length - 1 && <span className="absolute inset-x-0 bottom-0 h-px bg-mint" />}
+            {done && i === reached && i < STEPS.length - 1 && (
+              <span className="absolute inset-x-0 bottom-0 h-px bg-mint" />
+            )}
           </li>
         );
       })}

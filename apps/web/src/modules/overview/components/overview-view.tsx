@@ -5,7 +5,13 @@ import { ArrowRightIcon, CheckCircleIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMe } from "@/modules/auth/hooks/use-auth";
@@ -53,7 +59,9 @@ export function OverviewView() {
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <section className="border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border px-5 py-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">Last 14 days</h2>
+              <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+                Last 14 days
+              </h2>
               <div className="flex gap-4 font-mono text-[10.5px] uppercase text-faint">
                 <span className="flex items-center gap-1.5">
                   <span className="size-2 bg-chart-4" /> Events
@@ -63,11 +71,15 @@ export function OverviewView() {
                 </span>
               </div>
             </div>
-            <div className="p-4">{stats ? <ActivityChart series={stats.series} /> : <Skeleton className="h-[240px]" />}</div>
+            <div className="p-4">
+              {stats ? <ActivityChart series={stats.series} /> : <Skeleton className="h-[240px]" />}
+            </div>
           </section>
           <section className="border border-border bg-card">
             <div className="border-b border-border px-5 py-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">Open by severity</h2>
+              <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+                Open by severity
+              </h2>
             </div>
             <div className="space-y-4 p-5">
               {SEVERITY_ORDER.map((s) => {
@@ -79,7 +91,10 @@ export function OverviewView() {
                       <span className="text-foreground">{n}</span>
                     </div>
                     <div className="h-1.5 bg-muted">
-                      <div className={cn("h-full transition-all", SEVERITY_COLOR[s])} style={{ width: `${totalOpen ? (n / totalOpen) * 100 : 0}%` }} />
+                      <div
+                        className={cn("h-full transition-all", SEVERITY_COLOR[s])}
+                        style={{ width: `${totalOpen ? (n / totalOpen) * 100 : 0}%` }}
+                      />
                     </div>
                   </div>
                 );
@@ -89,8 +104,13 @@ export function OverviewView() {
         </div>
         <section className="border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border px-5 py-3">
-            <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">Recent incidents</h2>
-            <Link href="/incidents" className="font-mono text-[11px] uppercase text-faint hover:text-foreground">
+            <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+              Recent incidents
+            </h2>
+            <Link
+              href="/incidents"
+              className="font-mono text-[11px] uppercase text-faint hover:text-foreground"
+            >
               View all →
             </Link>
           </div>
@@ -114,7 +134,9 @@ export function OverviewView() {
                   <CheckCircleIcon className="text-mint" />
                 </EmptyMedia>
                 <EmptyTitle>No incidents yet</EmptyTitle>
-                <EmptyDescription>When your app throws, it shows up here with a diagnosis attached.</EmptyDescription>
+                <EmptyDescription>
+                  When your app throws, it shows up here with a diagnosis attached.
+                </EmptyDescription>
               </EmptyHeader>
             </Empty>
           )}

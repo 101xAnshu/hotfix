@@ -16,14 +16,31 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSet, FieldLegend, FieldTitle } from "@/components/ui/field";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useDeleteProject, useRotateIngestKey, useUpdateProject } from "../hooks/use-projects";
 
-function Section({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
   return (
     <FieldSet className="grid gap-6 border-b border-border py-8 first:pt-0 md:grid-cols-[260px_1fr]">
       <div>
@@ -78,8 +95,9 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
     vercelSecret: "",
     sentrySecret: "",
   });
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set =
+    (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      setForm((f) => ({ ...f, [k]: e.target.value }));
   const toggle = (patch: UpdateProjectInput) => update.mutate(patch);
 
   function save(e: React.FormEvent) {
@@ -90,8 +108,14 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
       repoName: form.repoName,
       defaultBranch: form.defaultBranch,
       pathPrefix: form.pathPrefix,
-      environments: form.environments.split(",").map((s) => s.trim()).filter(Boolean),
-      ignorePatterns: form.ignorePatterns.split("\n").map((s) => s.trim()).filter(Boolean),
+      environments: form.environments
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      ignorePatterns: form.ignorePatterns
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
       vercelVerifyToken: form.vercelVerifyToken,
       ...(form.vercelSecret ? { vercelSecret: form.vercelSecret } : {}),
       ...(form.sentrySecret ? { sentrySecret: form.sentrySecret } : {}),
@@ -100,7 +124,10 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
 
   return (
     <div>
-      <Section title="Automation" description="What Hotfix does on its own when a new incident arrives.">
+      <Section
+        title="Automation"
+        description="What Hotfix does on its own when a new incident arrives."
+      >
         <ToggleRow
           id="autoAnalyze"
           title="Auto-analyze new incidents"
@@ -146,15 +173,27 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
           </div>
           <Field>
             <FieldLabel htmlFor="p-prefix">App root (monorepos)</FieldLabel>
-            <Input id="p-prefix" placeholder="apps/web" value={form.pathPrefix} onChange={set("pathPrefix")} />
-            <FieldDescription>Folder the deployed app lives in. Helps map stack frames to the right files.</FieldDescription>
+            <Input
+              id="p-prefix"
+              placeholder="apps/web"
+              value={form.pathPrefix}
+              onChange={set("pathPrefix")}
+            />
+            <FieldDescription>
+              Folder the deployed app lives in. Helps map stack frames to the right files.
+            </FieldDescription>
           </Field>
         </Section>
 
         <Section title="Filters" description="Keep noise out before it becomes an incident.">
           <Field>
             <FieldLabel htmlFor="p-envs">Environments</FieldLabel>
-            <Input id="p-envs" placeholder="production, preview" value={form.environments} onChange={set("environments")} />
+            <Input
+              id="p-envs"
+              placeholder="production, preview"
+              value={form.environments}
+              onChange={set("environments")}
+            />
             <FieldDescription>Comma separated. Empty accepts every environment.</FieldDescription>
           </Field>
           <Field>
@@ -167,21 +206,33 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
               value={form.ignorePatterns}
               onChange={set("ignorePatterns")}
             />
-            <FieldDescription>One per line. Plain text matches substrings; wrap in /slashes/ for a regex.</FieldDescription>
+            <FieldDescription>
+              One per line. Plain text matches substrings; wrap in /slashes/ for a regex.
+            </FieldDescription>
           </Field>
         </Section>
 
-        <Section title="Webhook security" description="Optional secrets to verify that events really come from Vercel or Sentry.">
+        <Section
+          title="Webhook security"
+          description="Optional secrets to verify that events really come from Vercel or Sentry."
+        >
           <Field>
             <FieldLabel htmlFor="p-vverify">Vercel verify token</FieldLabel>
-            <Input id="p-vverify" className="font-mono" value={form.vercelVerifyToken} onChange={set("vercelVerifyToken")} />
+            <Input
+              id="p-vverify"
+              className="font-mono"
+              value={form.vercelVerifyToken}
+              onChange={set("vercelVerifyToken")}
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="p-vsecret">Vercel drain secret</FieldLabel>
             <Input
               id="p-vsecret"
               type="password"
-              placeholder={project.hasVercelSecret ? "•••••••• (saved — type to replace)" : "Not set"}
+              placeholder={
+                project.hasVercelSecret ? "•••••••• (saved — type to replace)" : "Not set"
+              }
               value={form.vercelSecret}
               onChange={set("vercelSecret")}
             />
@@ -191,7 +242,9 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
             <Input
               id="p-ssecret"
               type="password"
-              placeholder={project.hasSentrySecret ? "•••••••• (saved — type to replace)" : "Not set"}
+              placeholder={
+                project.hasSentrySecret ? "•••••••• (saved — type to replace)" : "Not set"
+              }
               value={form.sentrySecret}
               onChange={set("sentrySecret")}
             />
@@ -204,7 +257,10 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
         </Section>
       </form>
 
-      <Section title="Danger zone" description="Rotate the ingest key if it leaked, or delete the project and its incidents.">
+      <Section
+        title="Danger zone"
+        description="Rotate the ingest key if it leaked, or delete the project and its incidents."
+      >
         <div className="flex flex-wrap gap-3">
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -216,7 +272,8 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
               <AlertDialogHeader>
                 <AlertDialogTitle>Rotate the ingest key?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Existing drains, webhooks and CLI configs stop working until you update them with the new URL.
+                  Existing drains, webhooks and CLI configs stop working until you update them with
+                  the new URL.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -235,14 +292,17 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete {project.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  All incidents, events, analyses and fixes for this project are deleted. Open PRs on GitHub are left alone.
+                  All incidents, events, analyses and fixes for this project are deleted. Open PRs
+                  on GitHub are left alone.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <AlertDialogAction
                   className="bg-destructive text-white hover:bg-destructive/90"
-                  onClick={() => del.mutate(project.id, { onSuccess: () => router.push("/projects") })}
+                  onClick={() =>
+                    del.mutate(project.id, { onSuccess: () => router.push("/projects") })
+                  }
                 >
                   Delete
                 </AlertDialogAction>

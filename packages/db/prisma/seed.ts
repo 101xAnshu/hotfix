@@ -104,13 +104,15 @@ const SCENARIOS: Scenario[] = [
       suspectCommit: "a91f2c4e8d1b7f3a",
     },
     fix: {
-      explanation: "Return `null` when there's no session so the page's existing `if (!user) redirect('/login')` branch runs.",
+      explanation:
+        "Return `null` when there's no session so the page's existing `if (!user) redirect('/login')` branch runs.",
       file: "src/lib/auth.ts",
       before: AUTH_TS,
       edits: [
         {
           path: "src/lib/auth.ts",
-          search: "  const session = await getSession();\n  return db.user.findUnique({ where: { email: session.user.email } });",
+          search:
+            "  const session = await getSession();\n  return db.user.findUnique({ where: { email: session.user.email } });",
           replace:
             "  const session = await getSession();\n  if (!session?.user) return null;\n  return db.user.findUnique({ where: { email: session.user.email } });",
         },
@@ -132,8 +134,10 @@ const SCENARIOS: Scenario[] = [
     firstSeenAgo: 2 * DAY,
     lastSeenAgo: 2 * DAY - 40 * MIN,
     analysis: {
-      summary: "Checkout returns 500 when the cart is empty, which also breaks the 'clear cart' flow.",
-      rootCause: "`calcTotal()` calls `reduce` without an initial value; for an empty array that throws.",
+      summary:
+        "Checkout returns 500 when the cart is empty, which also breaks the 'clear cart' flow.",
+      rootCause:
+        "`calcTotal()` calls `reduce` without an initial value; for an empty array that throws.",
       category: "logic",
       confidence: 0.97,
       suspectCommit: "7c1e9a02bb31",
@@ -142,7 +146,13 @@ const SCENARIOS: Scenario[] = [
       explanation: "Pass `0` as the initial value so an empty cart totals to zero.",
       file: "src/lib/cart.ts",
       before: CART_TS,
-      edits: [{ path: "src/lib/cart.ts", search: ".reduce((a, b) => a + b);", replace: ".reduce((a, b) => a + b, 0);" }],
+      edits: [
+        {
+          path: "src/lib/cart.ts",
+          search: ".reduce((a, b) => a + b);",
+          replace: ".reduce((a, b) => a + b, 0);",
+        },
+      ],
       status: "merged",
       prNumber: 138,
     },
@@ -158,14 +168,16 @@ const SCENARIOS: Scenario[] = [
     firstSeenAgo: 9 * HOUR,
     lastSeenAgo: 25 * MIN,
     analysis: {
-      summary: "Zero-amount invoices (e.g. 100% coupons) have no line items, so the webhook throws and Stripe retries forever.",
+      summary:
+        "Zero-amount invoices (e.g. 100% coupons) have no line items, so the webhook throws and Stripe retries forever.",
       rootCause:
         "`handleWebhook` reads `invoice.lines.data[0].price.id` unconditionally. Invoices fully covered by a coupon arrive with `lines.data = []`.",
       category: "data",
       confidence: 0.86,
     },
     fix: {
-      explanation: "Skip invoices without a priced line item instead of throwing, so Stripe stops retrying.",
+      explanation:
+        "Skip invoices without a priced line item instead of throwing, so Stripe stops retrying.",
       file: "src/lib/billing.ts",
       before: WEBHOOK_TS,
       edits: [
@@ -189,8 +201,10 @@ const SCENARIOS: Scenario[] = [
     firstSeenAgo: 50 * MIN,
     lastSeenAgo: 1 * MIN,
     analysis: {
-      summary: "The API can't reach Redis, so rate limiting and sessions are failing for every request.",
-      rootCause: "This is environmental: nothing in the repo changed recently around Redis. The host `10.0.3.12` refuses connections — the instance is down or was replaced with a new IP.",
+      summary:
+        "The API can't reach Redis, so rate limiting and sessions are failing for every request.",
+      rootCause:
+        "This is environmental: nothing in the repo changed recently around Redis. The host `10.0.3.12` refuses connections — the instance is down or was replaced with a new IP.",
       category: "infrastructure",
       confidence: 0.78,
       manualSteps: [
@@ -242,9 +256,14 @@ const SCENARIOS: Scenario[] = [
 ];
 
 async function main() {
-  const existing = await prisma.user.findUnique({ where: { email: DEMO_EMAIL }, include: { memberships: true } });
+  const existing = await prisma.user.findUnique({
+    where: { email: DEMO_EMAIL },
+    include: { memberships: true },
+  });
   if (existing) {
-    await prisma.workspace.deleteMany({ where: { id: { in: existing.memberships.map((m) => m.workspaceId) } } });
+    await prisma.workspace.deleteMany({
+      where: { id: { in: existing.memberships.map((m) => m.workspaceId) } },
+    });
     await prisma.user.delete({ where: { id: existing.id } });
   }
 
@@ -333,8 +352,14 @@ async function main() {
         service: "acme-shop",
         url: "https://shop.acme.dev/dashboard",
         metadata: { requestId: `req_${i}${seq}`, statusCode: 500 },
-        occurredAt: new Date(lastSeenAt.getTime() - ((lastSeenAt.getTime() - firstSeenAt.getTime()) * i) / Math.max(1, samples - 1)),
-        receivedAt: new Date(lastSeenAt.getTime() - ((lastSeenAt.getTime() - firstSeenAt.getTime()) * i) / Math.max(1, samples - 1)),
+        occurredAt: new Date(
+          lastSeenAt.getTime() -
+            ((lastSeenAt.getTime() - firstSeenAt.getTime()) * i) / Math.max(1, samples - 1),
+        ),
+        receivedAt: new Date(
+          lastSeenAt.getTime() -
+            ((lastSeenAt.getTime() - firstSeenAt.getTime()) * i) / Math.max(1, samples - 1),
+        ),
       })),
     });
 
@@ -366,10 +391,18 @@ async function main() {
           completedAt: new Date(firstSeenAt.getTime() + 25_000),
         },
       });
-      activity.push({ type: "analysis.started", message: "Analyzing with claude-opus-5-5", at: firstSeenAt.getTime() + 5_000 });
+      activity.push({
+        type: "analysis.started",
+        message: "Analyzing with claude-opus-5-5",
+        at: firstSeenAt.getTime() + 5_000,
+      });
       activity.push(
         failed
-          ? { type: "analysis.failed", message: s.analysis.failed!, at: firstSeenAt.getTime() + 25_000 }
+          ? {
+              type: "analysis.failed",
+              message: s.analysis.failed!,
+              at: firstSeenAt.getTime() + 25_000,
+            }
           : {
               type: "analysis.completed",
               message: `Root cause found (${Math.round(s.analysis.confidence * 100)}% confidence)`,
@@ -388,33 +421,73 @@ async function main() {
             explanation: s.fix.explanation,
             edits: s.fix.edits as unknown as Prisma.InputJsonValue,
             diff: toUnifiedDiff(patched),
-            branch: s.fix.prNumber ? `hotfix/hf-00${seq}-${s.title.toLowerCase().replace(/[^a-z]+/g, "-").slice(0, 30)}` : null,
+            branch: s.fix.prNumber
+              ? `hotfix/hf-00${seq}-${s.title
+                  .toLowerCase()
+                  .replace(/[^a-z]+/g, "-")
+                  .slice(0, 30)}`
+              : null,
             prNumber: s.fix.prNumber ?? null,
             prUrl,
             mergedAt: s.fix.status === "merged" ? new Date(firstSeenAt.getTime() + 38 * MIN) : null,
           },
         });
-        activity.push({ type: "fix.ready", message: `Patch ready: ${s.fix.edits.length} edit(s)`, at: firstSeenAt.getTime() + 26_000 });
+        activity.push({
+          type: "fix.ready",
+          message: `Patch ready: ${s.fix.edits.length} edit(s)`,
+          at: firstSeenAt.getTime() + 26_000,
+        });
         if (s.fix.prNumber) {
-          activity.push({ type: "pr.opened", message: `Opened PR #${s.fix.prNumber}`, at: firstSeenAt.getTime() + 31_000 });
-          activity.push({ type: "notification.sent", message: "Notified 1 channel (pr opened)", at: firstSeenAt.getTime() + 32_000 });
+          activity.push({
+            type: "pr.opened",
+            message: `Opened PR #${s.fix.prNumber}`,
+            at: firstSeenAt.getTime() + 31_000,
+          });
+          activity.push({
+            type: "notification.sent",
+            message: "Notified 1 channel (pr opened)",
+            at: firstSeenAt.getTime() + 32_000,
+          });
         }
         if (s.fix.status === "merged") {
-          activity.push({ type: "pr.merged", message: `Merged PR #${s.fix.prNumber}`, at: firstSeenAt.getTime() + 38 * MIN, actor: "@demo" });
+          activity.push({
+            type: "pr.merged",
+            message: `Merged PR #${s.fix.prNumber}`,
+            at: firstSeenAt.getTime() + 38 * MIN,
+            actor: "@demo",
+          });
         }
       }
     } else if (s.stage === "analyzing") {
-      activity.push({ type: "analysis.started", message: "Analyzing with claude-opus-5-5", at: firstSeenAt.getTime() + 3_000 });
+      activity.push({
+        type: "analysis.started",
+        message: "Analyzing with claude-opus-5-5",
+        at: firstSeenAt.getTime() + 3_000,
+      });
     }
-    if (s.status === "ignored") activity.push({ type: "incident.ignored", message: "Marked as ignored", at: firstSeenAt.getTime() + HOUR, actor: "Demo Dev" });
+    if (s.status === "ignored")
+      activity.push({
+        type: "incident.ignored",
+        message: "Marked as ignored",
+        at: firstSeenAt.getTime() + HOUR,
+        actor: "Demo Dev",
+      });
 
     await prisma.activity.createMany({
-      data: activity.map((a) => ({ incidentId: incident.id, type: a.type, message: a.message, actor: a.actor ?? null, createdAt: new Date(a.at) })),
+      data: activity.map((a) => ({
+        incidentId: incident.id,
+        type: a.type,
+        message: a.message,
+        actor: a.actor ?? null,
+        createdAt: new Date(a.at),
+      })),
     });
   }
 
   // Background noise so the 14-day chart has shape.
-  const noisy = await prisma.incident.findFirstOrThrow({ where: { workspaceId: workspace.id, status: "ignored" } });
+  const noisy = await prisma.incident.findFirstOrThrow({
+    where: { workspaceId: workspace.id, status: "ignored" },
+  });
   const [noiseErr] = extractErrors(SCENARIOS[SCENARIOS.length - 1]!.stack);
   await prisma.event.createMany({
     data: Array.from({ length: 120 }, (_, i) => {

@@ -38,15 +38,19 @@ export function TerminalDemo() {
       <div className="mx-auto grid max-w-[1200px] items-center gap-14 px-5 py-24 md:grid-cols-[1fr_1.25fr]">
         <div>
           <SectionLabel>Local mode</SectionLabel>
-          <h2 className="heading-section mt-5 text-[34px] sm:text-[44px]">Wrap your dev server. Crashes fix themselves.</h2>
+          <h2 className="heading-section mt-5 text-[34px] sm:text-[44px]">
+            Wrap your dev server. Crashes fix themselves.
+          </h2>
           <p className="mt-5 max-w-[440px] text-[16px] leading-relaxed text-muted-foreground">
-            <code className="font-mono text-[14px] text-foreground">hotfix run</code> tails any command, catches stack
-            traces from Node, Next.js, Python or Go, and reports them. Add{" "}
+            <code className="font-mono text-[14px] text-foreground">hotfix run</code> tails any
+            command, catches stack traces from Node, Next.js, Python or Go, and reports them. Add{" "}
             <code className="font-mono text-[14px] text-foreground">--fix-with claude</code> (or{" "}
-            <code className="font-mono text-[14px] text-foreground">codex</code>) to hand the crash straight to the coding agent you
-            already pay for.
+            <code className="font-mono text-[14px] text-foreground">codex</code>) to hand the crash
+            straight to the coding agent you already pay for.
           </p>
-          <p className="mt-4 text-sm text-faint">Also: <code className="font-mono">docker logs -f api | npx hotfix pipe</code></p>
+          <p className="mt-4 text-sm text-faint">
+            Also: <code className="font-mono">docker logs -f api | npx hotfix pipe</code>
+          </p>
         </div>
         <div className="border border-border-strong bg-[#0a0a0a] shadow-2xl">
           <div className="flex h-9 items-center gap-1.5 border-b border-border px-3">

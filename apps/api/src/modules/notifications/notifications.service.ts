@@ -26,7 +26,11 @@ export function toChannelDTO(c: NotificationChannel): ChannelDTO {
   const masked: Record<string, string> = {};
   for (const [k, v] of Object.entries(config)) {
     if (!v) continue;
-    masked[k] = SECRET_KEYS.has(k) ? (k === "url" || k === "webhookUrl" ? maskUrl(v) : maskSecret(v) ?? "") : v;
+    masked[k] = SECRET_KEYS.has(k)
+      ? k === "url" || k === "webhookUrl"
+        ? maskUrl(v)
+        : (maskSecret(v) ?? "")
+      : v;
   }
   return {
     id: c.id,
@@ -50,7 +54,10 @@ function maskUrl(url: string): string {
 }
 
 export async function listChannels(workspaceId: string): Promise<ChannelDTO[]> {
-  const channels = await prisma.notificationChannel.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } });
+  const channels = await prisma.notificationChannel.findMany({
+    where: { workspaceId },
+    orderBy: { createdAt: "asc" },
+  });
   return channels.map(toChannelDTO);
 }
 
@@ -60,7 +67,10 @@ async function getChannel(workspaceId: string, id: string) {
   return channel;
 }
 
-export async function createChannel(workspaceId: string, input: CreateChannelInput): Promise<ChannelDTO> {
+export async function createChannel(
+  workspaceId: string,
+  input: CreateChannelInput,
+): Promise<ChannelDTO> {
   if (input.type === "telegram") {
     // Validate the bot token + chat before saving so users get immediate feedback.
     try {
@@ -83,7 +93,11 @@ export async function createChannel(workspaceId: string, input: CreateChannelInp
   return toChannelDTO(channel);
 }
 
-export async function updateChannel(workspaceId: string, id: string, input: UpdateChannelInput): Promise<ChannelDTO> {
+export async function updateChannel(
+  workspaceId: string,
+  id: string,
+  input: UpdateChannelInput,
+): Promise<ChannelDTO> {
   await getChannel(workspaceId, id);
   const channel = await prisma.notificationChannel.update({ where: { id }, data: input });
   return toChannelDTO(channel);
@@ -95,7 +109,11 @@ export async function deleteChannel(workspaceId: string, id: string) {
 }
 
 /** Deliver one message to one channel. Returns an external message id when the channel supports edits. */
-async function deliver(channel: NotificationChannel, msg: NotificationMessage, extra: Record<string, unknown>) {
+async function deliver(
+  channel: NotificationChannel,
+  msg: NotificationMessage,
+  extra: Record<string, unknown>,
+) {
   const config = decryptJson<AnyConfig>(channel.configEnc);
   switch (channel.type) {
     case "telegram":
@@ -123,7 +141,10 @@ export async function testChannel(workspaceId: string, id: string) {
   });
   try {
     await deliver(channel, msg, { test: true });
-    await prisma.notificationChannel.update({ where: { id }, data: { lastDeliveredAt: new Date(), lastError: null } });
+    await prisma.notificationChannel.update({
+      where: { id },
+      data: { lastDeliveredAt: new Date(), lastError: null },
+    });
     return { ok: true };
   } catch (err) {
     const message = (err as Error).message;
@@ -173,9 +194,10 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
     for (const n of incident.notifications) {
       if (n.channel.type !== "telegram" || !n.externalId) continue;
       const config = decryptJson<TelegramConfig>(n.channel.configEnc);
-      await editTelegram(config, n.externalId, { ...msg, buttons: msg.buttons.filter((b) => !b.callback) }).catch(
-        (err) => logger.debug("telegram edit failed", { err }),
-      );
+      await editTelegram(config, n.externalId, {
+        ...msg,
+        buttons: msg.buttons.filter((b) => !b.callback),
+      }).catch((err) => logger.debug("telegram edit failed", { err }));
     }
   }
 
@@ -184,7 +206,9 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
     try {
       const externalId = await deliver(channel, msg, extra);
       delivered++;
-      await prisma.notification.create({ data: { channelId: channel.id, incidentId, kind, externalId } });
+      await prisma.notification.create({
+        data: { channelId: channel.id, incidentId, kind, externalId },
+      });
       await prisma.notificationChannel.update({
         where: { id: channel.id },
         data: { lastDeliveredAt: new Date(), lastError: null },
@@ -192,12 +216,21 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
     } catch (err) {
       const message = (err as Error).message;
       logger.warn("notification failed", { channel: channel.name, kind, err });
-      await prisma.notification.create({ data: { channelId: channel.id, incidentId, kind, error: message } });
-      await prisma.notificationChannel.update({ where: { id: channel.id }, data: { lastError: message } });
+      await prisma.notification.create({
+        data: { channelId: channel.id, incidentId, kind, error: message },
+      });
+      await prisma.notificationChannel.update({
+        where: { id: channel.id },
+        data: { lastError: message },
+      });
       await logActivity(incidentId, "notification.failed", `${channel.name}: ${message}`);
     }
   }
   if (delivered > 0) {
-    await logActivity(incidentId, "notification.sent", `Notified ${delivered} channel${delivered === 1 ? "" : "s"} (${kind.replace("_", " ")})`);
+    await logActivity(
+      incidentId,
+      "notification.sent",
+      `Notified ${delivered} channel${delivered === 1 ? "" : "s"} (${kind.replace("_", " ")})`,
+    );
   }
 }

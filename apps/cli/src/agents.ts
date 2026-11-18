@@ -9,7 +9,10 @@ export function isAgentName(v: string): v is AgentName {
 }
 
 export function agentInstalled(agent: AgentName): boolean {
-  const res = spawnSync(agent, ["--version"], { stdio: "ignore", shell: process.platform === "win32" });
+  const res = spawnSync(agent, ["--version"], {
+    stdio: "ignore",
+    shell: process.platform === "win32",
+  });
   return res.status === 0;
 }
 
@@ -37,7 +40,14 @@ function agentArgs(agent: AgentName, prompt: string): string[] {
   switch (agent) {
     case "claude":
       // Print mode; allow file edits without prompting, nothing else.
-      return ["-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", "Read,Grep,Glob,Edit,Write"];
+      return [
+        "-p",
+        prompt,
+        "--permission-mode",
+        "acceptEdits",
+        "--allowedTools",
+        "Read,Grep,Glob,Edit,Write",
+      ];
     case "codex":
       return ["exec", "--full-auto", prompt];
   }
@@ -64,7 +74,8 @@ export function runAgentFix(agent: AgentName, prompt: string): Promise<number> {
       resolve(1);
     });
     child.on("close", (code) => {
-      if (code === 0) say(c.green(`${agent} finished — your dev server should pick up the change.`));
+      if (code === 0)
+        say(c.green(`${agent} finished — your dev server should pick up the change.`));
       else warn(`${agent} exited with code ${code}`);
       resolve(code ?? 1);
     });

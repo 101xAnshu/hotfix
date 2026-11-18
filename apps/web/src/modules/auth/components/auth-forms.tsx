@@ -26,7 +26,10 @@ function Heading({ title, subtitle }: { title: string; subtitle: React.ReactNode
 export function LoginForm() {
   const next = useSearchParams().get("next");
   const login = useLogin(next);
-  const form = useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
+  const form = useForm<LoginInput>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  });
   const { errors } = form.formState;
 
   return (
@@ -51,12 +54,25 @@ export function LoginForm() {
           )}
           <Field data-invalid={!!errors.email}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input id="email" type="email" autoComplete="email" autoFocus {...form.register("email")} aria-invalid={!!errors.email} />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              autoFocus
+              {...form.register("email")}
+              aria-invalid={!!errors.email}
+            />
             <FieldError errors={[errors.email]} />
           </Field>
           <Field data-invalid={!!errors.password}>
             <FieldLabel htmlFor="password">Password</FieldLabel>
-            <Input id="password" type="password" autoComplete="current-password" {...form.register("password")} aria-invalid={!!errors.password} />
+            <Input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              {...form.register("password")}
+              aria-invalid={!!errors.password}
+            />
             <FieldError errors={[errors.password]} />
           </Field>
           <Button type="submit" size="lg" disabled={login.isPending} className="w-full">
@@ -80,7 +96,10 @@ export function SignupForm() {
   if (config.data && !config.data.signupAllowed) {
     return (
       <>
-        <Heading title="Sign-ups are closed" subtitle="This Hotfix instance is private. Ask the owner for access." />
+        <Heading
+          title="Sign-ups are closed"
+          subtitle="This Hotfix instance is private. Ask the owner for access."
+        />
         <Button asChild variant="outline" className="w-full">
           <Link href="/login">Back to sign in</Link>
         </Button>
@@ -110,23 +129,44 @@ export function SignupForm() {
           )}
           <Field data-invalid={!!errors.name}>
             <FieldLabel htmlFor="name">Name</FieldLabel>
-            <Input id="name" autoComplete="name" autoFocus {...form.register("name")} aria-invalid={!!errors.name} />
+            <Input
+              id="name"
+              autoComplete="name"
+              autoFocus
+              {...form.register("name")}
+              aria-invalid={!!errors.name}
+            />
             <FieldError errors={[errors.name]} />
           </Field>
           <Field data-invalid={!!errors.email}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input id="email" type="email" autoComplete="email" {...form.register("email")} aria-invalid={!!errors.email} />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              {...form.register("email")}
+              aria-invalid={!!errors.email}
+            />
             <FieldError errors={[errors.email]} />
           </Field>
           <Field data-invalid={!!errors.password}>
             <FieldLabel htmlFor="password">Password</FieldLabel>
-            <Input id="password" type="password" autoComplete="new-password" {...form.register("password")} aria-invalid={!!errors.password} />
+            <Input
+              id="password"
+              type="password"
+              autoComplete="new-password"
+              {...form.register("password")}
+              aria-invalid={!!errors.password}
+            />
             <FieldError errors={[errors.password]} />
           </Field>
           <Button type="submit" size="lg" disabled={signup.isPending} className="w-full">
-            {signup.isPending ? <Spinner /> : null} Create account <ArrowRightIcon data-icon="inline-end" />
+            {signup.isPending ? <Spinner /> : null} Create account{" "}
+            <ArrowRightIcon data-icon="inline-end" />
           </Button>
-          <p className="text-center text-xs text-faint">The first account on an instance becomes its owner.</p>
+          <p className="text-center text-xs text-faint">
+            The first account on an instance becomes its owner.
+          </p>
         </FieldGroup>
       </form>
     </>

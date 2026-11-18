@@ -27,28 +27,39 @@ export function startTelegramPoller(): () => void {
   async function handle(botToken: string, query: CallbackQuery) {
     const [op, id] = (query.data ?? "").split(":");
     const chatId = String(query.message?.chat.id ?? "");
-    const actor = query.from.username ? `@${query.from.username}` : (query.from.first_name ?? "Telegram");
+    const actor = query.from.username
+      ? `@${query.from.username}`
+      : (query.from.first_name ?? "Telegram");
 
     // Only accept presses from chats that are configured as channels for this bot.
-    const channels = await prisma.notificationChannel.findMany({ where: { type: "telegram", enabled: true } });
+    const channels = await prisma.notificationChannel.findMany({
+      where: { type: "telegram", enabled: true },
+    });
     const channel = channels.find((c) => {
       const cfg = decryptJson<TelegramConfig>(c.configEnc);
       return cfg.botToken === botToken && String(cfg.chatId) === chatId;
     });
     if (!channel || !id) {
-      await telegramApi(botToken, "answerCallbackQuery", { callback_query_id: query.id, text: "Not allowed" });
+      await telegramApi(botToken, "answerCallbackQuery", {
+        callback_query_id: query.id,
+        text: "Not allowed",
+      });
       return;
     }
 
     let reply = "Done";
     try {
       if (op === "m") {
-        const fix = await prisma.fix.findFirst({ where: { id, incident: { workspaceId: channel.workspaceId } } });
+        const fix = await prisma.fix.findFirst({
+          where: { id, incident: { workspaceId: channel.workspaceId } },
+        });
         if (!fix) throw new Error("Fix not found");
         await mergeFix(fix.id, actor);
         reply = "✅ Merged";
       } else if (op === "d") {
-        const fix = await prisma.fix.findFirst({ where: { id, incident: { workspaceId: channel.workspaceId } } });
+        const fix = await prisma.fix.findFirst({
+          where: { id, incident: { workspaceId: channel.workspaceId } },
+        });
         if (!fix) throw new Error("Fix not found");
         await dismissFix(fix.id, actor);
         reply = "🙈 Dismissed";
@@ -64,7 +75,9 @@ export function startTelegramPoller(): () => void {
         await telegramApi(botToken, "editMessageReplyMarkup", {
           chat_id: query.message.chat.id,
           message_id: query.message.message_id,
-          reply_markup: { inline_keyboard: [[{ text: `${reply} by ${actor}`, callback_data: "noop" }]] },
+          reply_markup: {
+            inline_keyboard: [[{ text: `${reply} by ${actor}`, callback_data: "noop" }]],
+          },
         }).catch(() => {});
       }
     } catch (err) {
@@ -92,9 +105,13 @@ export function startTelegramPoller(): () => void {
         for (const u of updates) {
           offset = u.update_id + 1;
           if (u.callback_query?.data && u.callback_query.data !== "noop") {
-            await handle(botToken, u.callback_query).catch((err) => logger.warn("telegram callback failed", { err }));
+            await handle(botToken, u.callback_query).catch((err) =>
+              logger.warn("telegram callback failed", { err }),
+            );
           } else if (u.callback_query) {
-            await telegramApi(botToken, "answerCallbackQuery", { callback_query_id: u.callback_query.id }).catch(() => {});
+            await telegramApi(botToken, "answerCallbackQuery", {
+              callback_query_id: u.callback_query.id,
+            }).catch(() => {});
           }
         }
       } catch (err) {
@@ -108,8 +125,12 @@ export function startTelegramPoller(): () => void {
   async function sync() {
     if (stopped) return;
     try {
-      const channels = await prisma.notificationChannel.findMany({ where: { type: "telegram", enabled: true } });
-      const tokens = new Set(channels.map((c) => decryptJson<TelegramConfig>(c.configEnc).botToken));
+      const channels = await prisma.notificationChannel.findMany({
+        where: { type: "telegram", enabled: true },
+      });
+      const tokens = new Set(
+        channels.map((c) => decryptJson<TelegramConfig>(c.configEnc).botToken),
+      );
       for (const token of tokens) {
         if (pollers.has(token)) continue;
         const controller = new AbortController();

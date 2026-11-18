@@ -16,7 +16,8 @@ export function useActionLink(token: string) {
 export function useExecuteAction(token: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<{ action: ActionLinkDTO }>(`/actions/${token}`).then((r) => r.action),
+    mutationFn: () =>
+      api.post<{ action: ActionLinkDTO }>(`/actions/${token}`).then((r) => r.action),
     meta: { silent: true },
     onSuccess: (action) => qc.setQueryData(qk.action(token), action),
   });

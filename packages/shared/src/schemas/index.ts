@@ -100,10 +100,26 @@ export const genericWebhookConfigSchema = z.object({
 });
 
 export const createChannelSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("telegram"), name: z.string().trim().min(1).max(60), config: telegramConfigSchema }),
-  z.object({ type: z.literal("slack"), name: z.string().trim().min(1).max(60), config: webhookUrlConfigSchema }),
-  z.object({ type: z.literal("discord"), name: z.string().trim().min(1).max(60), config: webhookUrlConfigSchema }),
-  z.object({ type: z.literal("webhook"), name: z.string().trim().min(1).max(60), config: genericWebhookConfigSchema }),
+  z.object({
+    type: z.literal("telegram"),
+    name: z.string().trim().min(1).max(60),
+    config: telegramConfigSchema,
+  }),
+  z.object({
+    type: z.literal("slack"),
+    name: z.string().trim().min(1).max(60),
+    config: webhookUrlConfigSchema,
+  }),
+  z.object({
+    type: z.literal("discord"),
+    name: z.string().trim().min(1).max(60),
+    config: webhookUrlConfigSchema,
+  }),
+  z.object({
+    type: z.literal("webhook"),
+    name: z.string().trim().min(1).max(60),
+    config: genericWebhookConfigSchema,
+  }),
 ]);
 export type CreateChannelInput = z.infer<typeof createChannelSchema>;
 
@@ -160,13 +176,20 @@ export type FileEdit = z.infer<typeof fileEditSchema>;
 export const diagnosisSchema = z.object({
   title: z.string().describe("Short human title for the incident, max ~80 chars"),
   summary: z.string().describe("One or two sentences: what broke, for whom"),
-  rootCause: z.string().describe("The underlying cause, referencing files/lines/commits. Markdown allowed."),
+  rootCause: z
+    .string()
+    .describe("The underlying cause, referencing files/lines/commits. Markdown allowed."),
   severity: z.enum(SEVERITIES),
   confidence: z.number().min(0).max(1).describe("0..1 confidence in the root cause"),
   category: z
     .string()
-    .describe("One word category, e.g. null-reference, config, dependency, network, logic, type, data"),
-  suspectCommit: z.string().nullable().describe("SHA of the commit that most likely introduced the bug, if any"),
+    .describe(
+      "One word category, e.g. null-reference, config, dependency, network, logic, type, data",
+    ),
+  suspectCommit: z
+    .string()
+    .nullable()
+    .describe("SHA of the commit that most likely introduced the bug, if any"),
   fix: z
     .object({
       explanation: z.string().describe("What the fix does and why it is safe. Markdown allowed."),
@@ -176,6 +199,8 @@ export const diagnosisSchema = z.object({
     .describe("Null when a safe code fix is not possible (e.g. missing env var, upstream outage)."),
   manualSteps: z
     .array(z.string())
-    .describe("Steps a human should take if no code fix applies (or in addition to it). Empty if none."),
+    .describe(
+      "Steps a human should take if no code fix applies (or in addition to it). Empty if none.",
+    ),
 });
 export type Diagnosis = z.infer<typeof diagnosisSchema>;

@@ -81,35 +81,64 @@ export function buildMessage(input: {
   const buttons: NotificationButton[] = [];
   let footer: string | null = null;
 
-
   if (analysis?.status === "completed") {
-    if (analysis.summary) sections.push({ label: "What happened", text: truncate(analysis.summary, 400) });
-    if (analysis.rootCause) sections.push({ label: "Root cause", text: truncate(analysis.rootCause, 700) });
+    if (analysis.summary)
+      sections.push({ label: "What happened", text: truncate(analysis.summary, 400) });
+    if (analysis.rootCause)
+      sections.push({ label: "Root cause", text: truncate(analysis.rootCause, 700) });
   } else {
     sections.push({ label: "Error", text: truncate(incident.message, 500) });
     if (incident.culprit) sections.push({ label: "Where", text: incident.culprit });
-    if (analysis?.status === "failed" && analysis.error) sections.push({ label: "Why no fix", text: truncate(analysis.error, 300) });
+    if (analysis?.status === "failed" && analysis.error)
+      sections.push({ label: "Why no fix", text: truncate(analysis.error, 300) });
   }
 
   if (fix && fix.status !== "dismissed") {
     const s = diffStats(fix.diff ?? "");
-    const conf = analysis?.confidence != null ? ` · ${Math.round(analysis.confidence * 100)}% confidence` : "";
+    const conf =
+      analysis?.confidence != null ? ` · ${Math.round(analysis.confidence * 100)}% confidence` : "";
     const stats = `+${s.additions} −${s.deletions} in ${s.files} file${s.files === 1 ? "" : "s"}${conf}`;
     if (kind === "merged") footer = `Merged PR #${fix.prNumber} · ${stats}`;
     else if (fix.prNumber) footer = `PR #${fix.prNumber} · ${stats}`;
     else footer = `Patch ready · ${stats}`;
-    if (fix.explanation && kind !== "merged") sections.push({ label: "Fix", text: truncate(fix.explanation, 400) });
+    if (fix.explanation && kind !== "merged")
+      sections.push({ label: "Fix", text: truncate(fix.explanation, 400) });
   } else if (analysis?.manualSteps.length && kind !== "merged") {
-    sections.push({ label: "Next steps", text: analysis.manualSteps.slice(0, 4).map((s) => `• ${s}`).join("\n") });
+    sections.push({
+      label: "Next steps",
+      text: analysis.manualSteps
+        .slice(0, 4)
+        .map((s) => `• ${s}`)
+        .join("\n"),
+    });
   }
 
   if (kind === "pr_opened" && fix?.status === "pr_open") {
-    buttons.push({ label: "✅ Merge", callback: `m:${fix.id}`, url: actionUrl("merge", incident.workspaceId, incident.id, fix.id), style: "primary" });
-    buttons.push({ label: "🙈 Dismiss", callback: `d:${fix.id}`, url: actionUrl("dismiss", incident.workspaceId, incident.id, fix.id), style: "danger" });
+    buttons.push({
+      label: "✅ Merge",
+      callback: `m:${fix.id}`,
+      url: actionUrl("merge", incident.workspaceId, incident.id, fix.id),
+      style: "primary",
+    });
+    buttons.push({
+      label: "🙈 Dismiss",
+      callback: `d:${fix.id}`,
+      url: actionUrl("dismiss", incident.workspaceId, incident.id, fix.id),
+      style: "danger",
+    });
   } else if (fix?.status === "ready" && kind !== "merged") {
-    buttons.push({ label: "🚀 Open PR", callback: `p:${incident.id}`, url: actionUrl("open_pr", incident.workspaceId, incident.id), style: "primary" });
+    buttons.push({
+      label: "🚀 Open PR",
+      callback: `p:${incident.id}`,
+      url: actionUrl("open_pr", incident.workspaceId, incident.id),
+      style: "primary",
+    });
   } else if (kind === "new" || kind === "regressed" || kind === "diagnosed" || kind === "failed") {
-    buttons.push({ label: "✔︎ Resolve", callback: `r:${incident.id}`, url: actionUrl("resolve", incident.workspaceId, incident.id) });
+    buttons.push({
+      label: "✔︎ Resolve",
+      callback: `r:${incident.id}`,
+      url: actionUrl("resolve", incident.workspaceId, incident.id),
+    });
   }
   if (prUrl) buttons.push({ label: `🔗 PR #${fix?.prNumber}`, url: prUrl });
   buttons.push({ label: "📋 Details", url: incidentUrl });

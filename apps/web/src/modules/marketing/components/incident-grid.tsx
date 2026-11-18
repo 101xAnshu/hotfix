@@ -56,7 +56,9 @@ export function IncidentGrid({ className }: { className?: string }) {
   useEffect(() => {
     if (!dims.cols || paused) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setTiles(Array.from({ length: 18 }, () => ({ ...randomTile(dims.cols, dims.rows), stage: 4 })));
+      setTiles(
+        Array.from({ length: 18 }, () => ({ ...randomTile(dims.cols, dims.rows), stage: 4 })),
+      );
       return;
     }
     const tick = setInterval(() => {
@@ -73,7 +75,11 @@ export function IncidentGrid({ className }: { className?: string }) {
   }, [dims, paused]);
 
   return (
-    <div ref={ref} className={cn("absolute inset-0 overflow-hidden bg-grid", className)} aria-hidden>
+    <div
+      ref={ref}
+      className={cn("absolute inset-0 overflow-hidden bg-grid", className)}
+      aria-hidden
+    >
       {tiles.map((t) => {
         const stage = STAGES[Math.min(t.stage, STAGES.length - 1)]!;
         const fading = t.stage >= STAGES.length;
@@ -82,9 +88,11 @@ export function IncidentGrid({ className }: { className?: string }) {
             key={t.key}
             className={cn(
               "absolute flex flex-col justify-between border p-1.5 font-mono text-[7.5px] leading-none tracking-wide transition-all duration-700",
-              stage.tone === "red" && "border-destructive/60 bg-destructive/[0.12] text-destructive",
+              stage.tone === "red" &&
+                "border-destructive/60 bg-destructive/[0.12] text-destructive",
               stage.tone === "amber" && "border-warning/50 bg-warning/[0.08] text-warning",
-              stage.tone === "mint" && "border-mint/60 bg-mint/[0.10] text-mint shadow-[inset_0_0_18px_-6px_var(--mint)]",
+              stage.tone === "mint" &&
+                "border-mint/60 bg-mint/[0.10] text-mint shadow-[inset_0_0_18px_-6px_var(--mint)]",
               fading ? "opacity-0" : "opacity-100",
             )}
             style={{ left: t.x * CELL, top: t.y * CELL, width: CELL + 1, height: CELL + 1 }}

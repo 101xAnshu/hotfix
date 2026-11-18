@@ -24,7 +24,8 @@ export function useProject(id: string) {
 export function useCreateProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateProjectInput) => api.post<{ project: ProjectDTO }>("/projects", input).then((r) => r.project),
+    mutationFn: (input: CreateProjectInput) =>
+      api.post<{ project: ProjectDTO }>("/projects", input).then((r) => r.project),
     meta: { silent: true },
     onSuccess: (project) => {
       qc.setQueryData(qk.project(project.id), project);
@@ -49,7 +50,8 @@ export function useUpdateProject(id: string) {
 export function useRotateIngestKey(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<{ project: ProjectDTO }>(`/projects/${id}/rotate-key`).then((r) => r.project),
+    mutationFn: () =>
+      api.post<{ project: ProjectDTO }>(`/projects/${id}/rotate-key`).then((r) => r.project),
     onSuccess: (project) => {
       qc.setQueryData(qk.project(id), project);
       toast.success("Ingest key rotated — update your log drains");

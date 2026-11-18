@@ -5,9 +5,21 @@ import { MagnifyingGlassIcon, SirenIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,7 +52,10 @@ export function IncidentsView() {
 
   return (
     <>
-      <PageHeader title="Incidents" description="Every error, grouped by fingerprint, with its diagnosis and fix." />
+      <PageHeader
+        title="Incidents"
+        description="Every error, grouped by fingerprint, with its diagnosis and fix."
+      />
       <PageBody className="space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <Tabs value={f.status} onValueChange={(v) => f.setStatus(v as typeof f.status)}>
@@ -58,7 +73,11 @@ export function IncidentsView() {
               <InputGroupAddon>
                 <MagnifyingGlassIcon />
               </InputGroupAddon>
-              <InputGroupInput placeholder="Search title, message, HF-id…" value={f.q} onChange={(e) => f.setQuery(e.target.value)} />
+              <InputGroupInput
+                placeholder="Search title, message, HF-id…"
+                value={f.q}
+                onChange={(e) => f.setQuery(e.target.value)}
+              />
             </InputGroup>
             <Select value={f.severity} onValueChange={(v) => f.setSeverity(v as typeof f.severity)}>
               <SelectTrigger className="w-36">
@@ -108,9 +127,13 @@ export function IncidentsView() {
                 <EmptyMedia variant="icon">
                   <SirenIcon />
                 </EmptyMedia>
-                <EmptyTitle>{filtered ? "Nothing matches these filters" : "No open incidents"}</EmptyTitle>
+                <EmptyTitle>
+                  {filtered ? "Nothing matches these filters" : "No open incidents"}
+                </EmptyTitle>
                 <EmptyDescription>
-                  {filtered ? "Try a different status or clear the search." : "Your production is healthy — or nothing is sending errors yet."}
+                  {filtered
+                    ? "Try a different status or clear the search."
+                    : "Your production is healthy — or nothing is sending errors yet."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -120,7 +143,11 @@ export function IncidentsView() {
         </div>
         {query.hasNextPage && (
           <div className="flex justify-center">
-            <Button variant="outline" onClick={() => query.fetchNextPage()} disabled={query.isFetchingNextPage}>
+            <Button
+              variant="outline"
+              onClick={() => query.fetchNextPage()}
+              disabled={query.isFetchingNextPage}
+            >
               {query.isFetchingNextPage && <Spinner />} Load more
             </Button>
           </div>

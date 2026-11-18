@@ -34,7 +34,10 @@ function toDate(value: unknown): Date {
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
 
 // ── Generic JSON ───────────────────────────────────────────────────────────
-export function normalizeGeneric(input: GenericEventInput, source: EventSource = "http"): NormalizedEvent {
+export function normalizeGeneric(
+  input: GenericEventInput,
+  source: EventSource = "http",
+): NormalizedEvent {
   const stack = input.stack ?? null;
   let errorType = input.errorType ?? null;
   let message = input.message;
@@ -71,7 +74,8 @@ export function normalizeGeneric(input: GenericEventInput, source: EventSource =
     if (head) errorType = head[1]!;
   }
   // "TypeError: x" with errorType "TypeError" → message "x", so it groups with other sources.
-  if (errorType && message.startsWith(`${errorType}: `)) message = message.slice(errorType.length + 2);
+  if (errorType && message.startsWith(`${errorType}: `))
+    message = message.slice(errorType.length + 2);
   return {
     source,
     level: input.level ?? "error",
@@ -186,7 +190,14 @@ export function normalizeVercel(body: unknown): NormalizedEvent[] {
     };
     if (detected.length > 0) {
       for (const d of detected) {
-        events.push({ ...base, level: d.level, errorType: d.errorType, message: d.message, stack: d.stack, frames: d.frames });
+        events.push({
+          ...base,
+          level: d.level,
+          errorType: d.errorType,
+          message: d.message,
+          stack: d.stack,
+          frames: d.frames,
+        });
       }
     } else if (first.level === "error" || first.level === "fatal") {
       const message = text.trim().split("\n")[0]!.slice(0, 2000);
@@ -226,14 +237,17 @@ type Loose = Record<string, any>;
 function sentryFramesToStack(type: string, value: string, frames: StackFrame[]): string {
   return [
     `${type}: ${value}`,
-    ...frames.map((f) => `    at ${f.fn ?? "<anonymous>"} (${f.file}:${f.line ?? 0}:${f.column ?? 0})`),
+    ...frames.map(
+      (f) => `    at ${f.fn ?? "<anonymous>"} (${f.file}:${f.line ?? 0}:${f.column ?? 0})`,
+    ),
   ].join("\n");
 }
 
 export function normalizeSentry(body: unknown): NormalizedEvent[] {
   if (!body || typeof body !== "object") return [];
   const b = body as Loose;
-  const event: Loose | undefined = b.data?.event ?? b.data?.error ?? b.event ?? (b.exception ? b : undefined);
+  const event: Loose | undefined =
+    b.data?.event ?? b.data?.error ?? b.event ?? (b.exception ? b : undefined);
   const issue: Loose | undefined = b.data?.issue;
 
   if (event) {
@@ -249,9 +263,12 @@ export function normalizeSentry(body: unknown): NormalizedEvent[] {
       inApp: f.in_app ?? true,
     }));
     const errorType = exc?.type ?? null;
-    const message = exc?.value ?? event.message ?? event.title ?? event.logentry?.formatted ?? "Sentry event";
+    const message =
+      exc?.value ?? event.message ?? event.title ?? event.logentry?.formatted ?? "Sentry event";
     const levelRaw = String(event.level ?? "error");
-    const level: EventLevel = (["fatal", "error", "warning", "info"] as const).includes(levelRaw as EventLevel)
+    const level: EventLevel = (["fatal", "error", "warning", "info"] as const).includes(
+      levelRaw as EventLevel,
+    )
       ? (levelRaw as EventLevel)
       : "error";
     return [
@@ -260,14 +277,20 @@ export function normalizeSentry(body: unknown): NormalizedEvent[] {
         level,
         errorType,
         message: String(message),
-        stack: frames.length ? sentryFramesToStack(errorType ?? "Error", String(message), frames) : null,
+        stack: frames.length
+          ? sentryFramesToStack(errorType ?? "Error", String(message), frames)
+          : null,
         frames,
         environment: str(event.environment),
         release: str(event.release),
         service: str(event.server_name) ?? str(b.project_slug) ?? str(b.project),
         url: str(event.request?.url) ?? str(event.web_url) ?? str(b.url),
         occurredAt: toDate(event.timestamp ?? event.datetime ?? event.received),
-        metadata: { sentryEventId: event.event_id, sentryIssueUrl: event.web_url ?? b.url, culprit: event.culprit },
+        metadata: {
+          sentryEventId: event.event_id,
+          sentryIssueUrl: event.web_url ?? b.url,
+          culprit: event.culprit,
+        },
       },
     ];
   }
@@ -286,7 +309,11 @@ export function normalizeSentry(body: unknown): NormalizedEvent[] {
         service: str(issue.project?.slug),
         url: null,
         occurredAt: toDate(issue.lastSeen ?? issue.firstSeen),
-        metadata: { sentryIssueId: issue.id, sentryIssueUrl: issue.web_url ?? issue.permalink, culprit: issue.culprit },
+        metadata: {
+          sentryIssueId: issue.id,
+          sentryIssueUrl: issue.web_url ?? issue.permalink,
+          culprit: issue.culprit,
+        },
       },
     ];
   }

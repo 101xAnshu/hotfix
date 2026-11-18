@@ -24,7 +24,7 @@ const STEPS = [
         <div className="px-4 py-3 text-muted-foreground">
           <div className="text-foreground/50">GET /dashboard 500 in 81ms</div>
           <div className="text-destructive">⨯ TypeError: Cannot read properties</div>
-          <div className="text-destructive">  of undefined (reading &apos;email&apos;)</div>
+          <div className="text-destructive"> of undefined (reading &apos;email&apos;)</div>
           <div className="pl-4 text-faint">at getUser (src/lib/auth.ts:42)</div>
           <div className="pl-4 text-faint">at Page (src/app/dashboard/page.tsx:12)</div>
         </div>
@@ -41,8 +41,9 @@ const STEPS = [
         </div>
         <div className="space-y-2 px-4 py-3 leading-relaxed text-muted-foreground">
           <p>
-            <code className="bg-muted px-1 font-mono text-[12px] text-foreground">getUser()</code> assumes a session, but
-            commit <span className="font-mono text-foreground">a91f2c</span> made the dashboard reachable while logged out.
+            <code className="bg-muted px-1 font-mono text-[12px] text-foreground">getUser()</code>{" "}
+            assumes a session, but commit <span className="font-mono text-foreground">a91f2c</span>{" "}
+            made the dashboard reachable while logged out.
           </p>
           <p className="text-faint">Suspect: “feat: public dashboard preview”</p>
         </div>
@@ -64,7 +65,8 @@ const STEPS = [
           <span className="text-faint">src/lib/auth.ts</span>
         </div>
         <div className="flex items-center gap-2 px-4 py-3 text-mint">
-          <CheckIcon className="size-4" /> <span className="text-muted-foreground">Opened PR #142 · merged from Telegram</span>
+          <CheckIcon className="size-4" />{" "}
+          <span className="text-muted-foreground">Opened PR #142 · merged from Telegram</span>
         </div>
       </div>
     ),

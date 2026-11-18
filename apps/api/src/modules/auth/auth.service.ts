@@ -38,7 +38,9 @@ export async function signup(input: SignupInput, userAgent?: string) {
       memberships: {
         create: {
           role: "owner",
-          workspace: { create: { name: `${input.name.split(" ")[0]}'s workspace`, settings: { create: {} } } },
+          workspace: {
+            create: { name: `${input.name.split(" ")[0]}'s workspace`, settings: { create: {} } },
+          },
         },
       },
     },
@@ -63,7 +65,9 @@ export async function logout(sessionId: string) {
 export async function getMe(userId: string): Promise<UserDTO> {
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: userId },
-    include: { memberships: { include: { workspace: true }, orderBy: { createdAt: "asc" }, take: 1 } },
+    include: {
+      memberships: { include: { workspace: true }, orderBy: { createdAt: "asc" }, take: 1 },
+    },
   });
   const membership = user.memberships[0];
   if (!membership) throw unauthorized("No workspace for this account");

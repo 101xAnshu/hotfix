@@ -6,7 +6,9 @@ import { c, fail, say } from "../ui";
 
 async function ask(question: string, fallback?: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stderr });
-  const answer = await rl.question(`${c.mint("?")} ${question}${fallback ? c.dim(` (${fallback})`) : ""} `);
+  const answer = await rl.question(
+    `${c.mint("?")} ${question}${fallback ? c.dim(` (${fallback})`) : ""} `,
+  );
   rl.close();
   return answer.trim() || fallback || "";
 }
@@ -14,8 +16,15 @@ async function ask(question: string, fallback?: string): Promise<string> {
 export async function init(args: ParsedArgs) {
   const current = resolveConfig({ url: str(args.flags, "url"), key: str(args.flags, "key") });
   const interactive = process.stdin.isTTY;
-  const url = (str(args.flags, "url") ?? (interactive ? await ask("Hotfix URL", current.url || "http://localhost:3000") : current.url)).replace(/\/+$/, "");
-  const key = str(args.flags, "key") ?? (interactive ? await ask("Ingest key (Project → Connect)", current.key || undefined) : current.key);
+  const url = (
+    str(args.flags, "url") ??
+    (interactive ? await ask("Hotfix URL", current.url || "http://localhost:3000") : current.url)
+  ).replace(/\/+$/, "");
+  const key =
+    str(args.flags, "key") ??
+    (interactive
+      ? await ask("Ingest key (Project → Connect)", current.key || undefined)
+      : current.key);
   const environment = str(args.flags, "env") ?? "development";
   if (!url || !key) fail("Both --url and --key are required");
 

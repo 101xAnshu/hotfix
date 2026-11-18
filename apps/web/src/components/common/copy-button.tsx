@@ -31,7 +31,14 @@ export function CopyButton({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button type="button" variant="ghost" size={size} onClick={copy} className={cn("text-muted-foreground", className)} aria-label={label}>
+        <Button
+          type="button"
+          variant="ghost"
+          size={size}
+          onClick={copy}
+          className={cn("text-muted-foreground", className)}
+          aria-label={label}
+        >
           {copied ? <CheckIcon className="text-mint" /> : <CopyIcon />}
         </Button>
       </TooltipTrigger>

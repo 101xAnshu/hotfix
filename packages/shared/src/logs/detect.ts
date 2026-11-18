@@ -26,13 +26,21 @@ const ERROR_HEAD =
   /^(?:.*?(?:⨯|✖|Uncaught|Unhandled(?:\s+Rejection)?|ERROR|FATAL|error)\s*:?\s+)?((?:[A-Z][\w$]*)?(?:Error|Exception|Rejection)(?:\s*\[[\w-]+\])?)\s*:\s*(.+)$/;
 const ERROR_HEAD_NO_MSG = /^(?:.*?(?:⨯|✖)\s+)?((?:[A-Z][\w$]*)?(?:Error|Exception))\s*$/;
 const PY_TRACEBACK = /^Traceback \(most recent call last\):\s*$/;
-const PY_FINAL = /^([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning)|AssertionError|KeyError|StopIteration)(?::\s*(.*))?$/;
+const PY_FINAL =
+  /^([A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning)|AssertionError|KeyError|StopIteration)(?::\s*(.*))?$/;
 const GO_PANIC = /^panic:\s*(.+)$/;
 const FATAL_HINT = /\b(fatal|panic|uncaught|unhandled|crash(ed)?|segfault)\b/i;
 
 type State =
   | { kind: "idle" }
-  | { kind: "js"; head: string[]; errorType: string | null; message: string; frames: string[]; fatal: boolean }
+  | {
+      kind: "js";
+      head: string[];
+      errorType: string | null;
+      message: string;
+      frames: string[];
+      fatal: boolean;
+    }
   | { kind: "py"; lines: string[] }
   | { kind: "go"; message: string; lines: string[] };
 
@@ -57,7 +65,12 @@ export class ErrorDetector {
         return;
       }
       // Multi-line messages: keep collecting until frames start (cap at a few lines).
-      if (s.frames.length === 0 && /^\s+\S/.test(line) && s.head.length < 6 && !ERROR_HEAD.test(line)) {
+      if (
+        s.frames.length === 0 &&
+        /^\s+\S/.test(line) &&
+        s.head.length < 6 &&
+        !ERROR_HEAD.test(line)
+      ) {
         s.head.push(line);
         return;
       }
@@ -67,7 +80,8 @@ export class ErrorDetector {
         return;
       }
       this.finishJs();
-      return this.feed(rawLine);
+      this.feed(rawLine);
+      return;
     }
 
     if (s.kind === "py") {
@@ -78,7 +92,10 @@ export class ErrorDetector {
     }
 
     if (s.kind === "go") {
-      if (line.trim() === "" && s.lines.length > 2) return this.finishGo();
+      if (line.trim() === "" && s.lines.length > 2) {
+        this.finishGo();
+        return;
+      }
       s.lines.push(line);
       if (s.lines.length > 400) this.finishGo();
       return;
@@ -167,7 +184,13 @@ export class ErrorDetector {
     const s = this.state;
     if (s.kind !== "go") return;
     const stack = s.lines.join("\n");
-    this.emit({ errorType: "panic", message: s.message, stack, frames: parseStack(stack), level: "fatal" });
+    this.emit({
+      errorType: "panic",
+      message: s.message,
+      stack,
+      frames: parseStack(stack),
+      level: "fatal",
+    });
   }
 }
 

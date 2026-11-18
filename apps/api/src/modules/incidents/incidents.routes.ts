@@ -24,7 +24,9 @@ incidentsRouter.get("/:id", async (req, res) => {
 
 incidentsRouter.get("/:id/events", async (req, res) => {
   const limit = Number(req.query.limit ?? 20) || 20;
-  res.json({ events: await incidents.listIncidentEvents(workspaceId(req), param(req, "id"), limit) });
+  res.json({
+    events: await incidents.listIncidentEvents(workspaceId(req), param(req, "id"), limit),
+  });
 });
 
 incidentsRouter.patch("/:id", async (req, res) => {
@@ -54,16 +56,30 @@ incidentsRouter.delete("/:id", async (req, res) => {
 
 // ── Fix actions ────────────────────────────────────────────────────────────
 incidentsRouter.post("/:id/fix/open-pr", async (req, res) => {
-  await fixes.requestOpenPullRequest(workspaceId(req), param(req, "id"), await actorName(req.auth!.userId));
-  res.status(202).json({ incident: await incidents.getIncidentDetail(workspaceId(req), param(req, "id")) });
+  await fixes.requestOpenPullRequest(
+    workspaceId(req),
+    param(req, "id"),
+    await actorName(req.auth!.userId),
+  );
+  res
+    .status(202)
+    .json({ incident: await incidents.getIncidentDetail(workspaceId(req), param(req, "id")) });
 });
 
 incidentsRouter.post("/:id/fix/merge", async (req, res) => {
-  await fixes.mergeFixForIncident(workspaceId(req), param(req, "id"), await actorName(req.auth!.userId));
+  await fixes.mergeFixForIncident(
+    workspaceId(req),
+    param(req, "id"),
+    await actorName(req.auth!.userId),
+  );
   res.json({ incident: await incidents.getIncidentDetail(workspaceId(req), param(req, "id")) });
 });
 
 incidentsRouter.post("/:id/fix/dismiss", async (req, res) => {
-  await fixes.dismissFixForIncident(workspaceId(req), param(req, "id"), await actorName(req.auth!.userId));
+  await fixes.dismissFixForIncident(
+    workspaceId(req),
+    param(req, "id"),
+    await actorName(req.auth!.userId),
+  );
   res.json({ incident: await incidents.getIncidentDetail(workspaceId(req), param(req, "id")) });
 });

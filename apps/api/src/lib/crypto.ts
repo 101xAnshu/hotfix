@@ -1,4 +1,11 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { env } from "../config/env";
 
 const KEY = createHash("sha256").update(env.ENCRYPTION_KEY).digest();
@@ -9,7 +16,12 @@ export function encrypt(plaintext: string): string {
   const cipher = createCipheriv("aes-256-gcm", KEY, iv);
   const enc = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return ["v1", iv.toString("base64url"), tag.toString("base64url"), enc.toString("base64url")].join(".");
+  return [
+    "v1",
+    iv.toString("base64url"),
+    tag.toString("base64url"),
+    enc.toString("base64url"),
+  ].join(".");
 }
 
 export function decrypt(payload: string): string {
@@ -17,7 +29,10 @@ export function decrypt(payload: string): string {
   if (version !== "v1" || !iv || !tag || !data) throw new Error("Unsupported ciphertext format");
   const decipher = createDecipheriv("aes-256-gcm", KEY, Buffer.from(iv, "base64url"));
   decipher.setAuthTag(Buffer.from(tag, "base64url"));
-  return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
+  return Buffer.concat([
+    decipher.update(Buffer.from(data, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
 }
 
 export function encryptJson(value: unknown): string {
@@ -36,7 +51,11 @@ export function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-export function hmac(value: string | Buffer, secret = env.SESSION_SECRET, algo: "sha256" | "sha1" = "sha256"): string {
+export function hmac(
+  value: string | Buffer,
+  secret = env.SESSION_SECRET,
+  algo: "sha256" | "sha1" = "sha256",
+): string {
   return createHmac(algo, secret).update(value).digest("hex");
 }
 
@@ -48,9 +67,9 @@ export function safeEqual(a: string, b: string): boolean {
 
 // ── Signed, expiring tokens (used for one-click action links) ──────────────
 export function signToken<T extends object>(payload: T, ttlSeconds: number): string {
-  const body = Buffer.from(JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds })).toString(
-    "base64url",
-  );
+  const body = Buffer.from(
+    JSON.stringify({ ...payload, exp: Math.floor(Date.now() / 1000) + ttlSeconds }),
+  ).toString("base64url");
   const sig = createHmac("sha256", env.SESSION_SECRET).update(body).digest("base64url");
   return `${body}.${sig}`;
 }
@@ -61,7 +80,9 @@ export function verifyToken<T extends object>(token: string): (T & { exp: number
   const expected = createHmac("sha256", env.SESSION_SECRET).update(body).digest("base64url");
   if (!safeEqual(sig, expected)) return null;
   try {
-    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T & { exp: number };
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as T & {
+      exp: number;
+    };
     if (typeof payload.exp !== "number" || payload.exp < Date.now() / 1000) return null;
     return payload;
   } catch {

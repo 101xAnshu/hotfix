@@ -5,7 +5,13 @@ import { compactNumber, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SeverityDot, StageBadge } from "./badges";
 
-export function IncidentRow({ incident, showProject = true }: { incident: IncidentSummaryDTO; showProject?: boolean }) {
+export function IncidentRow({
+  incident,
+  showProject = true,
+}: {
+  incident: IncidentSummaryDTO;
+  showProject?: boolean;
+}) {
   return (
     <Link
       href={`/incidents/${incident.id}`}
@@ -18,7 +24,9 @@ export function IncidentRow({ incident, showProject = true }: { incident: Incide
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span className="shrink-0 font-mono text-[11px] text-faint">{incident.shortId}</span>
-          <span className="truncate text-[14px] text-foreground group-hover:text-mint">{incident.title}</span>
+          <span className="truncate text-[14px] text-foreground group-hover:text-mint">
+            {incident.title}
+          </span>
         </div>
         <div className="mt-1 flex min-w-0 items-center gap-2 font-mono text-[11px] text-faint">
           {showProject && <span className="shrink-0">{incident.projectName}</span>}
@@ -37,7 +45,9 @@ export function IncidentRow({ incident, showProject = true }: { incident: Incide
       <div className="hidden text-right font-mono text-[12px] text-muted-foreground md:block">
         {compactNumber(incident.occurrences)} <span className="text-faint">ev</span>
       </div>
-      <div className="hidden text-right font-mono text-[11px] text-faint md:block">{timeAgo(incident.lastSeenAt)}</div>
+      <div className="hidden text-right font-mono text-[11px] text-faint md:block">
+        {timeAgo(incident.lastSeenAt)}
+      </div>
     </Link>
   );
 }

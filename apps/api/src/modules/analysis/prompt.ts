@@ -52,11 +52,17 @@ last_seen: ${incident.lastSeenAt.toISOString()}
 environment: ${incident.environment ?? "unknown"}
 ${latest?.url ? `url: ${latest.url}\n` : ""}${latest?.release ? `release: ${latest.release}\n` : ""}${latest?.service ? `service: ${latest.service}\n` : ""}</incident>`);
 
-  if (latest?.stack) parts.push(`<stack_trace>\n${fence(latest.stack.slice(0, 12_000))}\n</stack_trace>`);
+  if (latest?.stack)
+    parts.push(`<stack_trace>\n${fence(latest.stack.slice(0, 12_000))}\n</stack_trace>`);
 
-  const otherMessages = [...new Set(events.slice(1).map((e) => e.message.split("\n")[0]))].slice(0, 5);
+  const otherMessages = [...new Set(events.slice(1).map((e) => e.message.split("\n")[0]))].slice(
+    0,
+    5,
+  );
   if (otherMessages.length) {
-    parts.push(`<other_occurrences>\n${otherMessages.map((m) => `- ${m}`).join("\n")}\n</other_occurrences>`);
+    parts.push(
+      `<other_occurrences>\n${otherMessages.map((m) => `- ${m}`).join("\n")}\n</other_occurrences>`,
+    );
   }
 
   parts.push(
@@ -74,12 +80,17 @@ ${latest?.url ? `url: ${latest.url}\n` : ""}${latest?.release ? `release: ${late
   if (context) {
     for (const note of context.notes) parts.push(`<note>${note}</note>`);
     if (context.manifest) {
-      parts.push(`<manifest path="${context.manifest.path}">\n${context.manifest.content}\n</manifest>`);
+      parts.push(
+        `<manifest path="${context.manifest.path}">\n${context.manifest.content}\n</manifest>`,
+      );
     }
     if (context.recentCommits.length) {
       parts.push(
         `<recent_commits>\n${context.recentCommits
-          .map((c) => `${c.sha.slice(0, 10)} ${c.date?.slice(0, 10) ?? ""} ${c.author ?? ""}: ${c.message}`)
+          .map(
+            (c) =>
+              `${c.sha.slice(0, 10)} ${c.date?.slice(0, 10) ?? ""} ${c.author ?? ""}: ${c.message}`,
+          )
           .join("\n")}\n</recent_commits>`,
       );
     }
@@ -90,11 +101,11 @@ ${latest?.url ? `url: ${latest.url}\n` : ""}${latest?.release ? `release: ${late
     }
     for (const f of context.files) {
       const attrs = `path="${f.path}"${f.frameLines.length ? ` failing_lines="${f.frameLines.join(",")}"` : ""}${
-        f.partial ? ` excerpt="lines ${f.startLine}-${f.startLine + f.shown.split("\n").length - 1}"` : ""
+        f.partial
+          ? ` excerpt="lines ${f.startLine}-${f.startLine + f.shown.split("\n").length - 1}"`
+          : ""
       }`;
-      parts.push(
-        `<file ${attrs}>\n${fence(numbered(f.shown, f.startLine))}\n</file>`,
-      );
+      parts.push(`<file ${attrs}>\n${fence(numbered(f.shown, f.startLine))}\n</file>`);
     }
     if (context.files.length) {
       parts.push(
@@ -108,7 +119,9 @@ ${latest?.url ? `url: ${latest.url}\n` : ""}${latest?.release ? `release: ${late
 }
 
 export function buildRepairPrompt(errors: string[]): string {
-  return `Some of your edits could not be applied:\n${errors.map((e) => `- ${e}`).join(
-    "\n",
-  )}\n\nRemember: "search" must be copied exactly from the file contents (without the line-number prefix), and must match exactly one location. Return the complete corrected diagnosis object.`;
+  return `Some of your edits could not be applied:\n${errors
+    .map((e) => `- ${e}`)
+    .join(
+      "\n",
+    )}\n\nRemember: "search" must be copied exactly from the file contents (without the line-number prefix), and must match exactly one location. Return the complete corrected diagnosis object.`;
 }

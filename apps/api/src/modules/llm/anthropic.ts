@@ -17,7 +17,12 @@ export class AnthropicLlm implements LlmClient {
     apiKey: string,
     baseUrl?: string | null,
   ) {
-    this.client = new Anthropic({ apiKey, baseURL: baseUrl || undefined, maxRetries: 2, timeout: 10 * 60 * 1000 });
+    this.client = new Anthropic({
+      apiKey,
+      baseURL: baseUrl || undefined,
+      maxRetries: 2,
+      timeout: 10 * 60 * 1000,
+    });
   }
 
   async diagnose(req: DiagnoseRequest): Promise<DiagnoseResult> {
@@ -34,14 +39,23 @@ export class AnthropicLlm implements LlmClient {
           ...(EFFORT_MODELS.test(this.model) ? { effort: "high" as const } : {}),
         },
         // If a safety classifier declines, let the API re-run on a fallback model in the same call.
-        ...(useFallbacks ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
+        ...(useFallbacks
+          ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+          : {}),
       });
     } catch (err) {
-      if (err instanceof Anthropic.AuthenticationError) throw new LlmError("Anthropic rejected the API key");
-      if (err instanceof Anthropic.NotFoundError) throw new LlmError(`Unknown Anthropic model "${this.model}"`);
-      if (err instanceof Anthropic.RateLimitError) throw new LlmError("Anthropic rate limit hit", true);
-      if (err instanceof Anthropic.BadRequestError) throw new LlmError(`Anthropic rejected the request: ${err.message}`);
-      if (err instanceof Anthropic.APIConnectionError || err instanceof Anthropic.InternalServerError) {
+      if (err instanceof Anthropic.AuthenticationError)
+        throw new LlmError("Anthropic rejected the API key");
+      if (err instanceof Anthropic.NotFoundError)
+        throw new LlmError(`Unknown Anthropic model "${this.model}"`);
+      if (err instanceof Anthropic.RateLimitError)
+        throw new LlmError("Anthropic rate limit hit", true);
+      if (err instanceof Anthropic.BadRequestError)
+        throw new LlmError(`Anthropic rejected the request: ${err.message}`);
+      if (
+        err instanceof Anthropic.APIConnectionError ||
+        err instanceof Anthropic.InternalServerError
+      ) {
         throw new LlmError(`Anthropic is unreachable: ${err.message}`, true);
       }
       throw err;
@@ -59,7 +73,10 @@ export class AnthropicLlm implements LlmClient {
     return {
       diagnosis,
       rawText: JSON.stringify(diagnosis),
-      usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
+      usage: {
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+      },
       model: response.model,
     };
   }

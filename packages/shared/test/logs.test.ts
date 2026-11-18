@@ -62,7 +62,11 @@ describe("extractErrors", () => {
     const [err] = extractErrors(GO_PANIC);
     expect(err!.errorType).toBe("panic");
     expect(err!.level).toBe("fatal");
-    expect(err!.frames[0]).toMatchObject({ file: "/src/cmd/api/main.go", line: 27, fn: "main.handler" });
+    expect(err!.frames[0]).toMatchObject({
+      file: "/src/cmd/api/main.go",
+      line: 27,
+      fn: "main.handler",
+    });
   });
 
   test("ignores prose mentioning errors", () => {
@@ -82,8 +86,16 @@ describe("extractErrors", () => {
 describe("fingerprint", () => {
   test("groups messages that differ only by ids and numbers", () => {
     const frames = [{ file: "/var/task/src/a.ts", fn: "x", line: 1, inApp: true }];
-    const a = fingerprint({ errorType: "Error", message: "User 123 not found (id 5f1c2b3a4d5e6f7a8b9c0d1e)", frames });
-    const b = fingerprint({ errorType: "Error", message: "User 98 not found (id 0a1b2c3d4e5f6a7b8c9d0e1f)", frames });
+    const a = fingerprint({
+      errorType: "Error",
+      message: "User 123 not found (id 5f1c2b3a4d5e6f7a8b9c0d1e)",
+      frames,
+    });
+    const b = fingerprint({
+      errorType: "Error",
+      message: "User 98 not found (id 0a1b2c3d4e5f6a7b8c9d0e1f)",
+      frames,
+    });
     expect(a).toBe(b);
     expect(a).toHaveLength(16);
   });
@@ -91,7 +103,9 @@ describe("fingerprint", () => {
   test("differs by location", () => {
     const f1 = [{ file: "src/a.ts", fn: "x", inApp: true }];
     const f2 = [{ file: "src/b.ts", fn: "x", inApp: true }];
-    expect(fingerprint({ message: "boom", frames: f1 })).not.toBe(fingerprint({ message: "boom", frames: f2 }));
+    expect(fingerprint({ message: "boom", frames: f1 })).not.toBe(
+      fingerprint({ message: "boom", frames: f2 }),
+    );
   });
 
   test("normalizeMessage strips volatile parts", () => {
@@ -103,15 +117,24 @@ describe("fingerprint", () => {
 
 describe("paths", () => {
   test("normalizeFramePath strips bundler and runtime prefixes", () => {
-    expect(normalizeFramePath("webpack-internal:///(rsc)/./src/lib/auth.ts")).toBe("src/lib/auth.ts");
+    expect(normalizeFramePath("webpack-internal:///(rsc)/./src/lib/auth.ts")).toBe(
+      "src/lib/auth.ts",
+    );
     expect(normalizeFramePath("file:///var/task/apps/web/src/x.ts")).toBe("apps/web/src/x.ts");
     expect(normalizeFramePath("/home/me/code/proj/src/server.ts")).toBe("src/server.ts");
   });
 
-  const tree = ["apps/web/src/lib/auth.ts", "apps/web/src/app/page.tsx", "apps/api/src/lib/auth.ts", "README.md"];
+  const tree = [
+    "apps/web/src/lib/auth.ts",
+    "apps/web/src/app/page.tsx",
+    "apps/api/src/lib/auth.ts",
+    "README.md",
+  ];
 
   test("resolves by longest suffix", () => {
-    expect(resolveRepoPath("/var/task/apps/web/src/lib/auth.ts", tree)).toBe("apps/web/src/lib/auth.ts");
+    expect(resolveRepoPath("/var/task/apps/web/src/lib/auth.ts", tree)).toBe(
+      "apps/web/src/lib/auth.ts",
+    );
   });
 
   test("respects path prefix for monorepos", () => {
@@ -119,7 +142,9 @@ describe("paths", () => {
   });
 
   test("maps compiled .js to .ts sources", () => {
-    expect(resolveRepoPath("/app/apps/web/src/app/page.js", tree)).toBe("apps/web/src/app/page.tsx");
+    expect(resolveRepoPath("/app/apps/web/src/app/page.js", tree)).toBe(
+      "apps/web/src/app/page.tsx",
+    );
   });
 
   test("returns null for vendor code", () => {
@@ -130,8 +155,21 @@ describe("paths", () => {
 describe("normalizers", () => {
   test("vercel drain stitches split stack traces per request", () => {
     const events = normalizeVercel([
-      { requestId: "r1", type: "stderr", timestamp: 1, message: "TypeError: x is not a function", host: "app.vercel.app", path: "/api/x", environment: "production" },
-      { requestId: "r1", type: "stderr", timestamp: 2, message: "    at handler (/var/task/src/api/x.ts:3:9)" },
+      {
+        requestId: "r1",
+        type: "stderr",
+        timestamp: 1,
+        message: "TypeError: x is not a function",
+        host: "app.vercel.app",
+        path: "/api/x",
+        environment: "production",
+      },
+      {
+        requestId: "r1",
+        type: "stderr",
+        timestamp: 2,
+        message: "    at handler (/var/task/src/api/x.ts:3:9)",
+      },
       { requestId: "r2", type: "stdout", timestamp: 3, message: "all good" },
     ]);
     expect(events).toHaveLength(1);
@@ -174,7 +212,8 @@ describe("generic normalizer", () => {
     const { normalizeGeneric, normalizeText } = await import("../src/logs");
     const fromJson = normalizeGeneric({
       message: "TypeError: Cannot read properties of undefined (reading 'email')",
-      stack: "TypeError: Cannot read properties of undefined (reading 'email')\n    at getUser (/app/src/lib/auth.ts:42:18)",
+      stack:
+        "TypeError: Cannot read properties of undefined (reading 'email')\n    at getUser (/app/src/lib/auth.ts:42:18)",
     });
     const [fromText] = normalizeText({
       text: "TypeError: Cannot read properties of undefined (reading 'email')\n    at getUser (/app/src/lib/auth.ts:42:18)",
@@ -186,8 +225,8 @@ describe("generic normalizer", () => {
 
   test("culprit uses normalized repo-relative paths", async () => {
     const { formatCulprit } = await import("../src/logs");
-    expect(formatCulprit({ file: "/app/src/lib/auth.ts", fn: "getUser", line: 42, inApp: true })).toBe(
-      "getUser (src/lib/auth.ts:42)",
-    );
+    expect(
+      formatCulprit({ file: "/app/src/lib/auth.ts", fn: "getUser", line: 42, inApp: true }),
+    ).toBe("getUser (src/lib/auth.ts:42)");
   });
 });

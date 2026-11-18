@@ -1,5 +1,10 @@
 import { SectionLabel } from "@/components/common/section-label";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 
 const FAQS = [
   {
@@ -39,8 +44,12 @@ export function Faq() {
         <Accordion type="single" collapsible className="border-t border-border">
           {FAQS.map((f) => (
             <AccordionItem key={f.q} value={f.q} className="border-b border-border">
-              <AccordionTrigger className="py-5 text-left text-[16px] font-normal hover:no-underline">{f.q}</AccordionTrigger>
-              <AccordionContent className="pb-5 text-[15px] leading-relaxed text-muted-foreground">{f.a}</AccordionContent>
+              <AccordionTrigger className="py-5 text-left text-[16px] font-normal hover:no-underline">
+                {f.q}
+              </AccordionTrigger>
+              <AccordionContent className="pb-5 text-[15px] leading-relaxed text-muted-foreground">
+                {f.a}
+              </AccordionContent>
             </AccordionItem>
           ))}
         </Accordion>

@@ -27,7 +27,8 @@ export function createQueryClient() {
       queries: {
         staleTime: 15_000,
         refetchOnWindowFocus: true,
-        retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+        retry: (count, err) =>
+          !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
       },
     },
   });

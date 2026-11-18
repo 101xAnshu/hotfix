@@ -13,7 +13,9 @@ settingsRouter.get("/", async (req, res) => {
 });
 
 settingsRouter.put("/llm", async (req, res) => {
-  res.json({ llm: await settings.updateLlmSettings(workspaceId(req), parseBody(llmSettingsSchema, req)) });
+  res.json({
+    llm: await settings.updateLlmSettings(workspaceId(req), parseBody(llmSettingsSchema, req)),
+  });
 });
 
 settingsRouter.delete("/llm", async (req, res) => {
@@ -25,7 +27,12 @@ settingsRouter.post("/llm/test", async (req, res) => {
 });
 
 settingsRouter.put("/github", async (req, res) => {
-  res.json({ github: await settings.updateGithubSettings(workspaceId(req), parseBody(githubSettingsSchema, req)) });
+  res.json({
+    github: await settings.updateGithubSettings(
+      workspaceId(req),
+      parseBody(githubSettingsSchema, req),
+    ),
+  });
 });
 
 settingsRouter.delete("/github", async (req, res) => {
@@ -33,6 +40,9 @@ settingsRouter.delete("/github", async (req, res) => {
 });
 
 settingsRouter.get("/github/repo-check", async (req, res) => {
-  const { owner, repo } = parseQuery(z.object({ owner: z.string().min(1), repo: z.string().min(1) }), req);
+  const { owner, repo } = parseQuery(
+    z.object({ owner: z.string().min(1), repo: z.string().min(1) }),
+    req,
+  );
   res.json(await settings.testGithubRepo(workspaceId(req), owner, repo));
 });

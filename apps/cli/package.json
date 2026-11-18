@@ -4,9 +4,15 @@
   "description": "Catch crashes from any command, report them to Hotfix and let your coding agent fix them.",
   "license": "MIT",
   "type": "module",
-  "bin": { "hotfix": "./dist/hotfix.js" },
-  "files": ["dist"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "hotfix": "./dist/hotfix.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "bun src/index.ts",
     "build": "bun build src/index.ts --target=node --outfile=dist/hotfix.js && chmod +x dist/hotfix.js",

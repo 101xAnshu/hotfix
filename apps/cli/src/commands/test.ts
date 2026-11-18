@@ -10,10 +10,16 @@ const SAMPLE = `TypeError: Cannot read properties of undefined (reading 'email')
 
 /** `hotfix test` — sends a sample error so you can watch the pipeline end to end. */
 export async function test(args: ParsedArgs) {
-  const cfg = resolveConfig({ url: str(args.flags, "url"), key: str(args.flags, "key"), env: str(args.flags, "env") });
+  const cfg = resolveConfig({
+    url: str(args.flags, "url"),
+    key: str(args.flags, "key"),
+    env: str(args.flags, "env"),
+  });
   if (!cfg.url || !cfg.key) fail(`Missing config — run ${c.cyan("npx hotfix init")} first`);
   const [err] = extractErrors(SAMPLE);
-  const res = await new HotfixClient(cfg.url, cfg.key).report(err!, { environment: "test", command: "hotfix test" }).catch((e) => fail((e as Error).message));
+  const res = await new HotfixClient(cfg.url, cfg.key)
+    .report(err!, { environment: "test", command: "hotfix test" })
+    .catch((e) => fail((e as Error).message));
   const inc = res.incidents[0];
   if (!inc) fail("The event was ignored by this project's filters");
   say(`sent a sample TypeError → ${c.bold(inc.shortId)} ${c.dim(inc.url)}`);

@@ -23,7 +23,11 @@ export function parseArgs(argv: string[], booleanFlags: string[] = []): ParsedAr
         flags[key!.slice(3)] = false;
       } else if (inline !== undefined) {
         flags[key!] = inline;
-      } else if (booleanFlags.includes(key!) || argv[i + 1] === undefined || argv[i + 1]!.startsWith("-")) {
+      } else if (
+        booleanFlags.includes(key!) ||
+        argv[i + 1] === undefined ||
+        argv[i + 1]!.startsWith("-")
+      ) {
         flags[key!] = true;
       } else {
         flags[key!] = argv[++i]!;

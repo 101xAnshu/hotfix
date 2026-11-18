@@ -23,7 +23,9 @@ function ProjectIncidents({ projectId }: { projectId: string }) {
       <Empty className="border border-dashed border-border py-14">
         <EmptyHeader>
           <EmptyTitle>No incidents for this project</EmptyTitle>
-          <EmptyDescription>Connect a source in the “Connect” tab or send a test error.</EmptyDescription>
+          <EmptyDescription>
+            Connect a source in the “Connect” tab or send a test error.
+          </EmptyDescription>
         </EmptyHeader>
       </Empty>
     );

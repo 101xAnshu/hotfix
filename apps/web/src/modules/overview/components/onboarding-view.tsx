@@ -33,9 +33,13 @@ export function OnboardingView() {
         <GithubSettings />
         <section className="flex flex-col gap-4 border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-[16px] font-medium tracking-tight">{first ? `Project “${first.name}” is ready` : "Create your first project"}</h2>
+            <h2 className="text-[16px] font-medium tracking-tight">
+              {first ? `Project “${first.name}” is ready` : "Create your first project"}
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {first ? "Grab its ingest URLs and send a test error." : "Link the repository Hotfix should watch and fix."}
+              {first
+                ? "Grab its ingest URLs and send a test error."
+                : "Link the repository Hotfix should watch and fix."}
             </p>
           </div>
           {first ? (
