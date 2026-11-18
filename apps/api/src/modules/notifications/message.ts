@@ -1,0 +1,130 @@
+import type { Analysis, Fix, Incident, Project } from "@hotfix/db";
+import { formatShortId, truncate } from "@hotfix/shared";
+import { diffStats } from "@hotfix/shared/patch";
+import { appUrl } from "../../config/env";
+import { actionUrl } from "../actions/actions.service";
+import type { NotifyKind } from "../jobs/queue";
+
+export interface NotificationButton {
+  label: string;
+  /** Telegram callback (handled by the poller). */
+  callback?: string;
+  /** Plain link (PR, dashboard, signed action link). */
+  url?: string;
+  style?: "primary" | "danger";
+}
+
+/** Channel-agnostic notification, rendered by each sender. */
+export interface NotificationMessage {
+  kind: NotifyKind;
+  emoji: string;
+  heading: string;
+  title: string;
+  subtitle: string;
+  sections: { label: string; text: string }[];
+  footer: string | null;
+  buttons: NotificationButton[];
+  incidentUrl: string;
+  prUrl: string | null;
+  color: number;
+}
+
+const HEADINGS: Record<NotifyKind, [string, string, number]> = {
+  new: ["🔴", "New error", 0xef4444],
+  regressed: ["♻️", "Regression", 0xf59e0b],
+  diagnosed: ["🔍", "Root cause found", 0x3b82f6],
+  pr_opened: ["🩹", "Fix ready to merge", 0x3eeba3],
+  merged: ["✅", "Fix merged", 0x22c55e],
+  failed: ["⚠️", "Couldn't auto-fix", 0xf59e0b],
+  test: ["👋", "Hotfix is connected", 0x3eeba3],
+};
+
+export function buildMessage(input: {
+  kind: NotifyKind;
+  /** May be null only for `kind: "test"`. */
+  incident: Incident;
+  project: Project;
+  analysis: Analysis | null;
+  fix: Fix | null;
+}): NotificationMessage {
+  const { kind, incident, project, analysis, fix } = input;
+  const [emoji, heading, color] = HEADINGS[kind];
+  if (kind === "test") {
+    return {
+      kind,
+      emoji,
+      heading,
+      title: "Test notification",
+      subtitle: "You'll get root causes and one-tap merge buttons here.",
+      sections: [],
+      footer: null,
+      buttons: [],
+      incidentUrl: appUrl,
+      prUrl: null,
+      color,
+    };
+  }
+  const shortId = formatShortId(incident.seq);
+  const incidentUrl = `${appUrl}/incidents/${incident.id}`;
+  const prUrl = fix?.prUrl ?? null;
+
+  const subtitle = [
+    project.name,
+    incident.environment,
+    `${incident.occurrences} event${incident.occurrences === 1 ? "" : "s"}`,
+    incident.severity !== "medium" ? incident.severity : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const sections: NotificationMessage["sections"] = [];
+  const buttons: NotificationButton[] = [];
+  let footer: string | null = null;
+
+
+  if (analysis?.status === "completed") {
+    if (analysis.summary) sections.push({ label: "What happened", text: truncate(analysis.summary, 400) });
+    if (analysis.rootCause) sections.push({ label: "Root cause", text: truncate(analysis.rootCause, 700) });
+  } else {
+    sections.push({ label: "Error", text: truncate(incident.message, 500) });
+    if (incident.culprit) sections.push({ label: "Where", text: incident.culprit });
+    if (analysis?.status === "failed" && analysis.error) sections.push({ label: "Why no fix", text: truncate(analysis.error, 300) });
+  }
+
+  if (fix && fix.status !== "dismissed") {
+    const s = diffStats(fix.diff ?? "");
+    const conf = analysis?.confidence != null ? ` · ${Math.round(analysis.confidence * 100)}% confidence` : "";
+    const stats = `+${s.additions} −${s.deletions} in ${s.files} file${s.files === 1 ? "" : "s"}${conf}`;
+    if (kind === "merged") footer = `Merged PR #${fix.prNumber} · ${stats}`;
+    else if (fix.prNumber) footer = `PR #${fix.prNumber} · ${stats}`;
+    else footer = `Patch ready · ${stats}`;
+    if (fix.explanation && kind !== "merged") sections.push({ label: "Fix", text: truncate(fix.explanation, 400) });
+  } else if (analysis?.manualSteps.length && kind !== "merged") {
+    sections.push({ label: "Next steps", text: analysis.manualSteps.slice(0, 4).map((s) => `• ${s}`).join("\n") });
+  }
+
+  if (kind === "pr_opened" && fix?.status === "pr_open") {
+    buttons.push({ label: "✅ Merge", callback: `m:${fix.id}`, url: actionUrl("merge", incident.workspaceId, incident.id, fix.id), style: "primary" });
+    buttons.push({ label: "🙈 Dismiss", callback: `d:${fix.id}`, url: actionUrl("dismiss", incident.workspaceId, incident.id, fix.id), style: "danger" });
+  } else if (fix?.status === "ready" && kind !== "merged") {
+    buttons.push({ label: "🚀 Open PR", callback: `p:${incident.id}`, url: actionUrl("open_pr", incident.workspaceId, incident.id), style: "primary" });
+  } else if (kind === "new" || kind === "regressed" || kind === "diagnosed" || kind === "failed") {
+    buttons.push({ label: "✔︎ Resolve", callback: `r:${incident.id}`, url: actionUrl("resolve", incident.workspaceId, incident.id) });
+  }
+  if (prUrl) buttons.push({ label: `🔗 PR #${fix?.prNumber}`, url: prUrl });
+  buttons.push({ label: "📋 Details", url: incidentUrl });
+
+  return {
+    kind,
+    emoji,
+    heading,
+    title: `${shortId} · ${truncate(analysis?.title ?? incident.title, 100)}`,
+    subtitle,
+    sections,
+    footer,
+    buttons,
+    incidentUrl,
+    prUrl,
+    color,
+  };
+}
