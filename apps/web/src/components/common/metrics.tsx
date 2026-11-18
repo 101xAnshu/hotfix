@@ -1,0 +1,240 @@
+"use client";
+
+import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
+import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
+
+/* ── Delta pill ─────────────────────────────────────────────────────────── */
+
+/** ▲ 12% / ▼ 4% compared with the previous period, colored by whether the change is good. */
+export function DeltaPill({
+  value,
+  previous,
+  lowerIsBetter = false,
+  className,
+}: {
+  value: number | null;
+  previous: number | null;
+  lowerIsBetter?: boolean;
+  className?: string;
+}) {
+  if (value == null || previous == null) {
+    return (
+      <span
+        className={cn(
+          "h-6 border border-border px-2 text-[11.5px] leading-6 text-faint",
+          className,
+        )}
+      >
+        new
+      </span>
+    );
+  }
+  const change = previous === 0 ? (value === 0 ? 0 : 1) : (value - previous) / previous;
+  const up = change > 0;
+  const flat = Math.abs(change) < 0.005;
+  const good = flat ? null : up !== lowerIsBetter;
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 items-center gap-1 border px-2 text-[11.5px] font-medium tabular-nums",
+        good === null && "border-border text-muted-foreground",
+        good === true && "border-mint/30 bg-mint/10 text-mint",
+        good === false && "border-destructive/30 bg-destructive/10 text-destructive",
+        className,
+      )}
+    >
+      {!flat &&
+        (up ? (
+          <ArrowUpIcon className="size-3" weight="bold" />
+        ) : (
+          <ArrowDownIcon className="size-3" weight="bold" />
+        ))}
+      {flat ? "0%" : `${Math.min(999, Math.round(Math.abs(change) * 100))}%`}
+    </span>
+  );
+}
+
+/* ── Striped progress bar ───────────────────────────────────────────────── */
+
+export function StripedBar({
+  value,
+  color,
+  className,
+}: {
+  value: number;
+  color: string;
+  className?: string;
+}) {
+  const pct = Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <div className={cn("flex h-3 gap-1", className)}>
+      <div
+        className="h-full transition-[width] duration-700"
+        style={{
+          width: `${pct}%`,
+          backgroundColor: color,
+          backgroundImage:
+            "repeating-linear-gradient(115deg, rgb(0 0 0 / 0.28) 0 2px, transparent 2px 6px)",
+        }}
+      />
+      <div className="h-full flex-1 bg-muted" />
+    </div>
+  );
+}
+
+/* ── Ring ───────────────────────────────────────────────────────────────── */
+
+export function Ring({
+  value,
+  size = 22,
+  color = "var(--mint)",
+}: {
+  value: number | null;
+  size?: number;
+  color?: string;
+}) {
+  const r = (size - 4) / 2;
+  const c = 2 * Math.PI * r;
+  const v = value == null ? 0 : Math.max(0, Math.min(1, value));
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className="-rotate-90"
+      aria-hidden
+    >
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth="3"
+        style={{ stroke: "var(--muted)" }}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth="3"
+        strokeDasharray={`${v * c} ${c}`}
+        style={{ stroke: color, transition: "stroke-dasharray 0.7s" }}
+      />
+    </svg>
+  );
+}
+
+/* ── Stacked-squares chart ──────────────────────────────────────────────── */
+
+export interface PixelSeries {
+  key: string;
+  label: string;
+  color: string;
+  values: number[];
+}
+
+const CELL = 10;
+const GAP = 3;
+const BUCKET_GAP = 8;
+
+/**
+ * Dot-matrix chart: each time bucket is a block of small squares filled from the
+ * bottom (series[0] first). Blocks widen to fill the space, so 7 days look as dense as 24 hours.
+ */
+export function PixelChart({
+  series,
+  labels,
+  rows = 14,
+  className,
+}: {
+  series: PixelSeries[];
+  labels: string[];
+  rows?: number;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e!.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const buckets = labels.length;
+  const perBucket = width ? (width - BUCKET_GAP * (buckets - 1)) / buckets : 0;
+  const fitCols = Math.max(1, Math.floor((perBucket + GAP) / (CELL + GAP)));
+  const totals = labels.map((_, i) => series.reduce((a, s) => a + (s.values[i] ?? 0), 0));
+  const max = Math.max(1, ...totals);
+  // Only as wide as needed for the busiest bucket to reach the top row.
+  const subCols = Math.min(fitCols, Math.max(2, Math.ceil(max / rows)));
+  const capacity = subCols * rows;
+  const unit = Math.max(1, Math.ceil(max / capacity));
+  const blockWidth = subCols * CELL + (subCols - 1) * GAP;
+  const labelEvery = buckets > 16 ? Math.ceil(buckets / 8) : buckets > 10 ? 2 : 1;
+
+  return (
+    <div ref={ref} className={cn("w-full", className)}>
+      {width > 0 && (
+        <>
+          <div className="flex items-end justify-between" style={{ gap: BUCKET_GAP }}>
+            {labels.map((label, b) => {
+              const colors: string[] = [];
+              for (const s of series) {
+                const n = Math.ceil((s.values[b] ?? 0) / unit);
+                for (let k = 0; k < n && colors.length < capacity; k++) colors.push(s.color);
+              }
+              const title = `${label}: ${series.map((s) => `${s.values[b] ?? 0} ${s.label.toLowerCase()}`).join(", ")}`;
+              return (
+                <div
+                  key={`${label}-${b}`}
+                  title={title}
+                  className="group grid"
+                  style={{
+                    width: blockWidth,
+                    gridTemplateColumns: `repeat(${subCols}, ${CELL}px)`,
+                    gap: GAP,
+                    // Fill from the bottom-left upwards.
+                    transform: "scaleY(-1)",
+                  }}
+                >
+                  {Array.from({ length: capacity }, (_, k) => (
+                    <span
+                      key={k}
+                      className={cn(
+                        "block transition-colors",
+                        !colors[k] && "bg-muted/45 group-hover:bg-muted",
+                      )}
+                      style={{
+                        width: CELL,
+                        height: CELL,
+                        ...(colors[k] ? { backgroundColor: colors[k] } : {}),
+                      }}
+                    />
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex justify-between" style={{ gap: BUCKET_GAP }}>
+            {labels.map((label, i) => (
+              <span
+                key={`${label}-${i}`}
+                className="truncate text-center font-mono text-[10.5px] text-faint"
+                style={{ width: blockWidth }}
+              >
+                {i % labelEvery === 0 ? label : ""}
+              </span>
+            ))}
+          </div>
+          <div className="mt-2 text-right font-mono text-[10.5px] text-faint">
+            1 square = {unit}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
