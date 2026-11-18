@@ -8,7 +8,6 @@
     "start": "bun src/index.ts",
     "worker": "bun src/worker.ts",
     "worker:dev": "bun --watch --env-file=../../.env src/worker.ts",
-    "build": "bun build src/index.ts src/worker.ts --target=bun --outdir=dist --external @prisma/client",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },

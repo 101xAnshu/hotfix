@@ -14,10 +14,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "bun src/index.ts",
     "build": "bun build src/index.ts --target=node --outfile=dist/hotfix.js && chmod +x dist/hotfix.js",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "start:local": "bun src/index.ts"
   },
   "devDependencies": {
     "@hotfix/shared": "workspace:*",
