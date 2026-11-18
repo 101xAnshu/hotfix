@@ -1,0 +1,364 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Enums ─────────────────────────────────────────────────────────────────
+
+enum Role {
+  owner
+  member
+}
+
+enum IncidentStatus {
+  open
+  resolved
+  ignored
+}
+
+enum IncidentStage {
+  queued
+  analyzing
+  diagnosed
+  fixing
+  fix_ready
+  pr_open
+  merged
+  failed
+  idle
+}
+
+enum Severity {
+  low
+  medium
+  high
+  critical
+}
+
+enum EventLevel {
+  fatal
+  error
+  warning
+  info
+}
+
+enum EventSource {
+  vercel
+  sentry
+  cli
+  http
+  docker
+}
+
+enum AnalysisStatus {
+  pending
+  running
+  completed
+  failed
+}
+
+enum FixStatus {
+  pending
+  generating
+  ready
+  pr_open
+  merged
+  closed
+  failed
+  dismissed
+}
+
+enum LlmProvider {
+  anthropic
+  openai
+  openrouter
+  openai_compatible
+}
+
+enum ChannelType {
+  telegram
+  slack
+  discord
+  webhook
+}
+
+enum JobStatus {
+  queued
+  running
+  done
+  failed
+}
+
+// ── Identity ──────────────────────────────────────────────────────────────
+
+model User {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  sessions     Session[]
+  memberships  Membership[]
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Workspace {
+  id          String                @id @default(cuid())
+  name        String
+  incidentSeq Int                   @default(0)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  members     Membership[]
+  projects    Project[]
+  incidents   Incident[]
+  channels    NotificationChannel[]
+  settings    WorkspaceSettings?
+}
+
+model Membership {
+  id          String    @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        Role      @default(member)
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, workspaceId])
+}
+
+/// BYOK credentials. Secrets are AES-256-GCM encrypted with ENCRYPTION_KEY.
+model WorkspaceSettings {
+  workspaceId    String       @id
+  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  llmProvider    LlmProvider?
+  llmModel       String?
+  llmApiKeyEnc   String?
+  llmApiKeyHint  String?
+  llmBaseUrl     String?
+  githubTokenEnc String?
+  githubTokenHint String?
+  githubLogin    String?
+  updatedAt      DateTime     @updatedAt
+}
+
+// ── Projects & incidents ──────────────────────────────────────────────────
+
+model Project {
+  id             String     @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name           String
+  slug           String
+  repoOwner      String
+  repoName       String
+  defaultBranch  String     @default("main")
+  /// Secret embedded in ingest URLs.
+  ingestKey      String     @unique
+  autoAnalyze    Boolean    @default(true)
+  autoOpenPr     Boolean    @default(true)
+  draftPr        Boolean    @default(false)
+  /// Only accept events from these environments (empty = all).
+  environments   String[]   @default([])
+  /// Substrings/regexes; matching messages are dropped at ingest.
+  ignorePatterns String[]   @default([])
+  /// Monorepo sub-folder the deployed app lives in (e.g. "apps/web").
+  pathPrefix     String     @default("")
+  lastEventAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  incidents      Incident[]
+  events         Event[]
+
+  @@unique([workspaceId, slug])
+}
+
+model Incident {
+  id          String         @id @default(cuid())
+  workspaceId String
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  seq         Int
+  fingerprint String
+  title       String
+  errorType   String?
+  message     String
+  culprit     String?
+  status      IncidentStatus @default(open)
+  stage       IncidentStage  @default(queued)
+  severity    Severity       @default(medium)
+  environment String?
+  occurrences Int            @default(1)
+  firstSeenAt DateTime       @default(now())
+  lastSeenAt  DateTime       @default(now())
+  resolvedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  events      Event[]
+  analyses    Analysis[]
+  fixes       Fix[]
+  activities  Activity[]
+  notifications Notification[]
+
+  @@unique([projectId, fingerprint])
+  @@unique([workspaceId, seq])
+  @@index([workspaceId, status, lastSeenAt])
+}
+
+model Event {
+  id          String      @id @default(cuid())
+  incidentId  String
+  incident    Incident    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  level       EventLevel
+  source      EventSource
+  message     String
+  errorType   String?
+  stack       String?
+  frames      Json        @default("[]")
+  environment String?
+  release     String?
+  service     String?
+  url         String?
+  metadata    Json?
+  occurredAt  DateTime
+  receivedAt  DateTime    @default(now())
+
+  @@index([incidentId, occurredAt])
+  @@index([projectId, receivedAt])
+}
+
+model Analysis {
+  id             String         @id @default(cuid())
+  incidentId     String
+  incident       Incident       @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  status         AnalysisStatus @default(pending)
+  provider       LlmProvider?
+  model          String?
+  title          String?
+  summary        String?
+  rootCause      String?
+  category       String?
+  confidence     Float?
+  suspectCommit  String?
+  manualSteps    String[]       @default([])
+  filesInspected String[]       @default([])
+  raw            Json?
+  error          String?
+  durationMs     Int?
+  inputTokens    Int?
+  outputTokens   Int?
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+  fixes          Fix[]
+
+  @@index([incidentId, createdAt])
+}
+
+model Fix {
+  id          String    @id @default(cuid())
+  incidentId  String
+  incident    Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  analysisId  String?
+  analysis    Analysis? @relation(fields: [analysisId], references: [id], onDelete: SetNull)
+  status      FixStatus @default(pending)
+  explanation String?
+  edits       Json      @default("[]")
+  diff        String?
+  branch      String?
+  prNumber    Int?
+  prUrl       String?
+  headSha     String?
+  error       String?
+  mergedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([incidentId, createdAt])
+}
+
+model Activity {
+  id         String   @id @default(cuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  type       String
+  message    String
+  actor      String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([incidentId, createdAt])
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────
+
+model NotificationChannel {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type            ChannelType
+  name            String
+  enabled         Boolean        @default(true)
+  /// Encrypted JSON config (bot tokens, webhook URLs).
+  configEnc       String
+  /// Random secret for inbound callbacks (Telegram button presses).
+  callbackSecret  String         @unique
+  lastDeliveredAt DateTime?
+  lastError       String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  notifications   Notification[]
+}
+
+model Notification {
+  id         String              @id @default(cuid())
+  channelId  String
+  channel    NotificationChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  incidentId String
+  incident   Incident            @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  kind       String
+  /// e.g. Telegram "chatId:messageId", so we can edit the message after a merge.
+  externalId String?
+  error      String?
+  createdAt  DateTime            @default(now())
+
+  @@index([incidentId])
+}
+
+// ── Background jobs (Postgres-backed queue, SKIP LOCKED) ──────────────────
+
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(queued)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  runAt       DateTime  @default(now())
+  lockedAt    DateTime?
+  lockedBy    String?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAt])
+}
