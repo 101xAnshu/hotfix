@@ -429,6 +429,7 @@ async function main() {
               : null,
             prNumber: s.fix.prNumber ?? null,
             prUrl,
+            createdAt: new Date(firstSeenAt.getTime() + 26_000),
             mergedAt: s.fix.status === "merged" ? new Date(firstSeenAt.getTime() + 38 * MIN) : null,
           },
         });

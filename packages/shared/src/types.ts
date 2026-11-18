@@ -180,6 +180,35 @@ export interface OverviewStatsDTO {
   series: { date: string; events: number; incidents: number; fixes: number }[];
   bySeverity: Record<Severity, number>;
   recent: IncidentSummaryDTO[];
+  /** Incidents Hotfix is working on right now (queued → PR open). */
+  inFlight: IncidentSummaryDTO[];
+  /** Latest raw events across all projects. */
+  signals: SignalDTO[];
+  /** Pipeline milestones over the last 7 days, for the week timeline. */
+  timeline: TimelineItemDTO[];
+  lastEventAt: string | null;
+  workingCount: number;
+}
+
+export interface SignalDTO {
+  id: string;
+  incidentId: string;
+  shortId: string;
+  projectName: string;
+  source: EventSource;
+  level: EventLevel;
+  message: string;
+  culprit: string | null;
+  environment: string | null;
+  occurredAt: string;
+}
+
+export interface TimelineItemDTO {
+  incidentId: string;
+  shortId: string;
+  title: string;
+  kind: "opened" | "pr" | "merged";
+  at: string;
 }
 
 export interface IngestResultDTO {
