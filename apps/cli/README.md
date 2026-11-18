@@ -10,12 +10,12 @@ npx hotfix run -- npm run dev
 
 ## Commands
 
-| Command | Description |
-| --- | --- |
-| `hotfix init [--url] [--key] [--env]` | Verify the ingest key and save a git-ignored `.hotfixrc` |
-| `hotfix run [options] -- <command>` | Run a command with output passed through unchanged; detect and report crashes |
-| `<logs> \| hotfix pipe [--service] [--quiet]` | Report errors from any log stream (docker, kubectl, journalctl, files) |
-| `hotfix test` | Send a sample error to check the pipeline |
+| Command                                       | Description                                                                   |
+| --------------------------------------------- | ----------------------------------------------------------------------------- |
+| `hotfix init [--url] [--key] [--env]`         | Verify the ingest key and save a git-ignored `.hotfixrc`                      |
+| `hotfix run [options] -- <command>`           | Run a command with output passed through unchanged; detect and report crashes |
+| `<logs> \| hotfix pipe [--service] [--quiet]` | Report errors from any log stream (docker, kubectl, journalctl, files)        |
+| `hotfix test`                                 | Send a sample error to check the pipeline                                     |
 
 ## Options
 

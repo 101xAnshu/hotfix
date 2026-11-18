@@ -57,7 +57,7 @@ Then:
 
 1. **Sign up.** The first account becomes the owner. Set `ALLOW_SIGNUP=false` afterwards to lock the instance.
 2. **Settings → AI provider.** Paste a key and pick a model (defaults: `claude-opus-5-5` for Anthropic, any model on OpenRouter, or `qwen3-coder` on Ollama).
-3. **Settings → GitHub.** Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with *Contents* and *Pull requests* read/write on the repos you want fixed.
+3. **Settings → GitHub.** Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with _Contents_ and _Pull requests_ read/write on the repos you want fixed.
 4. **Projects → New project.** Link the repo, then open **Connect** for ingest URLs and send a test error.
 5. **Settings → Notifications.** Add a Telegram bot for one-tap merges.
 
@@ -67,13 +67,13 @@ Want to click around first? Seed a demo workspace: `docker compose exec api hotf
 
 Each project has a secret ingest key. Every URL below is available, ready to copy, in **Project → Connect**.
 
-| Source | Endpoint | Notes |
-| --- | --- | --- |
-| Vercel log drain | `POST /api/v1/ingest/<key>/vercel` | Optional `x-vercel-verify` token and HMAC-SHA1 signature check |
-| Sentry | `POST /api/v1/ingest/<key>/sentry` | Internal integration webhook; optional `sentry-hook-signature` check |
-| JSON events | `POST /api/v1/ingest/<key>/events` | `{ message, stack?, errorType?, level?, environment?, release?, service?, url?, context? }`, or an array |
-| Raw text logs | `POST /api/v1/ingest/<key>/text` | Any log blob; Hotfix extracts the stack traces |
-| CLI | `npx hotfix run -- <cmd>` | See below |
+| Source           | Endpoint                           | Notes                                                                                                    |
+| ---------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Vercel log drain | `POST /api/v1/ingest/<key>/vercel` | Optional `x-vercel-verify` token and HMAC-SHA1 signature check                                           |
+| Sentry           | `POST /api/v1/ingest/<key>/sentry` | Internal integration webhook; optional `sentry-hook-signature` check                                     |
+| JSON events      | `POST /api/v1/ingest/<key>/events` | `{ message, stack?, errorType?, level?, environment?, release?, service?, url?, context? }`, or an array |
+| Raw text logs    | `POST /api/v1/ingest/<key>/text`   | Any log blob; Hotfix extracts the stack traces                                                           |
+| CLI              | `npx hotfix run -- <cmd>`          | See below                                                                                                |
 
 ### CLI
 
@@ -89,17 +89,17 @@ npx hotfix test                                                  # send a sample
 
 ## Configuration
 
-| Variable | Default | Description |
-| --- | --- | --- |
-| `DATABASE_URL` | – | Postgres connection string |
-| `ENCRYPTION_KEY` | – | **Required.** 32+ chars; encrypts BYOK keys, tokens and channel configs |
-| `SESSION_SECRET` | – | **Required.** 32+ chars; signs action links |
-| `APP_URL` | `http://localhost:3000` | Public URL of the web app (links in PRs and notifications) |
-| `ALLOW_SIGNUP` | `true` | Set `false` after creating your account. The first sign-up is always allowed |
-| `RUN_WORKER_IN_PROCESS` | `true` | Run the job worker inside the API process (compose runs it separately) |
-| `WORKER_CONCURRENCY` | `2` | Parallel jobs per worker |
-| `API_INTERNAL_URL` | `http://localhost:4000` | Where the web server proxies `/api/*`. Baked in at build time |
-| `LOG_LEVEL` | `info` | `debug` · `info` · `warn` · `error` |
+| Variable                | Default                 | Description                                                                  |
+| ----------------------- | ----------------------- | ---------------------------------------------------------------------------- |
+| `DATABASE_URL`          | –                       | Postgres connection string                                                   |
+| `ENCRYPTION_KEY`        | –                       | **Required.** 32+ chars; encrypts BYOK keys, tokens and channel configs      |
+| `SESSION_SECRET`        | –                       | **Required.** 32+ chars; signs action links                                  |
+| `APP_URL`               | `http://localhost:3000` | Public URL of the web app (links in PRs and notifications)                   |
+| `ALLOW_SIGNUP`          | `true`                  | Set `false` after creating your account. The first sign-up is always allowed |
+| `RUN_WORKER_IN_PROCESS` | `true`                  | Run the job worker inside the API process (compose runs it separately)       |
+| `WORKER_CONCURRENCY`    | `2`                     | Parallel jobs per worker                                                     |
+| `API_INTERNAL_URL`      | `http://localhost:4000` | Where the web server proxies `/api/*`. Baked in at build time                |
+| `LOG_LEVEL`             | `info`                  | `debug` · `info` · `warn` · `error`                                          |
 
 ## Local development
 
@@ -114,13 +114,13 @@ bun run db:seed                 # optional demo data
 bun run dev                     # web on :3000, api on :4000 (worker runs in-process)
 ```
 
-| Command | What it does |
-| --- | --- |
-| `bun run dev` | Run all apps in watch mode (Turborepo) |
-| `bun run typecheck` | Type-check every workspace |
-| `bun run test` | Run the unit tests (Bun test runner) |
-| `bun run lint` / `bun run format` | Biome |
-| `bun run build` | Production builds |
+| Command                           | What it does                           |
+| --------------------------------- | -------------------------------------- |
+| `bun run dev`                     | Run all apps in watch mode (Turborepo) |
+| `bun run typecheck`               | Type-check every workspace             |
+| `bun run test`                    | Run the unit tests (Bun test runner)   |
+| `bun run lint` / `bun run format` | Biome                                  |
+| `bun run build`                   | Production builds                      |
 
 ## Architecture
 

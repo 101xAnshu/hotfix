@@ -9,7 +9,7 @@ import {
   TextAlignLeftIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { DiffViewer } from "@/components/common/diff-viewer";
+import { CodePanel, filesFromDiff } from "@/components/common/code-panel";
 import { MarkdownText } from "@/components/common/markdown-text";
 import {
   AlertDialog,
@@ -137,7 +137,15 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
           </p>
         )}
         {fix.explanation && <MarkdownText text={fix.explanation} />}
-        {fix.diff && <DiffViewer diff={fix.diff} wrap={wrap} />}
+        {fix.diff && (
+          <CodePanel
+            key={fix.id}
+            files={filesFromDiff(fix.diff)}
+            defaultMode="diff"
+            wrap={wrap}
+            height={420}
+          />
+        )}
         {fix.branch && (
           <p className="font-mono text-[11px] text-faint">
             branch <span className="text-muted-foreground">{fix.branch}</span>
