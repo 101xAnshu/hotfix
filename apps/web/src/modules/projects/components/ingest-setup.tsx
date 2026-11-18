@@ -36,7 +36,7 @@ function Steps({ items }: { items: React.ReactNode[] }) {
 function UrlField({ label, url }: { label: string; url: string }) {
   return (
     <div>
-      <div className="mb-1.5 font-mono text-[10.5px] uppercase text-faint">{label}</div>
+      <div className="mb-1.5 text-xs text-faint">{label}</div>
       <div className="flex items-center border border-border bg-surface">
         <code className="min-w-0 flex-1 truncate px-3 py-2 font-mono text-[12.5px] text-foreground">
           {url}

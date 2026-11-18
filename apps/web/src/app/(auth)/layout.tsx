@@ -1,32 +1,39 @@
 import { Logo } from "@/components/common/logo";
+import { HeartbeatArt } from "@/modules/marketing/components/heartbeat";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <aside className="relative hidden overflow-hidden border-r border-border bg-surface bg-grid lg:block">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_30%_40%,transparent_10%,var(--surface)_75%)]" />
-        <div className="relative flex h-full flex-col justify-between p-10">
-          <Logo />
-          <div className="max-w-[440px] border border-border-strong bg-background/90 p-5 font-mono text-[12.5px] leading-7 backdrop-blur">
-            <div className="text-faint">03:12:41 vercel · production</div>
-            <div className="text-destructive">⨯ TypeError: Cannot read properties of undefined</div>
-            <div className="text-warning">hotfix ▸ root cause: missing session guard (92%)</div>
-            <div className="text-mint">hotfix ▸ opened PR #142 · +3 −1</div>
-            <div className="text-mint">hotfix ▸ merged from Telegram by @you</div>
+    <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+      <main className="flex flex-col px-6 py-8 sm:px-12">
+        <Logo />
+        <div className="flex flex-1 items-center">
+          <div className="w-full max-w-[380px]">{children}</div>
+        </div>
+        <p className="text-xs text-faint">
+          Open source · MIT · Your keys stay encrypted on your server
+        </p>
+      </main>
+      <aside className="relative hidden overflow-hidden border-l border-border bg-surface lg:block">
+        <HeartbeatArt className="absolute inset-x-0 top-[18%] h-[360px] w-full" />
+        <div className="absolute inset-0 bg-dots opacity-50" />
+        <div className="relative flex h-full flex-col justify-end p-12">
+          <div className="max-w-[460px] border border-border bg-background/90 p-5 backdrop-blur">
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="size-1.5 rounded-full bg-mint shadow-[0_0_6px_var(--mint)]" /> HF-03K
+              · resolved
+            </div>
+            <p className="mt-3 text-[15px] leading-relaxed text-foreground">
+              Checkout crashed at 03:12. The PR with the fix was waiting before anyone woke up. One
+              tap to merge.
+            </p>
+            <div className="mt-4 flex gap-4 font-mono text-[11.5px] text-faint">
+              <span>caught 0.2s</span>
+              <span>root cause 17.8s</span>
+              <span className="text-mint">PR 22.6s</span>
+            </div>
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-wide text-faint">
-            Open source · BYOK · Self-hosted
-          </p>
         </div>
       </aside>
-      <main className="flex items-center justify-center px-5 py-12">
-        <div className="w-full max-w-[380px]">
-          <div className="mb-10 lg:hidden">
-            <Logo />
-          </div>
-          {children}
-        </div>
-      </main>
     </div>
   );
 }

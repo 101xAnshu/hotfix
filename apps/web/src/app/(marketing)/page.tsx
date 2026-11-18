@@ -1,30 +1,34 @@
-import { ClosingCta, Footer, HotfixMd } from "@/modules/marketing/components/closing";
+import { Bento } from "@/modules/marketing/components/bento";
 import { Faq } from "@/modules/marketing/components/faq";
+import { PageFrame } from "@/modules/marketing/components/frame";
 import { Hero } from "@/modules/marketing/components/hero";
-import { HowItWorks } from "@/modules/marketing/components/how-it-works";
-import { Integrations } from "@/modules/marketing/components/integrations";
-import { AnnouncementBar, Navbar } from "@/modules/marketing/components/navbar";
-import { PhoneDemo } from "@/modules/marketing/components/phone-demo";
-import { SelfHost } from "@/modules/marketing/components/self-host";
-import { TerminalDemo } from "@/modules/marketing/components/terminal-demo";
+import { Hub } from "@/modules/marketing/components/hub";
+import { LocalMode } from "@/modules/marketing/components/local-mode";
+import { OpenSource } from "@/modules/marketing/components/open-source";
+import { SiteFooter } from "@/modules/marketing/components/site-footer";
+import { SiteHeader } from "@/modules/marketing/components/site-header";
+import { StatusStrip } from "@/modules/marketing/components/status-strip";
+import { Steps } from "@/modules/marketing/components/steps";
+import { TimeCompare } from "@/modules/marketing/components/time-compare";
 
 export default function LandingPage() {
   return (
     <>
-      <AnnouncementBar />
-      <Navbar />
-      <main>
-        <Hero />
-        <HowItWorks />
-        <PhoneDemo />
-        <Integrations />
-        <TerminalDemo />
-        <SelfHost />
-        <Faq />
-        <HotfixMd />
-        <ClosingCta />
-      </main>
-      <Footer />
+      <SiteHeader />
+      <PageFrame>
+        <main>
+          <Hero />
+          <StatusStrip />
+          <Hub />
+          <Steps />
+          <TimeCompare />
+          <Bento />
+          <LocalMode />
+          <OpenSource />
+          <Faq />
+        </main>
+        <SiteFooter />
+      </PageFrame>
     </>
   );
 }

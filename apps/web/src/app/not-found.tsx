@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-grid px-4 text-center">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-dots px-4 text-center">
       <Logo />
       <div className="border border-border-strong bg-background px-10 py-10">
         <div className="font-mono text-xs text-destructive">⨯ Error 404: route not found</div>

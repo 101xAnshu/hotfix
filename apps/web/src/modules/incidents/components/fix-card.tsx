@@ -44,7 +44,7 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
   return (
     <section className="border border-mint/30 bg-card">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <h2 className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+        <h2 className="flex items-center gap-2 text-[13px] font-medium text-foreground">
           <BandaidsIcon className="size-4 text-mint" /> Proposed fix
           {fix.prNumber && <span className="text-mint">· PR #{fix.prNumber}</span>}
           {fix.status === "merged" && (

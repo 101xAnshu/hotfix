@@ -38,7 +38,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
   return (
     <section className="border border-border bg-card">
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <h2 className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+        <h2 className="flex items-center gap-2 text-[13px] font-medium text-foreground">
           <RobotIcon className="size-4 text-mint" /> Root cause
         </h2>
         <Button
@@ -85,9 +85,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           {a.rootCause && <MarkdownText text={a.rootCause} />}
           {a.manualSteps.length > 0 && (
             <div className="border-l-2 border-warning/60 bg-warning/[0.06] px-4 py-3">
-              <div className="mb-2 font-mono text-[10.5px] uppercase tracking-wide text-warning">
-                Manual steps
-              </div>
+              <div className="mb-2 text-xs text-warning">Manual steps</div>
               <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground marker:text-faint">
                 {a.manualSteps.map((s) => (
                   <li key={s}>{s}</li>
@@ -97,17 +95,17 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           )}
           <dl className="grid grid-cols-2 gap-px border border-border bg-border text-sm sm:grid-cols-4">
             <div className="bg-card p-3">
-              <dt className="font-mono text-[10px] uppercase text-faint">Confidence</dt>
+              <dt className="text-xs text-faint">Confidence</dt>
               <dd className="mt-1.5">
                 {a.confidence != null ? <Confidence value={a.confidence} /> : "—"}
               </dd>
             </div>
             <div className="bg-card p-3">
-              <dt className="font-mono text-[10px] uppercase text-faint">Category</dt>
+              <dt className="text-xs text-faint">Category</dt>
               <dd className="mt-1 font-mono text-xs">{a.category ?? "—"}</dd>
             </div>
             <div className="bg-card p-3">
-              <dt className="font-mono text-[10px] uppercase text-faint">Suspect commit</dt>
+              <dt className="text-xs text-faint">Suspect commit</dt>
               <dd className="mt-1 font-mono text-xs">
                 {a.suspectCommit ? (
                   <a
@@ -125,7 +123,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
               </dd>
             </div>
             <div className="bg-card p-3">
-              <dt className="font-mono text-[10px] uppercase text-faint">Model</dt>
+              <dt className="text-xs text-faint">Model</dt>
               <dd className="mt-1 truncate font-mono text-xs" title={a.model ?? ""}>
                 {a.model ?? "—"}
               </dd>

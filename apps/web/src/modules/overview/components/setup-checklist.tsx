@@ -67,7 +67,7 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
       <div className="flex items-center gap-4 border-b border-border px-5 py-4">
         <div className="flex-1">
           <div className="text-[15px] font-medium tracking-tight">Finish setting up Hotfix</div>
-          <div className="mt-0.5 font-mono text-[11px] uppercase text-faint">
+          <div className="mt-0.5 text-xs text-faint">
             {done} / {steps.length} complete
           </div>
         </div>
@@ -108,7 +108,7 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
               </div>
               <p className="text-xs leading-relaxed text-faint">{s.body}</p>
               {s.key === next?.key && (
-                <span className="mt-auto inline-flex items-center gap-1 font-mono text-[11px] uppercase text-mint">
+                <span className="mt-auto inline-flex items-center gap-1 text-xs text-mint">
                   Do this next <ArrowRightIcon className="size-3" />
                 </span>
               )}

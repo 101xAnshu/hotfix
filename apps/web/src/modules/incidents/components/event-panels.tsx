@@ -60,9 +60,7 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
                 )}
               </div>
             </div>
-            {f.inApp && (
-              <span className="ml-auto shrink-0 text-[10px] uppercase text-mint">app</span>
-            )}
+            {f.inApp && <span className="ml-auto shrink-0 text-[11px] text-mint">your code</span>}
           </div>
         );
       })}
@@ -70,7 +68,7 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="w-full px-3 py-2 text-left text-[11px] uppercase text-faint hover:text-foreground"
+          className="w-full px-3 py-2 text-left text-xs text-faint hover:text-foreground"
         >
           + {hidden} framework frames
         </button>
@@ -84,9 +82,7 @@ function EventItem({ event }: { event: EventDTO }) {
     <Collapsible className="border-b border-border last:border-b-0">
       <CollapsibleTrigger className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40">
         <CaretRightIcon className="size-3.5 shrink-0 text-faint transition-transform group-data-[state=open]:rotate-90" />
-        <span className="w-16 shrink-0 font-mono text-[10.5px] uppercase text-faint">
-          {event.source}
-        </span>
+        <span className="w-16 shrink-0 text-xs text-faint">{event.source}</span>
         <span className="min-w-0 flex-1 truncate text-sm">{event.message.split("\n")[0]}</span>
         <span className="shrink-0 font-mono text-[11px] text-faint">
           {timeAgo(event.occurredAt)}
@@ -101,7 +97,7 @@ function EventItem({ event }: { event: EventDTO }) {
             ["at", new Date(event.occurredAt).toLocaleString()],
           ].map(([k, v]) => (
             <div key={k}>
-              <dt className="uppercase text-faint">{k}</dt>
+              <dt className="text-faint">{k}</dt>
               <dd className="truncate text-muted-foreground">{v || "—"}</dd>
             </div>
           ))}

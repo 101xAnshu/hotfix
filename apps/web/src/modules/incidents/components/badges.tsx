@@ -21,7 +21,7 @@ const STAGE: Record<IncidentStage, { label: string; className: string; pulse?: b
 };
 
 const base =
-  "inline-flex h-5 items-center gap-1.5 border px-1.5 font-mono text-[10.5px] uppercase tracking-wide whitespace-nowrap";
+  "inline-flex h-5 items-center gap-1.5 border px-1.5 text-[11px] font-medium capitalize whitespace-nowrap";
 
 export function StageBadge({ stage, className }: { stage: IncidentStage; className?: string }) {
   const s = STAGE[stage];

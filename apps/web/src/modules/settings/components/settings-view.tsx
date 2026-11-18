@@ -17,11 +17,11 @@ function AccountSettings() {
   return (
     <SettingsCard title="Account" description="Your profile on this Hotfix instance.">
       <dl className="grid max-w-lg grid-cols-[120px_1fr] gap-y-3 text-sm">
-        <dt className="font-mono text-[11px] uppercase text-faint">Name</dt>
+        <dt className="text-xs text-faint">Name</dt>
         <dd>{me.data?.name}</dd>
-        <dt className="font-mono text-[11px] uppercase text-faint">Email</dt>
+        <dt className="text-xs text-faint">Email</dt>
         <dd>{me.data?.email}</dd>
-        <dt className="font-mono text-[11px] uppercase text-faint">Workspace</dt>
+        <dt className="text-xs text-faint">Workspace</dt>
         <dd>{me.data?.workspaceName}</dd>
       </dl>
       <Button variant="outline" className="mt-6" onClick={() => logout.mutate()}>

@@ -1,61 +1,69 @@
-import { ArrowRightIcon, GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { GITHUB_URL, MARQUEE } from "../constants";
-import { IncidentGrid } from "./incident-grid";
+import { GITHUB_URL, INSTALL_CMD } from "../constants";
+import { CopyCommand } from "./copy-command";
+import { HeartbeatArt } from "./heartbeat";
+import { IncidentReplay } from "./incident-replay";
 
 export function Hero() {
   return (
-    <section className="relative">
-      <div className="relative h-[680px] border-b border-border md:h-[720px]">
-        <IncidentGrid />
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,var(--background)_15%,transparent_70%)]" />
-        <div className="relative z-10 flex h-full items-center justify-center px-4">
-          <div className="corner-marks w-full max-w-[680px] border border-border-strong bg-background/95 px-6 py-14 text-center shadow-2xl backdrop-blur sm:px-12">
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 border border-mint/40 bg-mint/10 px-2.5 py-1 font-mono text-[11px] text-mint"
-            >
-              <span className="size-1.5 animate-pulse bg-mint" />
-              Open source · Bring your own key
-            </a>
-            <h1 className="heading-display mt-6 text-[44px] text-foreground sm:text-[60px]">
-              Prod breaks.
-              <br />A fix PR shows up.
-            </h1>
-            <p className="mx-auto mt-5 max-w-[470px] text-[16px] leading-relaxed text-muted-foreground">
-              Hotfix reads your error logs, traces the root cause in your code, and opens a pull
-              request with the fix. You tap <span className="text-foreground">merge</span> from your
-              phone.
+    <section className="relative overflow-hidden">
+      <HeartbeatArt className="absolute inset-x-0 top-0 h-[460px] w-full opacity-90" />
+      <div className="absolute inset-x-0 top-0 h-[460px] bg-[linear-gradient(to_bottom,transparent_55%,var(--background))]" />
+
+      <div className="relative px-6 pt-20 sm:px-12 md:pt-28">
+        <a
+          href={GITHUB_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex h-7 items-center gap-2 border border-border bg-background/70 pr-2 pl-1 text-xs text-muted-foreground backdrop-blur hover:text-foreground"
+        >
+          <span className="bg-mint px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">
+            MIT
+          </span>
+          Open source, bring your own key
+          <ArrowRightIcon className="size-3" />
+        </a>
+
+        <div className="mt-7 grid gap-8 md:grid-cols-[1.3fr_1fr] md:items-end">
+          <h1 className="heading-display text-[46px] sm:text-[68px]">
+            Errors in.
+            <br />
+            <span className="text-muted-foreground/60">Fix PRs out.</span>
+          </h1>
+          <div className="max-w-[400px] pb-2">
+            <p className="text-[15.5px] leading-relaxed text-muted-foreground">
+              Hotfix is an open-source on-call engineer. It reads your production errors, finds the
+              root cause in your code, and opens a pull request you can merge from your phone.
             </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Button asChild variant="outline" size="lg">
-                <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-                  <GithubLogoIcon /> Star on GitHub
-                </a>
-              </Button>
+            <div className="mt-6 flex flex-wrap items-center gap-2">
               <Button asChild size="lg">
                 <Link href="/signup">
-                  Get started free <ArrowRightIcon data-icon="inline-end" />
+                  Start free <ArrowRightIcon data-icon="inline-end" />
                 </Link>
               </Button>
+              <Button asChild size="lg" variant="outline">
+                <a href={GITHUB_URL} target="_blank" rel="noreferrer">
+                  Self-host it
+                </a>
+              </Button>
             </div>
-            <p className="mt-4 text-xs italic text-faint">
-              Self-host in 2 minutes. Your keys, your code, your infra.
-            </p>
           </div>
         </div>
+
+        <div className="mt-6">
+          <CopyCommand command={INSTALL_CMD} />
+        </div>
       </div>
-      <div className="relative flex h-16 items-center overflow-hidden border-b border-border bg-surface">
-        <div className="flex w-max animate-marquee gap-12 pr-12 font-mono text-sm tracking-[0.2em] text-faint">
-          {[...MARQUEE, ...MARQUEE].map((m, i) => (
-            <span key={`${m}-${i}`} className="flex items-center gap-12">
-              {m}
-              <span className="text-border-strong">+</span>
-            </span>
-          ))}
+
+      <div
+        id="replay"
+        className="relative mt-16 scroll-mt-20 border-t border-border bg-dots px-4 py-10 sm:px-10 md:py-14"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-glow" />
+        <div className="relative">
+          <IncidentReplay />
         </div>
       </div>
     </section>

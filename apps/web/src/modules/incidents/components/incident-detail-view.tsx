@@ -33,7 +33,7 @@ import { RootCauseCard } from "./root-cause-card";
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
-      <dt className="shrink-0 font-mono text-[10.5px] uppercase text-faint">{label}</dt>
+      <dt className="shrink-0 text-xs text-faint">{label}</dt>
       <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">
         {children}
       </dd>
@@ -184,7 +184,7 @@ export function IncidentDetailView() {
             </dl>
           </section>
           <section className="border border-border bg-card">
-            <h2 className="border-b border-border px-4 py-3 font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
+            <h2 className="border-b border-border px-4 py-3 text-[13px] font-medium text-foreground">
               Activity
             </h2>
             <div className="max-h-[520px] overflow-y-auto p-4 scrollbar-thin">

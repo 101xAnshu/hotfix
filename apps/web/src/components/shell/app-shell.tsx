@@ -47,7 +47,7 @@ function Crumbs() {
   const parts = usePathname().split("/").filter(Boolean);
   return (
     <Breadcrumb>
-      <BreadcrumbList className="font-mono text-xs uppercase">
+      <BreadcrumbList className="text-[13px]">
         {parts.map((part, i) => {
           const href = `/${parts.slice(0, i + 1).join("/")}`;
           const label = <SegmentLabel parent={parts[i - 1]} part={part} />;

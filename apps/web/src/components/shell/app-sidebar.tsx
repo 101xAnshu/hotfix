@@ -85,7 +85,7 @@ export function AppSidebar() {
         </SidebarGroup>
         {!!projects.data?.length && (
           <SidebarGroup>
-            <SidebarGroupLabel className="font-mono uppercase">Projects</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-xs">Projects</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {projects.data.map((p) => (
@@ -133,7 +133,7 @@ export function AppSidebar() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-                  <div className="flex size-8 shrink-0 items-center justify-center border border-border-strong bg-muted font-mono text-xs uppercase">
+                  <div className="flex size-8 shrink-0 items-center justify-center border border-border-strong bg-muted text-[13px]">
                     {me.data?.name.slice(0, 2) ?? "··"}
                   </div>
                   <div className="grid min-w-0 flex-1 text-left leading-tight">

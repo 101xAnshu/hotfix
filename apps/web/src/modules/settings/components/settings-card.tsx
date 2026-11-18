@@ -26,7 +26,7 @@ export function SettingsCard({
           {badge && (
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 border px-2 py-1 font-mono text-[10.5px] uppercase",
+                "inline-flex items-center gap-1.5 border px-2 py-1 text-xs",
                 ok ? "border-mint/40 text-mint" : "border-border-strong text-faint",
               )}
             >

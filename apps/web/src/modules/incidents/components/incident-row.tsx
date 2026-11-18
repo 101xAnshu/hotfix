@@ -54,7 +54,7 @@ export function IncidentRow({
 
 export function IncidentListHeader() {
   return (
-    <div className="hidden grid-cols-[auto_1fr_120px_90px_110px] gap-x-4 border-b border-border bg-surface px-4 py-2 font-mono text-[10.5px] uppercase tracking-wide text-faint md:grid">
+    <div className="hidden grid-cols-[auto_1fr_120px_90px_110px] gap-x-4 border-b border-border bg-surface px-4 py-2 text-xs text-faint md:grid">
       <span className="w-2" />
       <span>Incident</span>
       <span>Stage</span>

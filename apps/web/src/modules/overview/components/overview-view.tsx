@@ -59,10 +59,8 @@ export function OverviewView() {
         <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
           <section className="border border-border bg-card">
             <div className="flex items-center justify-between border-b border-border px-5 py-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-                Last 14 days
-              </h2>
-              <div className="flex gap-4 font-mono text-[10.5px] uppercase text-faint">
+              <h2 className="text-[13px] font-medium text-foreground">Last 14 days</h2>
+              <div className="flex gap-4 text-xs text-faint">
                 <span className="flex items-center gap-1.5">
                   <span className="size-2 bg-chart-4" /> Events
                 </span>
@@ -77,16 +75,14 @@ export function OverviewView() {
           </section>
           <section className="border border-border bg-card">
             <div className="border-b border-border px-5 py-3">
-              <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-                Open by severity
-              </h2>
+              <h2 className="text-[13px] font-medium text-foreground">Open by severity</h2>
             </div>
             <div className="space-y-4 p-5">
               {SEVERITY_ORDER.map((s) => {
                 const n = stats?.bySeverity[s] ?? 0;
                 return (
                   <div key={s}>
-                    <div className="mb-1.5 flex justify-between font-mono text-[11px] uppercase">
+                    <div className="mb-1.5 flex justify-between text-xs">
                       <span className="text-muted-foreground">{s}</span>
                       <span className="text-foreground">{n}</span>
                     </div>
@@ -104,13 +100,8 @@ export function OverviewView() {
         </div>
         <section className="border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border px-5 py-3">
-            <h2 className="font-mono text-[11px] uppercase tracking-wide text-muted-foreground">
-              Recent incidents
-            </h2>
-            <Link
-              href="/incidents"
-              className="font-mono text-[11px] uppercase text-faint hover:text-foreground"
-            >
+            <h2 className="text-[13px] font-medium text-foreground">Recent incidents</h2>
+            <Link href="/incidents" className="text-xs text-faint hover:text-foreground">
               View all →
             </Link>
           </div>

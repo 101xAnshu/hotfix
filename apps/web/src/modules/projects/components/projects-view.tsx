@@ -73,7 +73,7 @@ export function ProjectsView() {
                   </div>
                   <span
                     className={cn(
-                      "shrink-0 border px-1.5 py-0.5 font-mono text-[10.5px] uppercase",
+                      "shrink-0 border px-1.5 py-0.5 text-xs",
                       p.openIncidents
                         ? "border-destructive/50 text-destructive"
                         : "border-mint/40 text-mint",

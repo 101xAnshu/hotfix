@@ -1,20 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono } from "next/font/google";
-import localFont from "next/font/local";
+import { Geist, Geist_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/providers";
 import "./globals.css";
 
-const generalSans = localFont({
-  variable: "--font-general",
-  display: "swap",
-  src: [
-    { path: "../fonts/GeneralSans-400.woff2", weight: "400", style: "normal" },
-    { path: "../fonts/GeneralSans-500.woff2", weight: "500", style: "normal" },
-    { path: "../fonts/GeneralSans-600.woff2", weight: "600", style: "normal" },
-  ],
-});
-
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -41,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={cn("dark h-full antialiased", generalSans.variable, geistMono.variable)}
+      className={cn("dark h-full antialiased", geistSans.variable, geistMono.variable)}
       suppressHydrationWarning
     >
       <body className="min-h-full">

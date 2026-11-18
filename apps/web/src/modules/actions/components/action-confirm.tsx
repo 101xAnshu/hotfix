@@ -29,11 +29,11 @@ export function ActionConfirm() {
   const action = link.data;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-grid px-4 py-12">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-dots px-4 py-12">
       <div className="mb-8">
         <Logo />
       </div>
-      <div className="corner-marks w-full max-w-lg border border-border-strong bg-background p-6">
+      <div className="w-full max-w-lg border border-border-strong bg-background p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
         {link.isLoading ? (
           <div className="space-y-3">
             <Skeleton className="h-5 w-1/3" />
