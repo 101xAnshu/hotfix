@@ -16,6 +16,12 @@ const schema = z.object({
   RUN_WORKER_IN_PROCESS: bool.default(true),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /**
+   * Express "trust proxy". Off by default: the web app forwards X-Forwarded-For untouched, so
+   * trusting it would let clients fake their IP and dodge rate limits. Set to "1" when a reverse
+   * proxy that sets X-Forwarded-For (Caddy, Nginx, Cloudflare) sits in front of the web app.
+   */
+  TRUST_PROXY: z.string().default("false"),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -40,6 +46,15 @@ function load(): Env {
 export const env = load();
 
 export const isProd = env.NODE_ENV === "production";
+
+/** TRUST_PROXY parsed for Express: false / true / hop count / list of addresses. */
+export const trustProxy: boolean | number | string = (() => {
+  const v = env.TRUST_PROXY.trim().toLowerCase();
+  if (v === "" || v === "false" || v === "0") return false;
+  if (v === "true") return true;
+  const n = Number(v);
+  return Number.isInteger(n) ? n : env.TRUST_PROXY;
+})();
 export const appUrl = env.APP_URL.replace(/\/+$/, "");
 /** True when APP_URL is reachable from the internet (affects Telegram URL buttons etc). */
 export const isPublicAppUrl = !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(appUrl);

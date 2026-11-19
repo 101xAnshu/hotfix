@@ -1,4 +1,5 @@
 import express, { type Express, Router } from "express";
+import { trustProxy } from "./config/env";
 import { errorHandler, notFoundHandler } from "./lib/errors";
 import { registerModules } from "./modules";
 import { authRouter } from "./modules/auth/auth.routes";
@@ -6,7 +7,7 @@ import { authRouter } from "./modules/auth/auth.routes";
 export function createApp(): Express {
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", true);
+  app.set("trust proxy", trustProxy);
 
   app.use((_req, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");

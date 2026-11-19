@@ -11,6 +11,7 @@ x-api-env: &api-env
   RUN_WORKER_IN_PROCESS: "false"
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+  TRUST_PROXY: ${TRUST_PROXY:-false}
 
 services:
   postgres:
