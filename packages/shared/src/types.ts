@@ -71,6 +71,9 @@ export interface ProjectDTO {
   ignorePatterns: string[];
   alertSensitivity: AlertSensitivity;
   mutedRoutes: string[];
+  checkInstall: string | null;
+  checkBuild: string | null;
+  checkTest: string | null;
   pathPrefix: string;
   vercelVerifyToken: string | null;
   hasVercelSecret: boolean;
@@ -213,6 +216,12 @@ export interface IncidentDetailDTO extends IncidentSummaryDTO {
 export interface Paginated<T> {
   items: T[];
   nextCursor: string | null;
+}
+
+export interface SandboxSettingsDTO {
+  provider: "e2b";
+  hasApiKey: boolean;
+  apiKeyPreview: string | null;
 }
 
 export interface LlmSettingsDTO {

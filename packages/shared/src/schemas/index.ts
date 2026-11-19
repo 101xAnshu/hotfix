@@ -39,6 +39,10 @@ export const updateProjectSchema = z.object({
   vercelSecret: z.string().trim().max(200).nullable().optional(),
   sentrySecret: z.string().trim().max(200).nullable().optional(),
   alertSensitivity: z.enum(ALERT_SENSITIVITIES).optional(),
+  /** Sandbox check commands (E2B). Empty string clears. */
+  checkInstall: z.string().trim().max(300).optional(),
+  checkBuild: z.string().trim().max(300).optional(),
+  checkTest: z.string().trim().max(300).optional(),
   mutedRoutes: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
 });
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
@@ -68,6 +72,11 @@ export const llmSettingsSchema = z.object({
   baseUrl: z.url().max(500).optional().or(z.literal("")),
 });
 export type LlmSettingsInput = z.infer<typeof llmSettingsSchema>;
+
+/** E2B key for sandbox checks. Empty string removes it. */
+export const sandboxSettingsSchema = z.object({
+  e2bApiKey: z.string().trim().max(200),
+});
 
 // ── Notification channels ─────────────────────────────────────────────────
 export const telegramConfigSchema = z.object({
