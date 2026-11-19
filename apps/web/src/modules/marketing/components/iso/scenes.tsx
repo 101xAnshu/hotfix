@@ -1,3 +1,4 @@
+import { type BrandName, brandFragment } from "../brand-logo";
 import { type Box, IsoScene, M, type Material, project, rng } from "./iso";
 
 /* Pixel "+" from the logo, in a 6×6 grid. */
@@ -37,213 +38,201 @@ function plusMark(cx: number, cy: number, z: number, cell: number, m: Material, 
   }));
 }
 
-function tree(x: number, y: number, z: number, seed: number): Box[] {
+/** A service block: a white right face carrying the official logo, brand-coloured top and side. */
+function service(
+  name: BrandName,
+  x: number,
+  y: number,
+  size: number,
+  h: number,
+  brand: [top: string, side: string],
+  seed: number,
+): Box {
+  const logo = Math.min(size, h) * 0.66;
+  return {
+    x,
+    y,
+    z: TOP,
+    w: size,
+    d: size,
+    h,
+    m: { top: brand[0], left: brand[1], right: "#f4f4f1", speck: [brand[1]] },
+    speck: 0.06,
+    seed,
+    front: brandFragment(name, (size - logo) / 2, (h - logo) / 2, logo),
+  };
+}
+
+/** A pair of rails with ties, running along +x. */
+function railX(x0: number, x1: number, yc: number): Box[] {
+  const out: Box[] = [
+    { x: x0, y: yc - 0.42, z: TOP, w: x1 - x0, d: 0.1, h: 0.08, m: M.slab, order: -50 },
+    { x: x0, y: yc + 0.32, z: TOP, w: x1 - x0, d: 0.1, h: 0.08, m: M.slab, order: -50 },
+  ];
+  for (let t = x0 + 0.15; t < x1 - 0.1; t += 0.55)
+    out.push({ x: t, y: yc - 0.6, z: TOP, w: 0.2, d: 1.2, h: 0.05, m: M.trunk, order: -51 });
+  return out;
+}
+
+/** A cart riding a rail. `tone` is the cargo. */
+function cart(x: number, yc: number, cargo: Material, delay: string, seed: number): Box[] {
   return [
-    { x: x + 0.45, y: y + 0.45, z, w: 0.5, d: 0.5, h: 1.1, m: M.trunk },
-    { x, y, z: z + 1.1, w: 1.4, d: 1.4, h: 1.1, m: M.leaf, speck: 0.2, grain: 0.15, seed },
     {
-      x: x + 0.35,
-      y: y + 0.35,
-      z: z + 2.2,
-      w: 0.7,
-      d: 0.7,
-      h: 0.5,
-      m: M.leaf,
-      speck: 0.2,
+      x,
+      y: yc - 0.45,
+      z: TOP + 0.08,
+      w: 0.9,
+      d: 0.9,
+      h: 0.4,
+      m: M.glass,
+      seed,
+      className: `hf-cart ${delay}`,
+      order: -10,
+    },
+    {
+      x: x + 0.15,
+      y: yc - 0.3,
+      z: TOP + 0.48,
+      w: 0.6,
+      d: 0.6,
+      h: 0.6,
+      m: cargo,
+      drip: 0.6,
       seed: seed + 1,
+      className: `hf-cart ${delay}`,
+      order: -9,
     },
   ];
 }
 
-const TOP = 1.2; // island surface height
+const TOP = 1; // ground height
+
+const ROWS = [2.2, 4.6, 7.0] as const; // input lanes (y centres)
 
 /**
- * Your production as a floating island at 3am: a Vercel ziggurat, Docker
- * containers, Postgres, one server on fire, and the Hotfix block sending a
- * pull request out on a minecart.
+ * What Hotfix does, as a little voxel factory: your services (Vercel, Sentry,
+ * Docker) send error carts down the rails into Hotfix; a fix leaves as a pull
+ * request to GitHub and a ping to Telegram.
  */
 export function IslandScene({ className }: { className?: string }) {
   const boxes: Box[] = [
-    // underside: stepped earth, drawn first
-    { x: 5, y: 3, z: -3.6, w: 4, d: 3, h: 1.2, m: M.earth, grain: 0.22, order: -103, seed: 3 },
-    { x: 3, y: 1.8, z: -2.4, w: 8, d: 5.4, h: 1.2, m: M.earth, grain: 0.18, order: -102, seed: 2 },
-    { x: 1, y: 0.8, z: -1.2, w: 12, d: 7.6, h: 1.2, m: M.earth, grain: 0.14, order: -101, seed: 1 },
-    // the island surface
+    // floating ground with a stepped underside
+    { x: 3, y: 2, z: -2.2, w: 9, d: 5, h: 1.1, m: M.earth, grain: 0.22, order: -103, seed: 3 },
+    { x: 1, y: 1, z: -1.1, w: 14, d: 7.2, h: 1.1, m: M.earth, grain: 0.16, order: -102, seed: 2 },
     {
-      x: 0,
-      y: 0,
+      x: -0.8,
+      y: 0.4,
       z: 0,
-      w: 14,
-      d: 9.4,
+      w: 17.6,
+      d: 8.8,
       h: TOP,
       m: M.fix,
-      drip: 0.5,
-      speck: 0.08,
+      drip: 0.45,
+      speck: 0.07,
       grain: 0.1,
       order: -100,
       seed: 7,
     },
 
-    // Vercel ziggurat, back right
-    { x: 10, y: 0.6, z: TOP, w: 3.2, d: 3.2, h: 0.7, m: M.ink, speck: 0.1, seed: 21 },
-    { x: 10.45, y: 1.05, z: TOP + 0.7, w: 2.3, d: 2.3, h: 0.7, m: M.ink, seed: 22 },
-    { x: 10.9, y: 1.5, z: TOP + 1.4, w: 1.4, d: 1.4, h: 0.7, m: M.ink, seed: 23 },
-    { x: 11.3, y: 1.9, z: TOP + 2.1, w: 0.6, d: 0.6, h: 0.6, m: M.paper },
+    // inputs: your services
+    service("vercel", 0, ROWS[0] - 1, 2, 1.7, ["#2a2a30", "#111114"], 11),
+    service("sentry", 0, ROWS[1] - 1, 2, 1.7, ["#5b4a9a", "#362d59"], 12),
+    service("docker", 0, ROWS[2] - 1, 2, 1.7, ["#4aa3ff", "#1d63b8"], 13),
 
-    // burning server, back left
-    { x: 1.2, y: 0.9, z: TOP, w: 2.2, d: 2.2, h: 3.2, m: M.server, grain: 0.16, seed: 31 },
-    {
-      x: 1.2,
-      y: 0.9,
-      z: TOP + 3.2,
-      w: 2.2,
-      d: 2.2,
-      h: 0.35,
-      m: M.bug,
-      drip: 1,
-      speck: 0.3,
-      seed: 32,
-    },
+    ...ROWS.flatMap((y) => railX(2, 6.2, y)),
+    ...cart(2.2, ROWS[0], M.bug, "hf-delay-0", 21),
+    ...cart(2.2, ROWS[1], M.amber, "hf-delay-1", 23),
+    ...cart(2.2, ROWS[2], M.bug, "hf-delay-2", 25),
 
-    // floating error cubes near the fire
+    // Hotfix
     {
-      x: 0.4,
-      y: 3.6,
-      z: TOP + 2.6,
-      w: 0.55,
-      d: 0.55,
-      h: 0.55,
-      m: M.bug,
-      drip: 0.6,
-      seed: 41,
-      className: "hf-bob",
-    },
-    {
-      x: 3.9,
-      y: -0.4,
-      z: TOP + 3.6,
-      w: 0.45,
-      d: 0.45,
-      h: 0.45,
-      m: M.amber,
-      seed: 42,
-      className: "hf-bob hf-bob-1",
-    },
-
-    // the Hotfix block, centre
-    {
-      x: 5.2,
-      y: 2.4,
+      x: 6.2,
+      y: 1.4,
+      w: 3.6,
+      d: 6.4,
       z: TOP,
-      w: 3.2,
-      d: 3.2,
       h: 2.4,
-      m: M.fix,
-      drip: 0.45,
-      speck: 0.1,
-      grain: 0.12,
-      seed: 51,
+      m: M.server,
+      speck: 0.06,
+      grain: 0.14,
+      seed: 31,
     },
-    ...plusMark(6.8, 4, TOP + 2.4, 0.4, M.paper, 0.25),
+    ...plusMark(8, 4.6, TOP + 2.4, 0.42, M.fix, 0.22),
 
-    // Docker containers, right front
-    ...[0, 1, 2].map((i) => ({
-      x: 9.3 + i * 1.25,
-      y: 5.3,
-      z: TOP,
-      w: 1.1,
-      d: 2,
-      h: 0.9,
-      m: M.sky,
-      drip: 0.4,
-      seed: 60 + i,
-    })),
-    { x: 9.9, y: 5.3, z: TOP + 0.9, w: 1.1, d: 2, h: 0.9, m: M.sky, drip: 0.4, seed: 64 },
-    { x: 11.15, y: 5.3, z: TOP + 0.9, w: 1.1, d: 2, h: 0.9, m: M.sky, drip: 0.4, seed: 65 },
-
-    // Postgres, left front: stacked discs
-    ...[0, 1, 2].map((i) => ({
-      x: 1.4,
-      y: 5.6,
-      z: TOP + i * 0.62,
-      w: 1.9,
-      d: 1.9,
-      h: 0.5,
-      m: i === 2 ? M.sky : { ...M.sky, top: "#2b7bd6" },
-      seed: 70 + i,
-    })),
-
-    ...tree(4.0, 7.4, TOP, 81),
-    ...tree(12.2, 3.6, TOP, 83),
-
-    // rails from the Hotfix block to the island edge
-    { x: 6.25, y: 5.6, z: TOP, w: 0.12, d: 3.8, h: 0.1, m: M.slab },
-    { x: 7.25, y: 5.6, z: TOP, w: 0.12, d: 3.8, h: 0.1, m: M.slab },
-    ...[0, 1, 2, 3, 4, 5].map((i) => ({
-      x: 6.0,
-      y: 5.75 + i * 0.6,
-      z: TOP,
-      w: 1.6,
-      d: 0.18,
-      h: 0.06,
-      m: M.trunk,
-    })),
-    // minecart carrying the PR
-    {
-      x: 6.15,
-      y: 5.8,
-      z: TOP + 0.1,
-      w: 1.3,
-      d: 1.1,
-      h: 0.55,
-      m: M.glass,
-      speck: 0.2,
-      seed: 91,
-      className: "hf-cart",
-      order: 20,
-    },
-    {
-      x: 6.4,
-      y: 6.0,
-      z: TOP + 0.65,
-      w: 0.8,
-      d: 0.7,
-      h: 0.6,
-      m: M.fix,
-      drip: 0.6,
-      seed: 92,
-      className: "hf-cart",
-      order: 21,
-    },
+    // outputs: a PR to GitHub, a ping to Telegram
+    ...railX(9.8, 13, ROWS[1]),
+    ...railX(9.8, 13, ROWS[2]),
+    ...cart(10, ROWS[1], M.fix, "hf-delay-1", 41),
+    ...cart(10, ROWS[2], M.sky, "hf-delay-2", 43),
+    service("github", 13, ROWS[1] - 1.1, 2.2, 1.9, ["#2a2a30", "#111114"], 51),
+    service("telegram", 13.2, ROWS[2] - 0.9, 1.8, 1.5, ["#4aa3ff", "#1d63b8"], 52),
   ];
 
   return (
     <IsoScene
-      title="Your production as a floating island: one server is on fire, and Hotfix sends a pull request out on a minecart"
+      title="Vercel, Sentry and Docker send errors on rails into Hotfix; a fix leaves as a pull request to GitHub and a message to Telegram"
       boxes={boxes}
-      scale={30}
-      pad={30}
+      scale={26}
+      pad={34}
       className={className}
-      over={(s) => <Embers s={s} />}
+      over={(s) => <Tags s={s} />}
     />
   );
 }
 
-/** Sparks rising off the burning server: red that cools to green. */
-function Embers({ s }: { s: number }) {
-  const r = rng(99);
-  const [cx, cy] = project(2.3, 2, TOP + 3.6, s);
+/** Small pixel tags pinned above the scene so the flow reads at a glance. */
+function Tags({ s }: { s: number }) {
+  const tag = (
+    x: number,
+    y: number,
+    z: number,
+    text: string,
+    bg: string,
+    fg: string,
+    key: string,
+  ) => {
+    const [sx, sy] = project(x, y, z, s);
+    const w = text.length * 7.4 + 14;
+    return (
+      <g key={key} transform={`translate(${(sx - w / 2).toFixed(1)} ${(sy - 22).toFixed(1)})`}>
+        <rect width={w} height="19" fill={bg} />
+        <rect x={w / 2 - 3} y="19" width="6" height="5" fill={bg} />
+        <text
+          x={w / 2}
+          y="13.5"
+          textAnchor="middle"
+          fontSize="11"
+          fill={fg}
+          className="font-pixel"
+          style={{ letterSpacing: "0.04em" }}
+        >
+          {text}
+        </text>
+      </g>
+    );
+  };
   return (
     <g>
-      {Array.from({ length: 18 }, (_, i) => {
-        const dx = (r() - 0.5) * s * 2.6;
-        const dy = -r() * s * 2.2;
+      {tag(1, 0.2, TOP + 1.7, "YOUR STACK", "#ff5a47", "#2a1620", "a")}
+      {tag(8, 2.6, TOP + 3.4, "HOTFIX", "#3eeba3", "#03140c", "b")}
+      {tag(14.1, 3.3, TOP + 1.9, "PR #318", "#ffffff", "#0c0c0e", "c")}
+    </g>
+  );
+}
+
+/** Rising sparks: red that cools to green. Kept for other scenes. */
+export function Embers({ s, at }: { s: number; at: [number, number, number] }) {
+  const r = rng(99);
+  const [cx, cy] = project(at[0], at[1], at[2], s);
+  return (
+    <g>
+      {Array.from({ length: 14 }, (_, i) => {
         const size = Math.round(s * (0.14 + r() * 0.14));
         return (
           <rect
             key={i}
-            x={cx + dx}
-            y={cy + dy}
+            x={cx + (r() - 0.5) * s * 2.6}
+            y={cy - r() * s * 2.2}
             width={size}
             height={size}
             className="hf-ember"

@@ -113,6 +113,16 @@ export type Box = {
   label?: string;
   labelColor?: string;
   labelSize?: number;
+  /**
+   * Artwork printed flat on the top face. Coordinates are world units with the
+   * origin at the face's (x, y) corner, so a w×d face spans 0..w × 0..d.
+   */
+  decal?: React.ReactNode;
+  /**
+   * Artwork printed upright on the +x ("right") face, readable left to right.
+   * Origin is the face's top-left corner on screen; u runs 0..d, v runs downward 0..h.
+   */
+  front?: React.ReactNode;
   /** Explicit painter's order (lower draws first). Overrides the depth sort. */
   order?: number;
   /** Seed for the deterministic pixel texture. */
@@ -271,6 +281,28 @@ function BoxShape({ b, s }: { b: Box; s: number }) {
         <polygon key={i} points={poly(p.pts)} fill={p.c} />
       ))}
       {label}
+      {b.front &&
+        (() => {
+          const [ox, oy] = P(x + w, y + d, z + h);
+          return (
+            <g
+              transform={`matrix(${(COS * s).toFixed(4)} ${(-SIN * s).toFixed(4)} 0 ${s} ${ox.toFixed(2)} ${oy.toFixed(2)})`}
+            >
+              {b.front}
+            </g>
+          );
+        })()}
+      {b.decal &&
+        (() => {
+          const [ox, oy] = P(x, y, z + h);
+          return (
+            <g
+              transform={`matrix(${(COS * s).toFixed(4)} ${(SIN * s).toFixed(4)} ${(-COS * s).toFixed(4)} ${(SIN * s).toFixed(4)} ${ox.toFixed(2)} ${oy.toFixed(2)})`}
+            >
+              {b.decal}
+            </g>
+          );
+        })()}
     </g>
   );
 }
