@@ -159,7 +159,12 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   let context: RepoContext | null = null;
   if (gh) {
     try {
-      context = await buildRepoContext(gh, project, (incident.events[0]?.frames as never) ?? []);
+      context = await buildRepoContext(
+        gh,
+        project,
+        (incident.events[0]?.frames as never) ?? [],
+        incident.route,
+      );
     } catch (err) {
       logger.warn("repo context failed", { incidentId, err });
       context = null;
@@ -299,6 +304,14 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     fixNotes.push(
       `Held for review: the patch ${heldFor.join(", ")}. Read the diff before opening a PR.`,
     );
+  // Without a stack trace the failing line is a guess, so a PR needs evidence from the code itself.
+  const noStack = !(incident.events[0]?.frames as unknown[] | undefined)?.length;
+  const codeEvidence = evidence.some((e) => e.verified && e.kind === "file");
+  const stacklessGuess = noStack && !codeEvidence && !unverified;
+  if (fix && stacklessGuess)
+    fixNotes.push(
+      "Not opened automatically: this error has no stack trace and none of the evidence points at your code. Check the diagnosis before opening a PR.",
+    );
   if (fix && unverified)
     fixNotes.push(
       "Not opened automatically: none of the evidence for this diagnosis matched your code. Check the diagnosis before opening a PR.",
@@ -328,7 +341,8 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     },
   });
 
-  const willOpenPr = !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified;
+  const willOpenPr =
+    !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified && !stacklessGuess;
   await prisma.incident.update({
     where: { id: incidentId },
     data: {

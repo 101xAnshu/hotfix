@@ -5,7 +5,13 @@ import {
   MAX_EVENTS_PER_INCIDENT,
   truncate,
 } from "@hotfix/shared";
-import { fingerprint, formatCulprit, type NormalizedEvent, topFrame } from "@hotfix/shared/logs";
+import {
+  fingerprint,
+  formatCulprit,
+  type NormalizedEvent,
+  normalizeRoute,
+  topFrame,
+} from "@hotfix/shared/logs";
 import { appUrl } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
@@ -103,7 +109,10 @@ async function upsertIncident(
           title: incidentTitle(event),
           errorType: event.errorType,
           message: truncate(event.message, 4000),
-          culprit: formatCulprit(topFrame(event.frames)),
+          culprit:
+            formatCulprit(topFrame(event.frames)) ??
+            (event.route ? `${event.method ? `${event.method} ` : ""}${event.route}` : null),
+          route: event.route ?? null,
           severity: event.level === "fatal" ? "high" : "medium",
           environment: event.environment,
           stage: project.autoAnalyze ? "queued" : "idle",
@@ -146,6 +155,7 @@ export async function ingestEvents(
       result.ignored++;
       continue;
     }
+    event.route ??= normalizeRoute(event.url);
     const fp = fingerprint(event);
     const { incident, isNew, regressed, recurred } = await upsertIncident(project, event, fp);
 
@@ -163,7 +173,11 @@ export async function ingestEvents(
         release: event.release,
         service: event.service,
         url: event.url,
-        metadata: event.metadata as Prisma.InputJsonValue,
+        metadata: {
+          ...event.metadata,
+          ...(event.route ? { route: event.route } : {}),
+          ...(event.method ? { method: event.method } : {}),
+        } as Prisma.InputJsonValue,
         occurredAt: event.occurredAt,
       },
     });

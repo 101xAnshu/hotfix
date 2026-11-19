@@ -1,6 +1,6 @@
 import type { Project } from "@hotfix/db";
 import type { StackFrame, TraceStep } from "@hotfix/shared";
-import { resolveRepoPath } from "@hotfix/shared/logs";
+import { filesForRoute, resolveRepoPath } from "@hotfix/shared/logs";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
 
@@ -54,6 +54,8 @@ export async function buildRepoContext(
   gh: GithubClient,
   project: Pick<Project, "repoOwner" | "repoName" | "defaultBranch" | "pathPrefix">,
   frames: StackFrame[],
+  /** For errors without a stack trace: the endpoint, to find the files that handle it. */
+  route?: string | null,
 ): Promise<RepoContext> {
   const { repoOwner: owner, repoName: repo } = project;
   const notes: string[] = [];
@@ -84,12 +86,24 @@ export async function buildRepoContext(
     byPath.set(path, lines);
     if (byPath.size >= MAX_FILES) break;
   }
+  if (byPath.size === 0 && route) {
+    const scoped = project.pathPrefix
+      ? allPaths.filter((p) => p.startsWith(`${project.pathPrefix}/`))
+      : allPaths;
+    for (const path of filesForRoute(route, scoped.length ? scoped : allPaths))
+      byPath.set(path, []);
+    notes.push(
+      byPath.size
+        ? `The error has no stack trace. These files were picked because they handle the route ${route}; the failing line is unknown, so only propose edits you can tie to the error message.`
+        : `The error has no stack trace, and no file in the repository could be matched to the route ${route}. Diagnose from the error messages; set fix to null unless the cause is certain.`,
+    );
+  }
   if (frames.length > 0 && byPath.size === 0) {
     notes.push(
       "None of the stack frames could be mapped to files in the repository (minified/bundled paths or wrong repo). Diagnose from the error message; only propose edits if you are confident which file is involved.",
     );
   }
-  if (frames.length === 0) notes.push("The event has no stack trace.");
+  if (frames.length === 0 && !route) notes.push("The event has no stack trace.");
 
   const files: ContextFile[] = [];
   await Promise.all(

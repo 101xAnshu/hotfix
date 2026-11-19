@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { filesForRoute, fingerprint, normalizeRoute, normalizeVercel } from "@hotfix/shared/logs";
 import { protectedPathReason, suspiciousAdditions } from "@hotfix/shared/patch";
 import { decrypt, encrypt, signToken, verifyToken } from "../src/lib/crypto";
 import { stripLineNumbers, validateEdits } from "../src/modules/analysis/analysis.service";
@@ -509,5 +510,77 @@ describe("CI results", () => {
     expect(hasMerge(failed)).toBe(false);
     expect(failed.buttons.some((b) => b.callback === "d:fix1")).toBe(true);
     expect(failed.sections.find((x) => x.label === "CI")?.text).toContain("test failed");
+  });
+});
+
+describe("errors without a stack trace", () => {
+  test("routes are normalized so the same endpoint groups together", () => {
+    expect(normalizeRoute("/users/123/orders?page=2")).toBe("/users/:id/orders");
+    expect(normalizeRoute("POST /api/checkout")).toBe("/api/checkout");
+    expect(normalizeRoute("https://shop.example.com/o/3f2a9c1e-77aa-4b0e-9a55-0d3c2f1b8e21/")).toBe(
+      "/o/:id",
+    );
+    expect(normalizeRoute("/api/v2/items/ord_8f2k1x9z")).toBe("/api/v2/items/:id");
+    expect(normalizeRoute("not a path")).toBeNull();
+  });
+
+  test("stack-less errors group by message and route", () => {
+    const a = fingerprint({
+      message: "Request failed with id 42",
+      frames: [],
+      route: "/api/checkout",
+    });
+    const b = fingerprint({
+      message: "Request failed with id 97",
+      frames: [],
+      route: "/api/checkout",
+    });
+    const c = fingerprint({ message: "Request failed with id 42", frames: [], route: "/api/cart" });
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  test("a Vercel 5xx with nothing logged still becomes an event", () => {
+    const events = normalizeVercel([
+      {
+        id: "1",
+        type: "request",
+        level: "info",
+        message: "",
+        statusCode: 502,
+        path: "/api/orders/123",
+        requestId: "r1",
+        proxy: { method: "POST", path: "/api/orders/123", statusCode: 502 },
+      },
+      {
+        id: "2",
+        type: "request",
+        level: "info",
+        message: "",
+        statusCode: 200,
+        path: "/",
+        requestId: "r2",
+      },
+    ]);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.message).toBe("502 on POST /api/orders/:id");
+    expect(events[0]?.route).toBe("/api/orders/:id");
+  });
+
+  test("finds the files that handle a route", () => {
+    const paths = [
+      "src/app/api/checkout/route.ts",
+      "app/(shop)/orders/[id]/page.tsx",
+      "pages/api/users/[userId].ts",
+      "src/routes/blog/[slug]/+page.server.ts",
+      "src/lib/cart.ts",
+    ];
+    expect(filesForRoute("/api/checkout", paths)).toEqual(["src/app/api/checkout/route.ts"]);
+    expect(filesForRoute("/orders/:id", paths)).toEqual(["app/(shop)/orders/[id]/page.tsx"]);
+    expect(filesForRoute("/api/users/:id", paths)).toEqual(["pages/api/users/[userId].ts"]);
+    expect(filesForRoute("/blog/hello-world", paths)).toEqual([
+      "src/routes/blog/[slug]/+page.server.ts",
+    ]);
+    expect(filesForRoute("/nothing", paths)).toEqual([]);
   });
 });

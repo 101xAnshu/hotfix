@@ -68,7 +68,7 @@ occurrences: ${incident.occurrences}
 first_seen: ${incident.firstSeenAt.toISOString()}
 last_seen: ${incident.lastSeenAt.toISOString()}
 environment: ${fence(incident.environment ?? "unknown")}
-${latest?.url ? `url: ${fence(latest.url)}\n` : ""}${latest?.release ? `release: ${fence(latest.release)}\n` : ""}${latest?.service ? `service: ${fence(latest.service)}\n` : ""}</incident>`);
+${incident.route ? `route: ${fence(incident.culprit && !incident.culprit.includes("(") ? incident.culprit : incident.route)}\n` : ""}${latest?.url ? `url: ${fence(latest.url)}\n` : ""}${latest?.release ? `release: ${fence(latest.release)}\n` : ""}${latest?.service ? `service: ${fence(latest.service)}\n` : ""}</incident>`);
 
   if (latest?.stack)
     parts.push(`<stack_trace>\n${fence(latest.stack.slice(0, 12_000))}\n</stack_trace>`);
