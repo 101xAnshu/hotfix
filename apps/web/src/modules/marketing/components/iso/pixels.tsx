@@ -64,20 +64,23 @@ export function PixelField({
   seed = 3,
   count = 26,
   className,
+  tones = ["#ff5a47", "#ffb53a", "#33e29a", "#ff8a3d"],
+  sizes = [8, 12],
 }: {
   seed?: number;
   count?: number;
   className?: string;
+  tones?: string[];
+  sizes?: [number, number];
 }) {
   const r = rng(seed);
-  const tones = ["#ff5a47", "#ffb53a", "#33e29a", "#ff8a3d"];
   return (
     <div
       aria-hidden
       className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}
     >
       {Array.from({ length: count }, (_, i) => {
-        const size = r() < 0.7 ? 8 : 12;
+        const size = r() < 0.7 ? sizes[0] : sizes[1];
         return (
           <span
             key={i}

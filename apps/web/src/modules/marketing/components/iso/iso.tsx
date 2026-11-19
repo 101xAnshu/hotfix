@@ -65,6 +65,33 @@ export const M = {
     speck: ["#2c2c33", "#1d1d22"],
   },
   slab: { top: "#1a1a1f", left: "#0d0d10", right: "#121216" },
+  sky: {
+    top: "#4aa3ff",
+    left: "#122a4a",
+    right: "#17345a",
+    drip: ["#4aa3ff", "#8fd0ff", "#2b7bd6"],
+    grain: ["#1d3d66", "#0c1d33"],
+  },
+  earth: {
+    top: "#183041",
+    left: "#122330",
+    right: "#183041",
+    grain: ["#1d3a4d", "#0c1a24", "#ff5a47", "#ffb53a", "#33e29a", "#8fd0ff"],
+  },
+  server: {
+    top: "#2a2a31",
+    left: "#141418",
+    right: "#1b1b20",
+    grain: ["#33e29a", "#ff5a47", "#26262c"],
+  },
+  leaf: {
+    top: "#33e29a",
+    left: "#0f8f5c",
+    right: "#14a56b",
+    speck: ["#7cf0c0", "#1fbf7c"],
+    grain: ["#0b6e47", "#1fbf7c"],
+  },
+  trunk: { top: "#3a2a1c", left: "#24190f", right: "#2e2015" },
   glass: { top: "#2a2a31", left: "#17171b", right: "#1f1f24", speck: ["#33333b"] },
 } satisfies Record<string, Material>;
 
@@ -86,6 +113,8 @@ export type Box = {
   label?: string;
   labelColor?: string;
   labelSize?: number;
+  /** Explicit painter's order (lower draws first). Overrides the depth sort. */
+  order?: number;
   /** Seed for the deterministic pixel texture. */
   seed?: number;
   className?: string;
@@ -271,9 +300,8 @@ export function IsoScene({
   over?: (s: number) => React.ReactNode;
 }) {
   // Painter's order: far (small x+y, low z) first.
-  const sorted = [...boxes].sort(
-    (a, b) => a.x + a.y + (a.z ?? 0) * 0.5 - (b.x + b.y + (b.z ?? 0) * 0.5),
-  );
+  const key = (b: Box) => b.order ?? b.x + b.y + (b.z ?? 0) * 0.5;
+  const sorted = [...boxes].sort((a, b) => key(a) - key(b));
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
