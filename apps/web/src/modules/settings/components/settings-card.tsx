@@ -16,7 +16,7 @@ export function SettingsCard({
   actions?: React.ReactNode;
 }) {
   return (
-    <section className="border border-border bg-card">
+    <section className="surface-card">
       <div className="flex flex-col gap-3 border-b border-border px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-[16px] font-medium tracking-tight">{title}</h2>
@@ -26,11 +26,11 @@ export function SettingsCard({
           {badge && (
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 border px-2 py-1 text-xs",
-                ok ? "border-mint/40 text-mint" : "border-border-strong text-faint",
+                "inline-flex h-[22px] items-center gap-1.5 rounded-md px-1.5 text-[11.5px] font-medium",
+                ok ? "bg-mint/12 text-mint" : "bg-white/[0.06] text-muted-foreground",
               )}
             >
-              <span className={cn("size-1.5", ok ? "bg-mint" : "bg-faint")} />
+              <span className={cn("size-1.5 rounded-full", ok ? "bg-mint" : "bg-faint")} />
               {badge}
             </span>
           )}

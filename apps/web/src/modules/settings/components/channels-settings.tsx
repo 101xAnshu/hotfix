@@ -96,7 +96,7 @@ function AddChannelDialog() {
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="my-6">
-            <div className="grid grid-cols-4 gap-px border border-border bg-border">
+            <div className="grid grid-cols-4 gap-1.5">
               {(Object.keys(META) as ChannelType[]).map((t) => {
                 const Icon = META[t].icon;
                 return (
@@ -105,7 +105,7 @@ function AddChannelDialog() {
                     type="button"
                     onClick={() => setType(t)}
                     className={cn(
-                      "flex flex-col items-center gap-1.5 bg-card py-3 text-xs transition-colors hover:bg-muted",
+                      "flex flex-col items-center gap-1.5 rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] py-3 text-xs transition-colors hover:bg-muted",
                       type === t &&
                         "bg-mint/10 text-mint outline outline-1 -outline-offset-1 outline-mint",
                     )}
@@ -264,7 +264,7 @@ export function ChannelsSettings() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <div className="border border-border">
+        <div className="surface-card overflow-hidden">
           {channels.data.map((c) => {
             const Icon = META[c.type].icon;
             return (

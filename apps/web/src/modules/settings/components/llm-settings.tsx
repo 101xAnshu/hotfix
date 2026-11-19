@@ -122,14 +122,14 @@ export function LlmSettings() {
     >
       <form onSubmit={save}>
         <FieldGroup>
-          <div className="grid grid-cols-2 gap-px border border-border bg-border lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
             {LLM_PROVIDERS.map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => pick(p)}
                 className={cn(
-                  "bg-card px-4 py-3 text-left transition-colors hover:bg-muted",
+                  "rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] px-4 py-3 text-left transition-colors hover:bg-muted",
                   provider === p && "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
                 )}
               >

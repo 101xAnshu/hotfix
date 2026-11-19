@@ -33,7 +33,7 @@ export function GithubSettings() {
         }}
       >
         <FieldGroup>
-          <ol className="grid gap-px border border-border bg-border text-sm sm:grid-cols-3">
+          <ol className="grid gap-1.5 text-sm sm:grid-cols-3">
             {[
               <>
                 <a
@@ -52,7 +52,10 @@ export function GithubSettings() {
                 <span className="font-mono text-xs">Pull requests</span> read & write.
               </>,
             ].map((step, i) => (
-              <li key={i} className="flex gap-3 bg-card p-4 text-muted-foreground">
+              <li
+                key={i}
+                className="flex gap-3 rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-4 text-muted-foreground"
+              >
                 <span className="font-mono text-xs text-faint">0{i + 1}</span>
                 <span>{step}</span>
               </li>
