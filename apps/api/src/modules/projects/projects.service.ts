@@ -25,6 +25,8 @@ export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
     draftPr: p.draftPr,
     environments: p.environments,
     ignorePatterns: p.ignorePatterns,
+    alertSensitivity: (p.alertSensitivity as ProjectDTO["alertSensitivity"]) ?? "normal",
+    mutedRoutes: p.mutedRoutes,
     pathPrefix: p.pathPrefix,
     vercelVerifyToken: p.vercelVerifyToken,
     hasVercelSecret: !!p.vercelSecret,

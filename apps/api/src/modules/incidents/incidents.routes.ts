@@ -2,10 +2,12 @@ import { prisma } from "@hotfix/db";
 import { updateIncidentSchema } from "@hotfix/shared";
 import { Router } from "express";
 import { z } from "zod";
+import { badRequest } from "../../lib/errors";
 import { param, parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
 import { rateLimit } from "../../middleware/rate-limit";
 import * as fixes from "../fixes/fixes.service";
+import { routeSeries } from "../metrics/metrics.service";
 import { buildAgentPrompt } from "./agent-prompt";
 import { askAboutIncident, listIncidentMessages } from "./incident-chat";
 import { loadIncidentForContext } from "./incident-context";
@@ -32,6 +34,42 @@ incidentsRouter.get("/:id/events", async (req, res) => {
   res.json({
     events: await incidents.listIncidentEvents(workspaceId(req), param(req, "id"), limit),
   });
+});
+
+/** Traffic on a spike/slow incident's route, for the chart. */
+incidentsRouter.get("/:id/metrics", async (req, res) => {
+  const incident = await prisma.incident.findFirst({
+    where: { id: param(req, "id"), workspaceId: workspaceId(req) },
+    select: { projectId: true, route: true },
+  });
+  if (!incident?.route) return void res.json({ route: null, points: [] });
+  res.json({
+    route: incident.route,
+    points: await routeSeries(incident.projectId, incident.route),
+  });
+});
+
+/** "Mute this route": no more spike/slowdown alerts for it; the incident is ignored. */
+incidentsRouter.post("/:id/mute-route", async (req, res) => {
+  const ws = workspaceId(req);
+  const incident = await prisma.incident.findFirst({
+    where: { id: param(req, "id"), workspaceId: ws },
+    include: { project: { select: { id: true, mutedRoutes: true } } },
+  });
+  if (!incident?.route || incident.kind === "error")
+    throw badRequest("Only spike and slowdown incidents can mute a route");
+  if (!incident.project.mutedRoutes.includes(incident.route))
+    await prisma.project.update({
+      where: { id: incident.project.id },
+      data: { mutedRoutes: { push: incident.route } },
+    });
+  const updated = await incidents.setIncidentStatus(
+    ws,
+    incident.id,
+    "ignored",
+    await actorName(req.auth!.userId),
+  );
+  res.json({ incident: updated });
 });
 
 incidentsRouter.patch("/:id", async (req, res) => {

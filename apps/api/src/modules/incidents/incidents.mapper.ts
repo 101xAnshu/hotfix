@@ -103,6 +103,8 @@ export function toIncidentSummaryDTO(i: IncidentWithSummaryRelations): IncidentS
     projectId: i.projectId,
     projectName: i.project.name,
     title: i.title,
+    kind: i.kind,
+    route: i.route,
     errorType: i.errorType,
     message: i.message,
     culprit: i.culprit,

@@ -8,6 +8,7 @@ import "../analysis/analysis.jobs";
 import "../fixes/fixes.jobs";
 import "../fixes/verify";
 import "../notifications/notifications.jobs";
+import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
 import { startTelegramPoller } from "../notifications/telegram.poller";
 
 const IDLE_DELAY_MS = 1000;
@@ -73,12 +74,19 @@ export function startWorker(): () => Promise<void> {
     pruneJobs().catch(() => {});
   }, 60_000);
 
+  // Error-rate spikes and slowdowns (projects are claimed atomically, so this is safe to run
+  // on every worker).
+  const detector = setInterval(() => {
+    runDetector().catch((err) => logger.warn("detector tick failed", { err }));
+  }, DETECT_EVERY_MS);
+
   const stopPoller = startTelegramPoller();
   logger.info(`worker started (${env.WORKER_CONCURRENCY} slots)`, { workerId });
 
   return async () => {
     running = false;
     clearInterval(maintenance);
+    clearInterval(detector);
     stopPoller();
     await Promise.race([Promise.all(inFlight), Bun.sleep(10_000)]);
   };

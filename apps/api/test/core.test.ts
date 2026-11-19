@@ -1,5 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { filesForRoute, fingerprint, normalizeRoute, normalizeVercel } from "@hotfix/shared/logs";
+import {
+  aggregateSamples,
+  bucketFor,
+  emptyHistogram,
+  evaluateRoute,
+  extractRequestMetrics,
+  filesForRoute,
+  fingerprint,
+  normalizeRoute,
+  normalizeVercel,
+  percentile,
+  samplesFromGeneric,
+} from "@hotfix/shared/logs";
 import { protectedPathReason, suspiciousAdditions } from "@hotfix/shared/patch";
 import { decrypt, encrypt, signToken, verifyToken } from "../src/lib/crypto";
 import { stripLineNumbers, validateEdits } from "../src/modules/analysis/analysis.service";
@@ -10,6 +22,7 @@ import { interestingLogLines, MAX_CI_REPAIRS, summarizeChecks } from "../src/mod
 import { branchName, pullRequestBody } from "../src/modules/fixes/fixes.service";
 import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
+import { baselineWindows, describeFinding } from "../src/modules/metrics/detector";
 import { buildMessage, ciAllowsMerge, compactDiff } from "../src/modules/notifications/message";
 import { canActInTelegram, renderTelegram } from "../src/modules/notifications/senders/telegram";
 
@@ -582,5 +595,98 @@ describe("errors without a stack trace", () => {
       "src/routes/blog/[slug]/+page.server.ts",
     ]);
     expect(filesForRoute("/nothing", paths)).toEqual([]);
+  });
+});
+
+describe("spikes and slowdowns", () => {
+  const hist = (ms: number, n: number) => {
+    const h = emptyHistogram();
+    h[bucketFor(ms)] = n;
+    return h;
+  };
+  const win = (requests: number, errors5xx: number, latency = emptyHistogram()) => ({
+    requests,
+    errors5xx,
+    latency,
+  });
+
+  test("histograms give sensible percentiles", () => {
+    expect(percentile(emptyHistogram(), 0.95)).toBeNull();
+    const p = percentile(hist(150, 100), 0.95)!;
+    expect(p).toBeGreaterThan(100);
+    expect(p).toBeLessThanOrEqual(200);
+  });
+
+  test("counts every request in a Vercel batch, one per request id", () => {
+    const now = Date.now();
+    const samples = extractRequestMetrics([
+      {
+        id: "a",
+        requestId: "r1",
+        timestamp: now,
+        proxy: { path: "/api/orders/42", statusCode: 200, method: "GET" },
+      },
+      { id: "b", requestId: "r1", timestamp: now, message: "REPORT Duration: 812.5 ms" },
+      {
+        id: "c",
+        requestId: "r2",
+        timestamp: now,
+        proxy: { path: "/api/orders/7", statusCode: 503 },
+      },
+      {
+        id: "d",
+        requestId: "r3",
+        timestamp: now,
+        proxy: { path: "/_next/static/chunk.js", statusCode: 200 },
+      },
+    ]);
+    expect(samples).toHaveLength(3);
+    expect(samples[0]).toMatchObject({ route: "/api/orders/:id", status: 200, durationMs: 812.5 });
+    const rows = aggregateSamples(samples);
+    expect(rows).toHaveLength(1); // the static asset is skipped
+    expect(rows[0]).toMatchObject({ requests: 2, errors5xx: 1, timed: 1 });
+  });
+
+  test("generic events with a status count as requests", () => {
+    const s = samplesFromGeneric([
+      { message: "ok", url: "GET /users/9", status: 200, durationMs: 40 },
+      { message: "boom", route: "/users/:id", status: 500 },
+      { message: "no request info" },
+    ]);
+    expect(s.map((x) => [x.route, x.status])).toEqual([
+      ["/users/:id", 200],
+      ["/users/:id", 500],
+    ]);
+  });
+
+  test("sensitivity sets how big a jump must be", () => {
+    const base = win(10_000, 40); // 0.4%
+    const cur = win(1000, 25); // 2.5% = ~6×
+    expect(evaluateRoute(cur, base, "normal").spike).not.toBeNull();
+    expect(evaluateRoute(cur, base, "low").spike).toBeNull(); // needs 50 errors
+    expect(evaluateRoute(win(1000, 10), base, "normal").spike).toBeNull(); // < 20 errors
+    expect(evaluateRoute(win(1000, 10), base, "high").spike).not.toBeNull();
+    // Quiet routes: one stray error isn't a spike.
+    expect(evaluateRoute(win(30, 1), win(0, 0), "high").spike).toBeNull();
+  });
+
+  test("slowdowns compare p95 with normal", () => {
+    const base = win(1000, 0, hist(150, 1000));
+    expect(evaluateRoute(win(200, 0, hist(350, 200)), base, "normal").slow).not.toBeNull(); // 2×
+    expect(evaluateRoute(win(200, 0, hist(350, 200)), base, "low").slow).toBeNull(); // needs 3×
+    expect(evaluateRoute(win(200, 0, hist(180, 200)), base, "high").slow).toBeNull();
+  });
+
+  test("incidents explain themselves", () => {
+    const { title, message } = describeFinding(
+      "/api/checkout",
+      { kind: "spike", rate: 0.06, baseRate: 0.004, errors: 62, requests: 1030 },
+      { hasHistory: true, deploy: "abc1234" },
+    );
+    expect(title).toBe("5xx on /api/checkout went from 0.4% to 6% after deploy abc1234");
+    expect(message).toContain("62 of 1030 requests");
+    expect(message).toContain("same hour over the last 7 days");
+    expect(baselineWindows(new Date(), true)).toHaveLength(7);
+    expect(baselineWindows(new Date(), false)).toHaveLength(1);
   });
 });

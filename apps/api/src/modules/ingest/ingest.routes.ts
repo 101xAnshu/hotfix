@@ -1,10 +1,12 @@
 import { prisma } from "@hotfix/db";
 import { formatShortId, genericIngestSchema, textIngestSchema } from "@hotfix/shared";
 import {
+  extractRequestMetrics,
   normalizeGeneric,
   normalizeSentry,
   normalizeText,
   normalizeVercel,
+  samplesFromGeneric,
 } from "@hotfix/shared/logs";
 import { type Request, Router } from "express";
 import { hmac, safeEqual } from "../../lib/crypto";
@@ -13,6 +15,7 @@ import { param } from "../../lib/http";
 import { rateLimit } from "../../middleware/rate-limit";
 import { buildAgentPrompt } from "../incidents/agent-prompt";
 import { loadIncidentForContext } from "../incidents/incident-context";
+import { recordSamples } from "../metrics/metrics.service";
 import { ingestEvents } from "./ingest.service";
 
 export const ingestRouter = Router({ mergeParams: true });
@@ -57,8 +60,11 @@ ingestRouter.all("/vercel", async (req, res) => {
       throw new HttpError(401, "invalid_signature", "x-vercel-signature does not match");
     }
   }
+  // Every request counts toward error rates and latency, not only the errors.
+  const samples = extractRequestMetrics(req.body);
+  await recordSamples(project.id, samples);
   const result = await ingestEvents(project, normalizeVercel(req.body));
-  res.json(result);
+  res.json({ ...result, requests: samples.length });
 });
 
 // ── Sentry webhook (internal integration or legacy webhooks plugin) ───────
@@ -81,12 +87,25 @@ ingestRouter.post("/events", async (req, res) => {
   const project = await projectFor(req);
   const body = genericIngestSchema.parse(req.body);
   const list = Array.isArray(body) ? body : "events" in body ? body.events : [body];
-  res.json(
-    await ingestEvents(
-      project,
-      list.map((e) => normalizeGeneric(e)),
-    ),
+  // Events with a status or duration also count as requests (spikes and slowdowns).
+  const samples = samplesFromGeneric(list);
+  await recordSamples(project.id, samples);
+  // Successful requests sent only for metrics aren't errors.
+  const errors = list.filter(
+    (e) =>
+      !(
+        e.status !== undefined &&
+        e.status < 500 &&
+        !e.stack &&
+        e.level !== "error" &&
+        e.level !== "fatal"
+      ),
   );
+  const result = await ingestEvents(
+    project,
+    errors.map((e) => normalizeGeneric(e)),
+  );
+  res.json({ ...result, requests: samples.length });
 });
 
 // ── Raw text logs: CLI wrapper, `docker logs | hotfix pipe`, etc. ──────────
