@@ -139,9 +139,15 @@ export function IslandScene({ className }: { className?: string }) {
       d: 6.4,
       z: TOP,
       h: 2.4,
-      m: M.server,
-      speck: 0.06,
-      grain: 0.14,
+      // clean dark sides so the logo reads; the status lights sit on top
+      m: {
+        top: "#26262c",
+        left: "#121215",
+        right: "#18181c",
+        speck: ["#33e29a", "#33e29a", "#33e29a", "#ff5a47", "#34343c", "#34343c"],
+      },
+      speck: 0.05,
+      grain: 0,
       seed: 31,
       // the logo, upright on the face that points at the outputs
       front: markFragment((6.4 - 2.1) / 2, (2.4 - 2.1) / 2, 2.1),
