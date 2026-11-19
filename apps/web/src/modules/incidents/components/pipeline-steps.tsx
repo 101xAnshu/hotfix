@@ -2,7 +2,7 @@ import type { IncidentDetailDTO } from "@hotfix/shared";
 import { CheckIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["Caught", "Diagnosed", "Patched", "PR opened", "Merged"] as const;
+const STEPS = ["Caught", "Diagnosed", "Patched", "PR opened", "CI", "Merged"] as const;
 
 function progress(incident: IncidentDetailDTO): {
   reached: number;
@@ -14,9 +14,18 @@ function progress(incident: IncidentDetailDTO): {
   if (analysis?.status === "completed") reached = 1;
   if (fix && fix.status !== "dismissed") reached = 2;
   if (fix?.prNumber) reached = 3;
-  if (fix?.status === "merged") reached = 4;
-  const active = stage === "queued" || stage === "analyzing" ? 1 : stage === "fixing" ? 3 : null;
-  return { reached, active, failed: stage === "failed" };
+  // "none" = the repo has no CI; the step counts as passed (the fix card says "untested").
+  if (fix?.prNumber && fix.ciStatus !== "pending" && fix.ciStatus !== "failed") reached = 4;
+  if (fix?.status === "merged") reached = 5;
+  const active =
+    stage === "queued" || stage === "analyzing"
+      ? 1
+      : stage === "fixing"
+        ? 3
+        : fix?.status === "pr_open" && fix.ciStatus === "pending"
+          ? 4
+          : null;
+  return { reached, active, failed: stage === "failed" || stage === "needs_human" };
 }
 
 /** Quiet horizontal stepper: filled dots for done, a ring for in-progress. */

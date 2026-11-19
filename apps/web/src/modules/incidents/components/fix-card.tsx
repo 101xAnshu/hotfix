@@ -28,6 +28,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Toggle } from "@/components/ui/toggle";
 import { useUiStore } from "@/stores/ui-store";
 import { useDismissFix, useMergeFix, useOpenPullRequest } from "../hooks/use-incidents";
+import { CiPanel } from "./ci-panel";
 
 export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
   const fix = incident.fix;
@@ -106,7 +107,12 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
               {incident.stage === "fixing" ? "Opening PR…" : "Open pull request"}
             </Button>
           )}
-          {fix.status === "pr_open" && (
+          {fix.status === "pr_open" && fix.ciStatus === "pending" && (
+            <Button size="sm" disabled>
+              <Spinner /> Waiting for CI
+            </Button>
+          )}
+          {fix.status === "pr_open" && fix.ciStatus !== "pending" && fix.ciStatus !== "failed" && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button size="sm" disabled={busy}>
@@ -142,6 +148,7 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
             {fix.error}
           </p>
         )}
+        <CiPanel fix={fix} />
         {fix.explanation && <MarkdownText text={fix.explanation} />}
         {fix.diff && (
           <CodePanel

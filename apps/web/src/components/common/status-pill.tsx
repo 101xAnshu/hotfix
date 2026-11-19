@@ -45,6 +45,11 @@ const PILL: Record<IncidentStage, { label: string; className: string; icon: Reac
     className: "bg-mint/15 text-mint",
     icon: <GitMergeIcon className="size-3" />,
   },
+  needs_human: {
+    label: "CI failed",
+    className: "bg-destructive/10 text-destructive",
+    icon: <WarningIcon className="size-3" />,
+  },
   failed: {
     label: "Needs you",
     className: "bg-destructive/10 text-destructive",

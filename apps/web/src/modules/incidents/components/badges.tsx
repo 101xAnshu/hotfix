@@ -16,6 +16,7 @@ const STAGE: Record<IncidentStage, { label: string; className: string; live?: bo
   pr_open: { label: "PR open", className: MINT },
   merged: { label: "Merged", className: MINT },
   failed: { label: "Needs you", className: RED },
+  needs_human: { label: "CI failed", className: RED },
   idle: { label: "New", className: NEUTRAL },
 };
 
