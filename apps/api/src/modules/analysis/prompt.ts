@@ -21,6 +21,13 @@ Rules for edits (they are applied automatically, so precision matters):
 - Preserve the code style of the file. Keep types correct for TypeScript files.
 - Never remove error handling or tests to make an error go away.
 
+Evidence:
+- List the facts your root cause rests on in "evidence" (up to 8, most important first). Each one quotes its source verbatim:
+  - kind "file": ref is "path:start-end" using the line numbers shown; excerpt is the exact code on those lines (without the "  42| " prefix).
+  - kind "commit": ref is the commit SHA shown; excerpt is a line from its message or diff.
+  - kind "event" or "log": ref is an event_id shown in <incident> or <other_occurrences>; excerpt is text from that event's message or stack trace.
+- Hotfix checks every quote against the real source and shows the result. Quotes that don't match count against you, so copy them exactly and never cite anything that wasn't shown.
+
 Calibrate:
 - confidence ≥ 0.85 only when the stack trace points at the exact code and the fix clearly addresses it; 0.5-0.8 when plausible; below 0.5 when guessing.
 - severity: critical = app down / data loss / payments broken; high = core feature broken for many users; medium = a feature broken for some users; low = cosmetic or rare edge case.
@@ -53,7 +60,7 @@ export function buildUserPrompt(input: {
   const latest = events[0];
   const parts: string[] = [];
 
-  parts.push(`<incident>
+  parts.push(`<incident${latest ? ` event_id="${latest.id}"` : ""}>
 title: ${fence(incident.title)}
 error_type: ${fence(incident.errorType ?? "unknown")}
 message: ${fence(incident.message)}
@@ -66,13 +73,20 @@ ${latest?.url ? `url: ${fence(latest.url)}\n` : ""}${latest?.release ? `release:
   if (latest?.stack)
     parts.push(`<stack_trace>\n${fence(latest.stack.slice(0, 12_000))}\n</stack_trace>`);
 
-  const otherMessages = [...new Set(events.slice(1).map((e) => e.message.split("\n")[0]))].slice(
-    0,
-    5,
-  );
-  if (otherMessages.length) {
+  // One example per distinct message, with its event id so evidence can cite it.
+  const seen = new Set<string>();
+  const others = events.slice(1).filter((e) => {
+    const first = e.message.split("\n")[0] ?? "";
+    if (seen.has(first)) return false;
+    seen.add(first);
+    return true;
+  });
+  if (others.length) {
     parts.push(
-      `<other_occurrences>\n${otherMessages.map((m) => `- ${fence(m ?? "")}`).join("\n")}\n</other_occurrences>`,
+      `<other_occurrences>\n${others
+        .slice(0, 5)
+        .map((e) => `- event_id=${e.id}: ${fence(e.message.split("\n")[0] ?? "")}`)
+        .join("\n")}\n</other_occurrences>`,
     );
   }
 

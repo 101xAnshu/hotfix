@@ -1,5 +1,5 @@
 import type { Project } from "@hotfix/db";
-import type { StackFrame } from "@hotfix/shared";
+import type { StackFrame, TraceStep } from "@hotfix/shared";
 import { resolveRepoPath } from "@hotfix/shared/logs";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
@@ -30,6 +30,8 @@ export interface RepoContext {
   }[];
   manifest: { path: string; content: string } | null;
   notes: string[];
+  /** What was fetched, for "What Hotfix checked". */
+  trace: TraceStep[];
 }
 
 const MAX_FILES = 5;
@@ -55,8 +57,21 @@ export async function buildRepoContext(
 ): Promise<RepoContext> {
   const { repoOwner: owner, repoName: repo } = project;
   const notes: string[] = [];
+  const trace: TraceStep[] = [];
+  let t = Date.now();
+  const lap = () => {
+    const ms = Date.now() - t;
+    t = Date.now();
+    return ms;
+  };
   const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
   const allPaths = await gh.listFiles(owner, repo, baseSha);
+  trace.push({
+    kind: "check",
+    label: `Listed ${allPaths.length} files on ${project.defaultBranch}`,
+    detail: baseSha.slice(0, 7),
+    ms: lap(),
+  });
 
   // Map frames → repo files, in-app frames first, keeping the order of the stack.
   const ordered = [...frames.filter((f) => f.inApp), ...frames.filter((f) => !f.inApp)];
@@ -85,6 +100,16 @@ export async function buildRepoContext(
     }),
   );
   files.sort((a, b) => [...byPath.keys()].indexOf(a.path) - [...byPath.keys()].indexOf(b.path));
+  const fileMs = lap();
+  for (const f of files) {
+    const end = f.startLine + f.shown.split("\n").length - 1;
+    trace.push({
+      kind: "file",
+      label: `Read ${f.path}`,
+      detail: `lines ${f.startLine}-${end}${f.frameLines.length ? `, failing line ${f.frameLines.join(", ")}` : ""}`,
+      ms: Math.round(fileMs / files.length),
+    });
+  }
 
   // package.json / pyproject / go.mod tells the model which framework versions it's dealing with.
   let manifest: RepoContext["manifest"] = null;
@@ -132,6 +157,19 @@ export async function buildRepoContext(
   } catch (err) {
     logger.warn("could not load commit history", { err });
   }
+  if (recentCommits.length)
+    trace.push({
+      kind: "commit",
+      label: `Checked the last ${recentCommits.length} commits`,
+      detail: `${recentCommits.at(-1)?.sha.slice(0, 7)}..${recentCommits[0]?.sha.slice(0, 7)}`,
+      ms: lap(),
+    });
+  for (const d of suspectDiffs)
+    trace.push({
+      kind: "commit",
+      label: `Read the latest change to ${d.path}`,
+      detail: `${d.sha.slice(0, 7)} ${d.message.split("\n")[0]?.slice(0, 80) ?? ""}`,
+    });
 
-  return { baseSha, files, allPaths, recentCommits, suspectDiffs, manifest, notes };
+  return { baseSha, files, allPaths, recentCommits, suspectDiffs, manifest, notes, trace };
 }

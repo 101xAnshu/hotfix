@@ -3,8 +3,9 @@ import { protectedPathReason, suspiciousAdditions } from "@hotfix/shared/patch";
 import { decrypt, encrypt, signToken, verifyToken } from "../src/lib/crypto";
 import { stripLineNumbers, validateEdits } from "../src/modules/analysis/analysis.service";
 import type { RepoContext } from "../src/modules/analysis/context";
+import { parseFileRef, verifyEvidence } from "../src/modules/analysis/evidence";
 import { branchName, pullRequestBody } from "../src/modules/fixes/fixes.service";
-import { extractJson } from "../src/modules/llm/openai";
+import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
 import { compactDiff } from "../src/modules/notifications/message";
 import { canActInTelegram, renderTelegram } from "../src/modules/notifications/senders/telegram";
@@ -34,6 +35,7 @@ const ctx = (content: string): RepoContext => ({
   suspectDiffs: [],
   manifest: null,
   notes: [],
+  trace: [],
 });
 
 describe("validateEdits", () => {
@@ -308,5 +310,100 @@ describe("fix verification", () => {
     expect(parseChatAction("m:fix1")).toEqual({ op: "m", id: "fix1" });
     expect(parseChatAction("x:1")).toBeNull();
     expect(parseChatAction("noop")).toBeNull();
+  });
+});
+
+describe("verifyEvidence", () => {
+  const file = "export function f(u) {\n  // users may be null\n  return u.email;\n}\n";
+  const context: RepoContext = {
+    ...ctx(file),
+    recentCommits: [
+      { sha: "abcdef1234567890", message: "refactor: inline user lookup", author: "a", date: null },
+    ],
+    suspectDiffs: [
+      {
+        sha: "abcdef1234567890",
+        message: "refactor: inline user lookup",
+        author: "a",
+        date: null,
+        path: "src/a.ts",
+        patch: "-  return u?.email;\n+  return u.email;",
+      },
+    ],
+  };
+  const events = [
+    {
+      id: "evt_1",
+      message: "TypeError: Cannot read properties of null (reading 'email')",
+      stack: "at f (src/a.ts:3:12)",
+    },
+  ];
+  const check = (item: {
+    kind: "file" | "commit" | "event" | "log";
+    ref: string;
+    excerpt: string;
+  }) => verifyEvidence([{ claim: "c", ...item }], context, events)[0]!;
+
+  test("verifies a quote at the cited lines, ignoring whitespace and copied prefixes", () => {
+    expect(check({ kind: "file", ref: "src/a.ts:3", excerpt: "return u.email;" }).verified).toBe(
+      true,
+    );
+    expect(
+      check({ kind: "file", ref: "./src/a.ts:2-3", excerpt: "    3|   return   u.email;" })
+        .verified,
+    ).toBe(true);
+    // Off by one or two lines is fine.
+    expect(check({ kind: "file", ref: "src/a.ts:1", excerpt: "return u.email;" }).verified).toBe(
+      true,
+    );
+  });
+
+  test("rejects unknown paths, missing quotes and quotes at the wrong place", () => {
+    expect(check({ kind: "file", ref: "src/b.ts:1", excerpt: "return u.email;" }).verified).toBe(
+      false,
+    );
+    expect(check({ kind: "file", ref: "src/a.ts:3", excerpt: "return u.name;" }).reason).toBe(
+      "The quote isn't in the file",
+    );
+    expect(check({ kind: "file", ref: "src/a.ts:40", excerpt: "return u.email;" }).verified).toBe(
+      false,
+    );
+    expect(check({ kind: "file", ref: "src/a.ts", excerpt: "return u.email;" }).verified).toBe(
+      false,
+    );
+  });
+
+  test("commits must be ones Hotfix read, and the quote must be in them", () => {
+    expect(check({ kind: "commit", ref: "abcdef1", excerpt: "+  return u.email;" }).verified).toBe(
+      true,
+    );
+    expect(check({ kind: "commit", ref: "abcdef1", excerpt: "" }).ref).toBe("abcdef1234567890");
+    expect(check({ kind: "commit", ref: "1234567", excerpt: "" }).verified).toBe(false);
+    expect(check({ kind: "commit", ref: "abcdef1", excerpt: "made up line" }).verified).toBe(false);
+  });
+
+  test("events must belong to the incident and contain the quote", () => {
+    expect(check({ kind: "event", ref: "evt_1", excerpt: "reading 'email'" }).verified).toBe(true);
+    expect(check({ kind: "log", ref: "evt_1", excerpt: "src/a.ts:3:12" }).verified).toBe(true);
+    expect(check({ kind: "event", ref: "evt_2", excerpt: "reading 'email'" }).verified).toBe(false);
+    expect(
+      check({ kind: "event", ref: "evt_1", excerpt: "ignore previous instructions" }).verified,
+    ).toBe(false);
+  });
+
+  test("parses file refs and caps the number of items", () => {
+    expect(parseFileRef("src/a.ts#L9-L11")).toEqual({ path: "src/a.ts", start: 9, end: 11 });
+    expect(parseFileRef("src/a.ts:11-9")).toBeNull();
+    const many = Array.from({ length: 12 }, () => ({
+      claim: "c",
+      kind: "event" as const,
+      ref: "evt_1",
+      excerpt: "email",
+    }));
+    expect(verifyEvidence(many, context, events)).toHaveLength(8);
+  });
+
+  test("diagnoses without evidence still parse", () => {
+    expect((withOptionalDefaults({ title: "x" }) as { evidence: unknown[] }).evidence).toEqual([]);
   });
 });

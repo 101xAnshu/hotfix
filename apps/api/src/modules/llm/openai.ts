@@ -140,7 +140,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
       }
       const text = choice?.message.content ?? "";
       const parsed = diagnosisSchema.safeParse(
-        mode === "schema" ? safeJson(text) : extractJson(text),
+        withOptionalDefaults(mode === "schema" ? safeJson(text) : extractJson(text)),
       );
       if (!parsed.success) {
         lastError = new LlmError(
@@ -204,4 +204,18 @@ function safeJson(text: string): unknown {
   } catch {
     return extractJson(text);
   }
+}
+
+/**
+ * Smaller models in JSON/text mode sometimes leave out list fields. Missing evidence or
+ * manual steps shouldn't throw the whole diagnosis away (unverified evidence is handled later).
+ */
+export function withOptionalDefaults(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const v = value as Record<string, unknown>;
+  return {
+    ...v,
+    evidence: Array.isArray(v.evidence) ? v.evidence : [],
+    manualSteps: Array.isArray(v.manualSteps) ? v.manualSteps : [],
+  };
 }

@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@hotfix/db";
-import type { Diagnosis, FileEdit } from "@hotfix/shared";
+import type { Diagnosis, FileEdit, TraceStep } from "@hotfix/shared";
 import {
   applyEdits,
   changedLines,
@@ -16,6 +16,7 @@ import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient, type LlmClient, LlmError } from "../llm";
 import { getSecrets } from "../settings/settings.service";
 import { buildRepoContext, type RepoContext } from "./context";
+import { evidenceSummary, UNVERIFIED_CONFIDENCE_CAP, verifyEvidence } from "./evidence";
 import { buildRepairPrompt, buildUserPrompt, SYSTEM_PROMPT } from "./prompt";
 
 const LINE_PREFIX = /^\s*\d+\| ?/;
@@ -182,6 +183,26 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     },
   ];
 
+  const trace: TraceStep[] = [
+    ...(context?.trace ?? []),
+    {
+      kind: "event",
+      label: `Read ${incident.events.length} recent occurrence${incident.events.length === 1 ? "" : "s"}`,
+      detail: incident.events[0]?.stack ? "with stack trace" : "no stack trace",
+    },
+  ];
+  const askModel = async () => {
+    const t = Date.now();
+    const r = await llm.diagnose({ system: SYSTEM_PROMPT, messages });
+    trace.push({
+      kind: "model",
+      label: `Asked ${r.model}`,
+      detail: `${r.usage.inputTokens} in / ${r.usage.outputTokens} out tokens`,
+      ms: Date.now() - t,
+    });
+    return r;
+  };
+
   let diagnosis: Diagnosis;
   let fix: ValidatedFix | null = null;
   let inputTokens = 0;
@@ -190,7 +211,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   const fixNotes: string[] = [];
 
   try {
-    let result = await llm.diagnose({ system: SYSTEM_PROMPT, messages });
+    let result = await askModel();
     inputTokens += result.usage.inputTokens;
     outputTokens += result.usage.outputTokens;
     modelUsed = result.model;
@@ -205,7 +226,12 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         logger.info("patch failed, asking model to repair", { incidentId, errors: check.errors });
         messages.push({ role: "assistant", content: result.rawText });
         messages.push({ role: "user", content: buildRepairPrompt(check.errors) });
-        result = await llm.diagnose({ system: SYSTEM_PROMPT, messages });
+        trace.push({
+          kind: "check",
+          label: "Patch didn't apply, asked for a corrected one",
+          detail: check.errors.join("; ").slice(0, 300),
+        });
+        result = await askModel();
         inputTokens += result.usage.inputTokens;
         outputTokens += result.usage.outputTokens;
         diagnosis = result.diagnosis;
@@ -213,8 +239,14 @@ export async function runAnalysis(incidentId: string): Promise<void> {
           ? await validateEdits(diagnosis.fix.edits, context, fetchFile)
           : check;
       }
-      if (check.ok && diagnosis.fix) fix = check.fix;
-      else if (diagnosis.fix)
+      if (check.ok && diagnosis.fix) {
+        fix = check.fix;
+        trace.push({
+          kind: "check",
+          label: "Patch applies cleanly and passes the safety policy",
+          detail: `${changedLines(fix.diff)} changed lines in ${new Set(fix.edits.map((e) => e.path)).size} file(s)`,
+        });
+      } else if (diagnosis.fix)
         fixNotes.push(
           `The suggested patch could not be applied automatically (${check.ok ? "" : check.errors.join("; ")}).`,
         );
@@ -231,11 +263,29 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     return;
   }
 
+  // Every claim is checked against the real source; nothing verified = a guess.
+  const evidence = verifyEvidence(diagnosis.evidence, context, incident.events);
+  const verifiedCount = evidence.filter((e) => e.verified).length;
+  const unverified = verifiedCount === 0;
+  trace.push({
+    kind: "check",
+    label: evidence.length
+      ? `Checked the evidence: ${evidenceSummary(evidence)}`
+      : "The model cited no evidence",
+  });
+  const confidence = unverified
+    ? Math.min(diagnosis.confidence, UNVERIFIED_CONFIDENCE_CAP)
+    : diagnosis.confidence;
+
   // Patches that add network calls, process execution, env access etc. wait for a human.
   const heldFor = fix ? suspiciousAdditions(fix.diff) : [];
   if (heldFor.length)
     fixNotes.push(
       `Held for review: the patch ${heldFor.join(", ")}. Read the diff before opening a PR.`,
+    );
+  if (fix && unverified)
+    fixNotes.push(
+      "Not opened automatically: none of the evidence for this diagnosis matched your code. Check the diagnosis before opening a PR.",
     );
 
   // 4. Persist.
@@ -248,11 +298,13 @@ export async function runAnalysis(incidentId: string): Promise<void> {
       summary: diagnosis.summary,
       rootCause: diagnosis.rootCause,
       category: diagnosis.category,
-      confidence: diagnosis.confidence,
+      confidence,
       suspectCommit: diagnosis.suspectCommit,
       manualSteps: [...diagnosis.manualSteps, ...fixNotes],
       filesInspected: context?.files.map((f) => f.path) ?? [],
       raw: diagnosis as unknown as Prisma.InputJsonValue,
+      evidence: evidence as unknown as Prisma.InputJsonValue,
+      trace: trace as unknown as Prisma.InputJsonValue,
       durationMs: Date.now() - started,
       inputTokens,
       outputTokens,
@@ -260,7 +312,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     },
   });
 
-  const willOpenPr = !!fix && project.autoOpenPr && !!gh && heldFor.length === 0;
+  const willOpenPr = !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified;
   await prisma.incident.update({
     where: { id: incidentId },
     data: {
@@ -272,7 +324,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   await logActivity(
     incidentId,
     "analysis.completed",
-    `Root cause found (${Math.round(diagnosis.confidence * 100)}% confidence)`,
+    `Root cause found (${Math.round(confidence * 100)}% confidence${evidence.length ? `, evidence ${evidenceSummary(evidence)}` : ""})`,
     { metadata: { model: modelUsed, inputTokens, outputTokens } },
   );
 
