@@ -1,5 +1,5 @@
 import { prisma } from "@hotfix/db";
-import { formatShortId } from "@hotfix/shared";
+import { formatShortId, type VerifiedEvidence } from "@hotfix/shared";
 import { notFound } from "../../lib/errors";
 import { fence } from "../analysis/prompt";
 
@@ -48,6 +48,14 @@ export function incidentBrief(i: IncidentForContext): string {
     if (a.suspectCommit) lines.push(`Suspect commit: ${a.suspectCommit}`);
     if (a.manualSteps.length) lines.push(`Notes: ${a.manualSteps.join(" | ")}`);
     if (a.filesInspected.length) lines.push(`Files inspected: ${a.filesInspected.join(", ")}`);
+    const evidence = Array.isArray(a.evidence) ? (a.evidence as unknown as VerifiedEvidence[]) : [];
+    if (evidence.length) {
+      lines.push("Evidence (checked by Hotfix against the real source; cite it when relevant):");
+      for (const e of evidence)
+        lines.push(
+          `- [${e.verified ? "verified" : `NOT verified: ${e.reason}`}] ${fence(e.claim)} (${e.kind} ${fence(e.ref)}): ${fence(e.excerpt.slice(0, 300))}`,
+        );
+    }
   }
   if (fix?.diff) {
     lines.push(

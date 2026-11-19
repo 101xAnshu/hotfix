@@ -9,6 +9,8 @@ import {
   formatShortId,
   type IncidentSummaryDTO,
   type StackFrame,
+  type TraceStep,
+  type VerifiedEvidence,
 } from "@hotfix/shared";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -49,6 +51,8 @@ export function toAnalysisDTO(a: Analysis): AnalysisDTO {
     durationMs: a.durationMs,
     inputTokens: a.inputTokens,
     outputTokens: a.outputTokens,
+    evidence: Array.isArray(a.evidence) ? (a.evidence as unknown as VerifiedEvidence[]) : [],
+    trace: Array.isArray(a.trace) ? (a.trace as unknown as TraceStep[]) : [],
     createdAt: a.createdAt.toISOString(),
     completedAt: iso(a.completedAt),
   };

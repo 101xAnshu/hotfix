@@ -1,5 +1,5 @@
 import type { Analysis, Fix, Incident, Project } from "@hotfix/db";
-import { formatShortId, truncate } from "@hotfix/shared";
+import { formatShortId, truncate, type VerifiedEvidence } from "@hotfix/shared";
 import { diffStats } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
 import { actionUrl } from "../actions/actions.service";
@@ -103,6 +103,16 @@ export function buildMessage(input: {
       sections.push({ label: "What happened", text: truncate(analysis.summary, 400) });
     if (analysis.rootCause)
       sections.push({ label: "Root cause", text: truncate(analysis.rootCause, 700) });
+    const evidence = Array.isArray(analysis.evidence)
+      ? (analysis.evidence as unknown as VerifiedEvidence[])
+      : [];
+    if (evidence.length && !closed) {
+      const ok = evidence.filter((e) => e.verified).length;
+      sections.push({
+        label: "Evidence",
+        text: `${ok}/${evidence.length} verified${ok === 0 ? " · treat this diagnosis as a guess" : ""}`,
+      });
+    }
   } else {
     sections.push({ label: "Error", text: truncate(incident.message, 500) });
     if (incident.culprit) sections.push({ label: "Where", text: incident.culprit });
