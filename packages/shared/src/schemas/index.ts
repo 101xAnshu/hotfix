@@ -155,6 +155,11 @@ export const genericEventSchema = z.object({
   release: z.string().max(120).optional(),
   service: z.string().max(120).optional(),
   url: z.string().max(2000).optional(),
+  /** Request info, for errors without a stack trace and for error-rate/latency tracking. */
+  route: z.string().max(500).optional(),
+  method: z.string().max(10).optional(),
+  status: z.number().int().min(100).max(599).optional(),
+  durationMs: z.number().min(0).max(3_600_000).optional(),
   timestamp: z.union([z.string(), z.number()]).optional(),
   context: z.record(z.string(), z.unknown()).optional(),
 });

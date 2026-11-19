@@ -260,6 +260,8 @@ model Incident {
   errorType     String?
   message       String
   culprit       String?
+  /// Normalized route ("/api/orders/:id"), set for errors that came with request info.
+  route         String?
   status        IncidentStatus    @default(open)
   stage         IncidentStage     @default(queued)
   severity      Severity          @default(medium)

@@ -2,6 +2,7 @@ import type { EventLevel, EventSource } from "../constants";
 import type { GenericEventInput, TextIngestInput } from "../schemas";
 import type { StackFrame } from "../types";
 import { extractErrors } from "./detect";
+import { methodOf, normalizeRoute } from "./route";
 import { parseStack } from "./stack";
 
 /** Source-agnostic error event, produced by every ingest adapter. */
@@ -18,6 +19,9 @@ export interface NormalizedEvent {
   url: string | null;
   occurredAt: Date;
   metadata: Record<string, unknown>;
+  /** Normalized route ("/users/:id") and HTTP method, when known. */
+  route?: string | null;
+  method?: string | null;
 }
 
 function toDate(value: unknown): Date {
@@ -41,6 +45,10 @@ export function normalizeGeneric(
   const stack = input.stack ?? null;
   let errorType = input.errorType ?? null;
   let message = input.message;
+  const http = {
+    route: normalizeRoute(input.route ?? input.url),
+    method: input.method?.toUpperCase() ?? methodOf(input.url),
+  };
   // Allow `message` to contain a full "TypeError: x\n    at ..." blob.
   if (!stack && !errorType) {
     const [detected] = extractErrors(message);
@@ -58,6 +66,7 @@ export function normalizeGeneric(
         url: input.url ?? null,
         occurredAt: toDate(input.timestamp),
         metadata: input.context ?? {},
+        ...http,
       };
     }
   }
@@ -89,6 +98,7 @@ export function normalizeGeneric(
     url: input.url ?? null,
     occurredAt: toDate(input.timestamp),
     metadata: input.context ?? {},
+    ...http,
   };
 }
 
@@ -152,8 +162,13 @@ export function parseVercelBody(body: unknown): VercelLog[] {
 function isErrorish(log: VercelLog): boolean {
   if (log.level === "error" || log.level === "fatal") return true;
   if (log.type === "stderr") return true;
+  // A 5xx is a failure even when the function logged nothing.
+  return (statusOf(log) ?? 0) >= 500;
+}
+
+function statusOf(log: VercelLog): number | null {
   const status = log.statusCode ?? log.proxy?.statusCode;
-  return typeof status === "number" && status >= 500 && !!log.message;
+  return typeof status === "number" ? status : null;
 }
 
 export function normalizeVercel(body: unknown): NormalizedEvent[] {
@@ -173,7 +188,11 @@ export function normalizeVercel(body: unknown): NormalizedEvent[] {
     const first = group[0]!;
     const text = group.map((l) => l.message ?? "").join("\n");
     const detected = extractErrors(text);
+    const route = normalizeRoute(first.path ?? first.proxy?.path);
+    const method = first.proxy?.method?.toUpperCase() ?? null;
     const base = {
+      route,
+      method,
       source: "vercel" as const,
       environment: str(first.environment) ?? "production",
       release: str(first.deploymentId),
@@ -199,8 +218,12 @@ export function normalizeVercel(body: unknown): NormalizedEvent[] {
           frames: d.frames,
         });
       }
-    } else if (first.level === "error" || first.level === "fatal") {
-      const message = text.trim().split("\n")[0]!.slice(0, 2000);
+    } else {
+      // No stack trace: an error log line, or a 5xx with nothing logged.
+      const status = group.map(statusOf).find((s) => s !== null && s >= 500) ?? null;
+      if (first.level !== "error" && first.level !== "fatal" && status === null) continue;
+      const fallback = status ? `${status} on ${method ? `${method} ` : ""}${route ?? "/"}` : "";
+      const message = (text.trim().split("\n")[0] || fallback).slice(0, 2000);
       if (message) {
         events.push({
           ...base,
@@ -285,6 +308,8 @@ export function normalizeSentry(body: unknown): NormalizedEvent[] {
         release: str(event.release),
         service: str(event.server_name) ?? str(b.project_slug) ?? str(b.project),
         url: str(event.request?.url) ?? str(event.web_url) ?? str(b.url),
+        route: normalizeRoute(str(event.request?.url)),
+        method: str(event.request?.method)?.toUpperCase() ?? null,
         occurredAt: toDate(event.timestamp ?? event.datetime ?? event.received),
         metadata: {
           sentryEventId: event.event_id,
