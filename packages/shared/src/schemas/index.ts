@@ -90,6 +90,14 @@ export type GithubSettingsInput = z.infer<typeof githubSettingsSchema>;
 export const telegramConfigSchema = z.object({
   botToken: z.string().trim().min(10, "Bot token from @BotFather"),
   chatId: z.string().trim().min(1, "Chat ID is required"),
+  /**
+   * Telegram user IDs allowed to tap Merge / Dismiss / Open PR in a group chat.
+   * In a private chat only the chat's owner can tap, so this is ignored there.
+   */
+  allowedUserIds: z
+    .array(z.string().trim().regex(/^\d+$/, "Telegram user IDs are numbers"))
+    .max(50)
+    .optional(),
 });
 export const webhookUrlConfigSchema = z.object({
   webhookUrl: z.url("Enter a valid webhook URL"),

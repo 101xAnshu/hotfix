@@ -86,6 +86,24 @@ export function useChannels() {
   });
 }
 
+export interface DetectedTelegramChat {
+  id: string;
+  type: "private" | "group";
+  name: string;
+  members: { id: string; name: string }[];
+}
+
+export function useDetectTelegramChats() {
+  return useMutation({
+    mutationFn: (botToken: string) =>
+      api.post<{ botUsername: string | null; chats: DetectedTelegramChat[] }>(
+        "/channels/telegram/detect",
+        { botToken },
+      ),
+    meta: { silent: true },
+  });
+}
+
 export function useCreateChannel() {
   const qc = useQueryClient();
   return useMutation({

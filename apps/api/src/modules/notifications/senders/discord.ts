@@ -17,9 +17,17 @@ export function renderDiscord(msg: NotificationMessage) {
           4000,
         ),
         color: msg.color,
-        fields: msg.sections
-          .slice(0, 6)
-          .map((s) => ({ name: s.label, value: s.text.slice(0, 1000) })),
+        fields: [
+          ...msg.sections.slice(0, 5).map((s) => ({ name: s.label, value: s.text.slice(0, 1000) })),
+          ...(msg.diff
+            ? [
+                {
+                  name: "Change",
+                  value: `\`\`\`diff\n${msg.diff.replace(/```/g, "ʼʼʼ").slice(0, 990)}\n\`\`\``,
+                },
+              ]
+            : []),
+        ],
         footer: msg.footer ? { text: msg.footer } : undefined,
         timestamp: new Date().toISOString(),
       },

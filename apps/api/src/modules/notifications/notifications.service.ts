@@ -17,7 +17,7 @@ import { sendSlack } from "./senders/slack";
 import { editTelegram, sendTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
 import { sendWebhook } from "./senders/webhook";
 
-type AnyConfig = Record<string, string>;
+type AnyConfig = Record<string, string | undefined> & { allowedUserIds?: string[] };
 
 const SECRET_KEYS = new Set(["botToken", "webhookUrl", "secret", "url"]);
 
@@ -26,6 +26,10 @@ export function toChannelDTO(c: NotificationChannel): ChannelDTO {
   const masked: Record<string, string> = {};
   for (const [k, v] of Object.entries(config)) {
     if (!v) continue;
+    if (Array.isArray(v)) {
+      masked[k] = v.join(", ");
+      continue;
+    }
     masked[k] = SECRET_KEYS.has(k)
       ? k === "url" || k === "webhookUrl"
         ? maskUrl(v)
@@ -233,4 +237,67 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
       `Notified ${delivered} channel${delivered === 1 ? "" : "s"} (${kind.replace("_", " ")})`,
     );
   }
+}
+
+interface TelegramUpdate {
+  update_id: number;
+  message?: {
+    chat: { id: number; type: string; title?: string; first_name?: string; username?: string };
+    from?: { id: number; first_name?: string; username?: string; is_bot?: boolean };
+  };
+  my_chat_member?: {
+    chat: { id: number; type: string; title?: string; first_name?: string; username?: string };
+    from: { id: number; first_name?: string; username?: string; is_bot?: boolean };
+  };
+}
+
+export interface DetectedTelegramChat {
+  id: string;
+  type: "private" | "group";
+  name: string;
+  /** People seen in this chat, offered as the approvers for a group. */
+  members: { id: string; name: string }[];
+}
+
+/** Find chats that recently messaged the bot, so nobody has to look up chat IDs by hand. */
+export async function detectTelegramChats(botToken: string) {
+  let bot: { username?: string };
+  try {
+    bot = await telegramApi<{ username?: string }>(botToken, "getMe", {});
+  } catch (err) {
+    throw badRequest(`Telegram rejected the bot token: ${(err as Error).message}`);
+  }
+  let updates: TelegramUpdate[] = [];
+  try {
+    updates = await telegramApi<TelegramUpdate[]>(botToken, "getUpdates", {
+      allowed_updates: ["message", "my_chat_member"],
+      timeout: 0,
+    });
+  } catch (err) {
+    if (!/conflict/i.test((err as Error).message)) throw badRequest((err as Error).message);
+    // This bot is already connected (Hotfix is polling it), so updates aren't visible here.
+  }
+  const chats = new Map<string, DetectedTelegramChat>();
+  for (const u of updates) {
+    const m = u.message ?? u.my_chat_member;
+    if (!m) continue;
+    const id = String(m.chat.id);
+    const chat = chats.get(id) ?? {
+      id,
+      type: m.chat.type === "private" ? ("private" as const) : ("group" as const),
+      name:
+        m.chat.title ??
+        [m.chat.first_name, m.chat.username ? `@${m.chat.username}` : null]
+          .filter(Boolean)
+          .join(" "),
+      members: [],
+    };
+    if (m.from && !m.from.is_bot && !chat.members.some((x) => x.id === String(m.from!.id)))
+      chat.members.push({
+        id: String(m.from.id),
+        name: m.from.username ? `@${m.from.username}` : (m.from.first_name ?? String(m.from.id)),
+      });
+    chats.set(id, chat);
+  }
+  return { botUsername: bot.username ?? null, chats: [...chats.values()].reverse() };
 }

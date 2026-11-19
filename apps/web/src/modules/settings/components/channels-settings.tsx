@@ -34,6 +34,7 @@ import {
   useChannels,
   useCreateChannel,
   useDeleteChannel,
+  useDetectTelegramChats,
   useTestChannel,
   useUpdateChannel,
 } from "../hooks/use-settings";
@@ -55,6 +56,7 @@ function AddChannelDialog() {
   const [type, setType] = useState<ChannelType>("telegram");
   const [name, setName] = useState("");
   const [cfg, setCfg] = useState<Record<string, string>>({});
+  const [approvers, setApprovers] = useState<string[]>([]);
   const create = useCreateChannel();
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setCfg((c) => ({ ...c, [k]: e.target.value }));
@@ -66,7 +68,11 @@ function AddChannelDialog() {
       name: name || META[type].label,
       config:
         type === "telegram"
-          ? { botToken: cfg.botToken ?? "", chatId: cfg.chatId ?? "" }
+          ? {
+              botToken: cfg.botToken ?? "",
+              chatId: cfg.chatId ?? "",
+              allowedUserIds: cfg.chatId?.startsWith("-") ? approvers : undefined,
+            }
           : type === "webhook"
             ? { url: cfg.url ?? "", secret: cfg.secret || undefined }
             : { webhookUrl: cfg.webhookUrl ?? "" },
@@ -75,6 +81,7 @@ function AddChannelDialog() {
       onSuccess: () => {
         setOpen(false);
         setCfg({});
+        setApprovers([]);
         setName("");
       },
     });
@@ -155,29 +162,13 @@ function AddChannelDialog() {
                     , send <code className="font-mono">/newbot</code>, and paste the token.
                   </FieldDescription>
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor="ch-chat">Chat ID</FieldLabel>
-                  <Input
-                    id="ch-chat"
-                    className="font-mono"
-                    placeholder="123456789 or -100…"
-                    value={cfg.chatId ?? ""}
-                    onChange={set("chatId")}
-                  />
-                  <FieldDescription>
-                    Send <code className="font-mono">/start</code> to your bot, then get your ID
-                    from{" "}
-                    <a
-                      href="https://t.me/userinfobot"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-mint"
-                    >
-                      @userinfobot
-                    </a>
-                    . For a group, add the bot and use the group ID.
-                  </FieldDescription>
-                </Field>
+                <TelegramChatPicker
+                  botToken={cfg.botToken ?? ""}
+                  chatId={cfg.chatId ?? ""}
+                  onChatId={(chatId) => setCfg((c) => ({ ...c, chatId }))}
+                  approvers={approvers}
+                  onApprovers={setApprovers}
+                />
               </>
             )}
             {(type === "slack" || type === "discord") && (
@@ -325,5 +316,122 @@ export function ChannelsSettings() {
         </div>
       )}
     </SettingsCard>
+  );
+}
+
+/** Finds the chat after the user sends /start, instead of asking them to look up IDs. */
+function TelegramChatPicker({
+  botToken,
+  chatId,
+  onChatId,
+  approvers,
+  onApprovers,
+}: {
+  botToken: string;
+  chatId: string;
+  onChatId: (id: string) => void;
+  approvers: string[];
+  onApprovers: (ids: string[]) => void;
+}) {
+  const detect = useDetectTelegramChats();
+  const bot = detect.data?.botUsername;
+  const chats = detect.data?.chats ?? [];
+  const selected = chats.find((c) => c.id === chatId);
+  const isGroup = chatId.startsWith("-");
+
+  return (
+    <Field>
+      <FieldLabel>Chat</FieldLabel>
+      <FieldDescription>
+        Send <code className="font-mono">/start</code> to your bot
+        {bot ? (
+          <>
+            {" "}
+            (
+            <a href={`https://t.me/${bot}`} target="_blank" rel="noreferrer" className="text-mint">
+              @{bot}
+            </a>
+            )
+          </>
+        ) : null}
+        , or add it to a group and say hi there. Then find the chat.
+      </FieldDescription>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={botToken.length < 10 || detect.isPending}
+          onClick={() => detect.mutate(botToken)}
+        >
+          {detect.isPending && <Spinner />} Find my chat
+        </Button>
+        {detect.isSuccess && chats.length === 0 && (
+          <span className="text-xs text-muted-foreground">
+            No messages yet. Send /start, then try again.
+          </span>
+        )}
+      </div>
+      {detect.isError && <p className="text-xs text-destructive">{errorMessage(detect.error)}</p>}
+      {chats.length > 0 && (
+        <div className="grid gap-1.5">
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => {
+                onChatId(c.id);
+                onApprovers(c.type === "group" ? c.members.map((m) => m.id) : []);
+              }}
+              className={cn(
+                "flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-2 text-left text-sm shadow-[0_0_0_1px_rgb(255_255_255/0.05)] hover:bg-muted",
+                c.id === chatId && "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
+              )}
+            >
+              <span>{c.name || c.id}</span>
+              <span className="text-xs text-faint">
+                {c.type === "group" ? "Group" : "Private chat"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {isGroup && (
+        <div className="grid gap-1.5">
+          <span className="text-xs text-muted-foreground">
+            Who can tap Merge in this group (everyone else gets “not allowed”):
+          </span>
+          {(selected?.members ?? []).map((m) => (
+            <label key={m.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={approvers.includes(m.id)}
+                onChange={(e) =>
+                  onApprovers(
+                    e.target.checked ? [...approvers, m.id] : approvers.filter((x) => x !== m.id),
+                  )
+                }
+              />
+              {m.name}
+            </label>
+          ))}
+          {(selected?.members.length ?? 0) === 0 && (
+            <span className="text-xs text-faint">
+              Nobody has spoken in the group yet. Ask approvers to say hi, then find the chat again.
+            </span>
+          )}
+        </div>
+      )}
+      <details className="text-xs text-faint">
+        <summary className="cursor-pointer">Enter the chat ID manually</summary>
+        <Input
+          id="ch-chat"
+          className="mt-2 font-mono"
+          placeholder="123456789 or -100…"
+          value={chatId}
+          onChange={(e) => onChatId(e.target.value)}
+        />
+      </details>
+    </Field>
   );
 }

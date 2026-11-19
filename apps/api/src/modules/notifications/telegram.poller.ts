@@ -3,7 +3,7 @@ import { decryptJson } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
 import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
 import { setIncidentStatus } from "../incidents/incidents.service";
-import { type TelegramConfig, telegramApi } from "./senders/telegram";
+import { canActInTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
 
 interface CallbackQuery {
   id: string;
@@ -35,14 +35,30 @@ export function startTelegramPoller(): () => void {
     const channels = await prisma.notificationChannel.findMany({
       where: { type: "telegram", enabled: true },
     });
-    const channel = channels.find((c) => {
+    let config: TelegramConfig | null = null;
+    let channel: (typeof channels)[number] | null = null;
+    for (const c of channels) {
       const cfg = decryptJson<TelegramConfig>(c.configEnc);
-      return cfg.botToken === botToken && String(cfg.chatId) === chatId;
-    });
-    if (!channel || !id) {
+      if (cfg.botToken === botToken && String(cfg.chatId) === chatId) {
+        config = cfg;
+        channel = c;
+        break;
+      }
+    }
+    if (!channel || !config || !id) {
       await telegramApi(botToken, "answerCallbackQuery", {
         callback_query_id: query.id,
         text: "Not allowed",
+      });
+      return;
+    }
+    const userId = String(query.from.id);
+    if (!canActInTelegram(config, chatId, userId)) {
+      logger.warn("telegram action from a user who is not allowed", { chatId, userId });
+      await telegramApi(botToken, "answerCallbackQuery", {
+        callback_query_id: query.id,
+        text: `You're not allowed to approve fixes here. Ask the owner to add your Telegram ID (${userId}) in Hotfix → Notifications.`,
+        show_alert: true,
       });
       return;
     }

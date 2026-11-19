@@ -23,6 +23,8 @@ export interface NotificationMessage {
   subtitle: string;
   sections: { label: string; text: string }[];
   footer: string | null;
+  /** The actual change (trimmed unified diff), so people approve code, not a summary. */
+  diff: string | null;
   buttons: NotificationButton[];
   incidentUrl: string;
   prUrl: string | null;
@@ -58,6 +60,7 @@ export function buildMessage(input: {
       subtitle: "You'll get root causes and one-tap merge buttons here.",
       sections: [],
       footer: null,
+      diff: null,
       buttons: [],
       incidentUrl: appUrl,
       prUrl: null,
@@ -151,9 +154,27 @@ export function buildMessage(input: {
     subtitle,
     sections,
     footer,
+    diff:
+      fix && fix.status !== "dismissed" && kind !== "merged" ? compactDiff(fix.diff ?? "") : null,
     buttons,
     incidentUrl,
     prUrl,
     color,
   };
+}
+
+/** Changed lines with file names and a little context, capped for chat apps. */
+export function compactDiff(diff: string, maxLines = 40): string | null {
+  const out: string[] = [];
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++ ")) out.push(`# ${line.slice(4).replace(/^b\//, "")}`);
+    else if (line.startsWith("--- ") || line.startsWith("Index:") || line.startsWith("diff "))
+      continue;
+    else if (line.startsWith("@@")) out.push("…");
+    else if (line !== "") out.push(line);
+  }
+  if (out.length === 0) return null;
+  if (out.length > maxLines)
+    return `${out.slice(0, maxLines).join("\n")}\n… ${out.length - maxLines} more lines, see the PR`;
+  return out.join("\n");
 }

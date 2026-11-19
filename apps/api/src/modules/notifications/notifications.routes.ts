@@ -1,5 +1,6 @@
 import { createChannelSchema, updateChannelSchema } from "@hotfix/shared";
 import { Router } from "express";
+import { z } from "zod";
 import { param, parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
 import * as notifications from "./notifications.service";
@@ -9,6 +10,11 @@ channelsRouter.use(requireAuth);
 
 channelsRouter.get("/", async (req, res) => {
   res.json({ channels: await notifications.listChannels(workspaceId(req)) });
+});
+
+channelsRouter.post("/telegram/detect", async (req, res) => {
+  const { botToken } = parseBody(z.object({ botToken: z.string().trim().min(10) }), req);
+  res.json(await notifications.detectTelegramChats(botToken));
 });
 
 channelsRouter.post("/", async (req, res) => {

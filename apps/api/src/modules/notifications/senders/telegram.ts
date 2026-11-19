@@ -4,6 +4,16 @@ import type { NotificationMessage } from "../message";
 export interface TelegramConfig {
   botToken: string;
   chatId: string;
+  allowedUserIds?: string[];
+}
+
+/**
+ * Who may press action buttons. Private chat: only the person the bot talks to.
+ * Group chat: only listed user IDs, so being in the group is not enough to merge to production.
+ */
+export function canActInTelegram(config: TelegramConfig, chatId: string, userId: string): boolean {
+  if (!chatId.startsWith("-")) return chatId === userId;
+  return (config.allowedUserIds ?? []).includes(userId);
 }
 
 export class TelegramError extends Error {}
@@ -49,6 +59,12 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
     `<i>${esc(msg.subtitle)}</i>`,
   ];
   for (const s of msg.sections) lines.push("", `<b>${esc(s.label)}</b>`, md(s.text));
+  if (msg.diff)
+    lines.push(
+      "",
+      "<b>Change</b>",
+      `<pre><code class="language-diff">${esc(msg.diff.slice(0, 1800))}</code></pre>`,
+    );
   if (msg.footer) lines.push("", `<code>${esc(msg.footer)}</code>`);
   // Telegram rejects non-public URLs in buttons, so fall back to a text link for localhost.
   if (!isPublicAppUrl) lines.push("", `${esc(msg.incidentUrl)}`);

@@ -14,6 +14,7 @@ export async function sendWebhook(
     subtitle: msg.subtitle,
     sections: msg.sections,
     footer: msg.footer,
+    diff: msg.diff,
     links: { incident: msg.incidentUrl, pr: msg.prUrl, actions: msg.buttons.filter((b) => b.url) },
     ...extra,
     sentAt: new Date().toISOString(),

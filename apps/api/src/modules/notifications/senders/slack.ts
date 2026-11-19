@@ -18,6 +18,14 @@ export function renderSlack(msg: NotificationMessage) {
       text: { type: "mrkdwn", text: `*${s.label}*\n${s.text.slice(0, 2900)}` },
     });
   }
+  if (msg.diff)
+    blocks.push({
+      type: "section",
+      text: {
+        type: "mrkdwn",
+        text: `*Change*\n\`\`\`${msg.diff.replace(/```/g, "ʼʼʼ").slice(0, 2800)}\`\`\``,
+      },
+    });
   if (msg.footer)
     blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `\`${msg.footer}\`` }] });
   const buttons = msg.buttons
