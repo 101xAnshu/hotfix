@@ -1,48 +1,44 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** Pixel "+" mark — a bandage for prod. */
+/**
+ * The Hotfix mark: a pixel "H" whose crossbar is a "+", drawn in three mint
+ * shades with stepped corners. `d` = dark edge, `m` = leg, `p` = plus.
+ */
+export const MARK = [
+  ".mm....mm.",
+  "dmm....mmd",
+  "dmm.pp.mmd",
+  "dmm.pp.mmd",
+  "dmmppppmmd",
+  "dmmppppmmd",
+  "dmm.pp.mmd",
+  "dmm.pp.mmd",
+  "dmm....mmd",
+  ".mm....mm.",
+] as const;
+
+export const MARK_COLORS: Record<string, string> = {
+  d: "#0f8f5c",
+  m: "#33e29a",
+  p: "#b4f7da",
+};
+
 export function LogoMark({ className }: { className?: string }) {
-  const cells = [
-    [2, 0],
-    [3, 0],
-    [2, 1],
-    [3, 1],
-    [0, 2],
-    [1, 2],
-    [2, 2],
-    [3, 2],
-    [4, 2],
-    [5, 2],
-    [0, 3],
-    [1, 3],
-    [2, 3],
-    [3, 3],
-    [4, 3],
-    [5, 3],
-    [2, 4],
-    [3, 4],
-    [2, 5],
-    [3, 5],
-  ];
   return (
     <svg
-      viewBox="0 0 6 6"
-      className={cn("size-6 text-mint", className)}
+      viewBox="0 0 10 10"
+      className={cn("size-6", className)}
       aria-hidden
       shapeRendering="crispEdges"
     >
-      {cells.map(([x, y]) => (
-        <rect
-          key={`${x}-${y}`}
-          x={x}
-          y={y}
-          width="1"
-          height="1"
-          fill="currentColor"
-          opacity={(x + y) % 3 === 0 ? 0.7 : 1}
-        />
-      ))}
+      {MARK.flatMap((row, y) =>
+        [...row].map((c, x) =>
+          c === "." ? null : (
+            <rect key={`${x}-${y}`} x={x} y={y} width="1.02" height="1.02" fill={MARK_COLORS[c]} />
+          ),
+        ),
+      )}
     </svg>
   );
 }
