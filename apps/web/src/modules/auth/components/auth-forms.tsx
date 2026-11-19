@@ -6,6 +6,7 @@ import { ArrowRightIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
+import { LogoMark } from "@/components/common/logo";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -14,12 +15,37 @@ import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
 import { useAuthConfig, useLogin, useSignup } from "../hooks/use-auth";
 
-function Heading({ title, subtitle }: { title: string; subtitle: React.ReactNode }) {
+function Heading({ lead, subtitle }: { lead: string; subtitle?: React.ReactNode }) {
   return (
-    <div className="mb-8">
-      <h1 className="t-20 font-medium">{title}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
+    <div className="mb-9 flex flex-col items-center text-center">
+      <Link
+        href="/"
+        aria-label="Hotfix home"
+        className="flex size-16 items-center justify-center rounded-2xl bg-[#3eeba3] shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.15),0_0_48px_rgb(62_235_163/0.35)]"
+      >
+        <LogoMark className="size-8 text-[#03140c]" />
+      </Link>
+      <h1 className="mt-8 text-[32px] leading-tight font-medium tracking-[-0.035em] sm:text-[36px]">
+        {lead}
+        <span className="mt-1.5 block">
+          <span className="inline-block border-l-[3px] border-[#3eeba3] bg-[linear-gradient(90deg,rgb(62_235_163/0.18),rgb(62_235_163/0.04))] px-3 font-pixel text-[38px] font-normal tracking-[-0.02em] text-[#3eeba3] sm:text-[44px]">
+            Hotfix
+          </span>
+        </span>
+      </h1>
+      {subtitle && <p className="mt-5 text-sm text-muted-foreground">{subtitle}</p>}
     </div>
+  );
+}
+
+function SwitchLink({ text, href, label }: { text: string; href: string; label: string }) {
+  return (
+    <p className="mt-6 text-center text-sm text-muted-foreground">
+      {text}{" "}
+      <Link href={href} className="font-medium text-foreground hover:text-mint">
+        {label}
+      </Link>
+    </p>
   );
 }
 
@@ -34,17 +60,7 @@ export function LoginForm() {
 
   return (
     <>
-      <Heading
-        title="Welcome back"
-        subtitle={
-          <>
-            New here?{" "}
-            <Link href="/signup" className="text-mint hover:underline">
-              Create an account
-            </Link>
-          </>
-        }
-      />
+      <Heading lead="Welcome back to" />
       <form onSubmit={form.handleSubmit((v) => login.mutate(v))} noValidate>
         <FieldGroup>
           {login.isError && (
@@ -55,6 +71,7 @@ export function LoginForm() {
           <Field data-invalid={!!errors.email}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
             <Input
+              className="h-11 bg-[#0d1018]"
               id="email"
               type="email"
               autoComplete="email"
@@ -67,6 +84,7 @@ export function LoginForm() {
           <Field data-invalid={!!errors.password}>
             <FieldLabel htmlFor="password">Password</FieldLabel>
             <Input
+              className="h-11 bg-[#0d1018]"
               id="password"
               type="password"
               autoComplete="current-password"
@@ -75,11 +93,12 @@ export function LoginForm() {
             />
             <FieldError errors={[errors.password]} />
           </Field>
-          <Button type="submit" size="lg" disabled={login.isPending} className="w-full">
+          <Button type="submit" size="lg" disabled={login.isPending} className="mt-1 h-11 w-full">
             {login.isPending ? <Spinner /> : null} Sign in <ArrowRightIcon data-icon="inline-end" />
           </Button>
         </FieldGroup>
       </form>
+      <SwitchLink text="New here?" href="/signup" label="Create an account" />
     </>
   );
 }
@@ -97,8 +116,8 @@ export function SignupForm() {
     return (
       <>
         <Heading
-          title="Sign-ups are closed"
-          subtitle="This Hotfix instance is private. Ask the owner for access."
+          lead="Sign-ups are closed on"
+          subtitle="This instance is private. Ask the owner for access."
         />
         <Button asChild variant="outline" className="w-full">
           <Link href="/login">Back to sign in</Link>
@@ -109,17 +128,7 @@ export function SignupForm() {
 
   return (
     <>
-      <Heading
-        title="Create your instance"
-        subtitle={
-          <>
-            Already have an account?{" "}
-            <Link href="/login" className="text-mint hover:underline">
-              Sign in
-            </Link>
-          </>
-        }
-      />
+      <Heading lead="Welcome to" subtitle="Create the first account to own this instance." />
       <form onSubmit={form.handleSubmit((v) => signup.mutate(v))} noValidate>
         <FieldGroup>
           {signup.isError && (
@@ -130,6 +139,7 @@ export function SignupForm() {
           <Field data-invalid={!!errors.name}>
             <FieldLabel htmlFor="name">Name</FieldLabel>
             <Input
+              className="h-11 bg-[#0d1018]"
               id="name"
               autoComplete="name"
               autoFocus
@@ -141,6 +151,7 @@ export function SignupForm() {
           <Field data-invalid={!!errors.email}>
             <FieldLabel htmlFor="email">Email</FieldLabel>
             <Input
+              className="h-11 bg-[#0d1018]"
               id="email"
               type="email"
               autoComplete="email"
@@ -152,6 +163,7 @@ export function SignupForm() {
           <Field data-invalid={!!errors.password}>
             <FieldLabel htmlFor="password">Password</FieldLabel>
             <Input
+              className="h-11 bg-[#0d1018]"
               id="password"
               type="password"
               autoComplete="new-password"
@@ -160,15 +172,13 @@ export function SignupForm() {
             />
             <FieldError errors={[errors.password]} />
           </Field>
-          <Button type="submit" size="lg" disabled={signup.isPending} className="w-full">
+          <Button type="submit" size="lg" disabled={signup.isPending} className="mt-1 h-11 w-full">
             {signup.isPending ? <Spinner /> : null} Create account{" "}
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
-          <p className="text-center text-xs text-faint">
-            The first account on an instance becomes its owner.
-          </p>
         </FieldGroup>
       </form>
+      <SwitchLink text="Already have an account?" href="/login" label="Log in" />
     </>
   );
 }
