@@ -228,11 +228,12 @@
 }
 .px-panel {
   background: #ebebe6;
+  /* same 1px ink outline + 5px hard shadow as .px-card, bevel inside */
   box-shadow:
-    inset 3px 3px 0 0 #ffffff,
-    inset -3px -3px 0 0 #b9b9b2,
-    0 0 0 2px #0c0c0e,
-    8px 8px 0 2px #0c0c0e;
+    inset 0 0 0 1px #0c0c0e,
+    inset 4px 4px 0 0 #ffffff,
+    inset -4px -4px 0 0 #c9c9c3,
+    5px 5px 0 0 #0c0c0e;
 }
 
 @keyframes hf-cart {
