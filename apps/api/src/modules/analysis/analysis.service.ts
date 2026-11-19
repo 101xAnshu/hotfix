@@ -18,6 +18,7 @@ import { getSecrets } from "../settings/settings.service";
 import { buildRepoContext, type RepoContext } from "./context";
 import { evidenceSummary, UNVERIFIED_CONFIDENCE_CAP, verifyEvidence } from "./evidence";
 import { buildRepairPrompt, buildUserPrompt, SYSTEM_PROMPT } from "./prompt";
+import { introducedSyntaxErrors } from "./syntax";
 
 const LINE_PREFIX = /^\s*\d+\| ?/;
 
@@ -32,6 +33,8 @@ export function stripLineNumbers(text: string): string {
 export interface ValidatedFix {
   edits: FileEdit[];
   diff: string;
+  /** Changed files whose syntax Hotfix can't parse (e.g. Python, Go). */
+  syntaxUnchecked: string[];
 }
 
 /** Try to apply the model's edits to the real file contents. Returns per-edit errors on failure. */
@@ -71,7 +74,14 @@ export async function validateEdits(
           `The patch changes ${size} lines; keep it under ${MAX_CHANGED_LINES} and fix only the root cause`,
         ],
       };
-    return { ok: true, fix: { edits: cleaned, diff } };
+    // Parse every patched file. Nothing is executed.
+    const syntax = introducedSyntaxErrors(patched);
+    if (syntax.errors.length)
+      return {
+        ok: false,
+        errors: syntax.errors.map((e) => `The patched code doesn't parse: ${e}`),
+      };
+    return { ok: true, fix: { edits: cleaned, diff, syntaxUnchecked: syntax.unchecked } };
   } catch (err) {
     if (err instanceof PatchError) return { ok: false, errors: [err.message] };
     throw err;
@@ -243,8 +253,14 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         fix = check.fix;
         trace.push({
           kind: "check",
-          label: "Patch applies cleanly and passes the safety policy",
-          detail: `${changedLines(fix.diff)} changed lines in ${new Set(fix.edits.map((e) => e.path)).size} file(s)`,
+          label: fix.syntaxUnchecked.length
+            ? "Patch applies cleanly and passes the safety policy"
+            : "Patch applies cleanly, parses, and passes the safety policy",
+          detail: `${changedLines(fix.diff)} changed lines in ${new Set(fix.edits.map((e) => e.path)).size} file(s)${
+            fix.syntaxUnchecked.length
+              ? `; syntax not checked for ${fix.syntaxUnchecked.join(", ")}`
+              : ""
+          }`,
         });
       } else if (diagnosis.fix)
         fixNotes.push(
