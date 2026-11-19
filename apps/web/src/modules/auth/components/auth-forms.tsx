@@ -17,7 +17,7 @@ import { useAuthConfig, useLogin, useSignup } from "../hooks/use-auth";
 function Heading({ title, subtitle }: { title: string; subtitle: React.ReactNode }) {
   return (
     <div className="mb-8">
-      <h1 className="heading-section text-[32px]">{title}</h1>
+      <h1 className="t-20 font-medium">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{subtitle}</p>
     </div>
   );

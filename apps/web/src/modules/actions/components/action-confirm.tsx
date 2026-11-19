@@ -33,7 +33,7 @@ export function ActionConfirm() {
       <div className="mb-8">
         <Logo />
       </div>
-      <div className="w-full max-w-lg border border-border-strong bg-background p-6 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
+      <div className="w-full max-w-lg surface-raised rounded-xl bg-card p-6">
         {link.isLoading ? (
           <div className="space-y-3">
             <Skeleton className="h-5 w-1/3" />
@@ -55,7 +55,7 @@ export function ActionConfirm() {
               <SeverityBadge severity={action.incident.severity} />
               <StageBadge stage={action.incident.stage} />
             </div>
-            <h1 className="heading-section mt-3 text-[22px]">{action.incident.title}</h1>
+            <h1 className="t-20 mt-3 font-medium">{action.incident.title}</h1>
             <p className="mt-1 font-mono text-xs text-faint">
               {action.incident.projectName} · {action.incident.occurrences} events
             </p>

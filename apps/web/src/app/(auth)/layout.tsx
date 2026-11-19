@@ -17,7 +17,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         <HeartbeatArt className="absolute inset-x-0 top-[18%] h-[360px] w-full" />
         <div className="absolute inset-0 bg-dots opacity-50" />
         <div className="relative flex h-full flex-col justify-end p-12">
-          <div className="max-w-[460px] border border-border bg-background/90 p-5 backdrop-blur">
+          <div className="max-w-[460px] rounded-xl bg-card/90 p-5 shadow-[0_0_0_1px_rgb(255_255_255/0.06)] backdrop-blur">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <span className="size-1.5 rounded-full bg-mint shadow-[0_0_6px_var(--mint)]" /> HF-03K
               · resolved
