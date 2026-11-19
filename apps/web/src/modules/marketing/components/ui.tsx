@@ -67,13 +67,14 @@ export function SectionHead({
 }
 
 const CTA_BASE =
-  "press inline-flex h-10 shrink-0 items-center justify-center gap-2 px-4 text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "inline-flex h-10 shrink-0 items-center justify-center gap-2 px-4 text-[14px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,translate] duration-100 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:translate-x-[2px] active:translate-y-[2px]";
 
+/* Both variants share the same hard 3px pixel edge so they line up as a pair. */
 const CTA = {
   primary:
-    "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.35),inset_0_-2px_0_rgb(0_0_0/0.12)] hover:bg-[#3ae49c]",
+    "bg-primary text-primary-foreground shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),3px_3px_0_0_var(--cta-edge)] hover:bg-[#3ae49c] active:shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),1px_1px_0_0_var(--cta-edge)]",
   secondary:
-    "bg-foreground/[0.05] text-foreground shadow-[inset_0_0_0_1px_var(--border-strong)] hover:bg-foreground/[0.08]",
+    "bg-card text-foreground shadow-[inset_0_0_0_1px_var(--border-strong),3px_3px_0_0_var(--cta-edge)] hover:bg-muted active:shadow-[inset_0_0_0_1px_var(--border-strong),1px_1px_0_0_var(--cta-edge)]",
 } as const;
 
 export function Cta({

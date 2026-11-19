@@ -156,6 +156,13 @@
   color-scheme: light;
   color: var(--foreground);
 }
+.marketing {
+  --cta-edge: #0c0c0e;
+}
+.marketing .night,
+.marketing .ink {
+  --cta-edge: #000000;
+}
 .marketing .ink {
   --background: #09090a;
   --foreground: #f3f3f4;
@@ -220,12 +227,6 @@
     0 0 0 2px #0c0c0e,
     8px 8px 0 2px #0c0c0e;
 }
-.night .px-slot {
-  background: #0e1527;
-  box-shadow:
-    inset 2px 2px 0 0 #04070f,
-    inset -2px -2px 0 0 #26314f;
-}
 
 @keyframes hf-cart {
   0% {
@@ -239,12 +240,18 @@
     opacity: 1;
   }
   100% {
-    transform: translate(-70px, 40px);
+    transform: translate(72px, 41.6px);
     opacity: 0;
   }
 }
 .hf-cart {
-  animation: hf-cart 4.5s steps(18, end) infinite;
+  animation: hf-cart 3.6s steps(16, end) infinite;
+}
+.hf-delay-1 {
+  animation-delay: -1.2s;
+}
+.hf-delay-2 {
+  animation-delay: -2.4s;
 }
 
 @keyframes hf-ember {
