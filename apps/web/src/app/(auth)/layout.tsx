@@ -1,5 +1,5 @@
 import { Logo } from "@/components/common/logo";
-import { HeroScene } from "@/modules/marketing/components/iso/scenes";
+import { IslandScene } from "@/modules/marketing/components/iso/scenes";
 
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
@@ -14,7 +14,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
         </p>
       </main>
       <aside className="relative hidden overflow-hidden border-l border-border bg-surface lg:block">
-        <HeroScene className="absolute inset-x-0 top-[12%] mx-auto max-w-[640px] px-8" />
+        <IslandScene className="absolute inset-x-0 top-[12%] mx-auto max-w-[640px] px-8" />
         <div className="relative flex h-full flex-col justify-end p-12">
           <div className="max-w-[460px] rounded-xl bg-card/90 p-5 shadow-[0_0_0_1px_rgb(255_255_255/0.06)] backdrop-blur">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
