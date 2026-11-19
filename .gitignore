@@ -11,3 +11,7 @@ coverage
 .DS_Store
 packages/db/src/generated
 .hotfixrc
+
+# local agent tooling
+.claude/
+skills-lock.json
