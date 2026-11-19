@@ -15,7 +15,8 @@ COPY apps/web ./apps/web
 # /api/* is proxied to the API. Rewrites are resolved at build time for standalone output.
 ARG API_INTERNAL_URL=http://api:4000
 ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_TELEMETRY_DISABLED=1
-RUN cd apps/web && bun run build
+# public/ may be empty, and git does not keep empty folders.
+RUN mkdir -p apps/web/public && cd apps/web && bun run build
 
 FROM node:22-alpine AS runner
 WORKDIR /app
