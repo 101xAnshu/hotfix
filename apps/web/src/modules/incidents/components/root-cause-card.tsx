@@ -73,8 +73,9 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
         </div>
       ) : !a ? (
         <div className="p-4 text-sm text-muted-foreground">
-          Not analyzed yet. Hotfix analyzes new incidents automatically when “Auto-analyze” is on
-          for the project.
+          {incident.kind === "error"
+            ? "Not analyzed yet. Hotfix analyzes new incidents automatically when “Auto-analyze” is on for the project."
+            : "Detected from request metrics. Hotfix diagnoses these on its own when they follow a deploy; use Re-analyze to ask it now."}
         </div>
       ) : a.status === "failed" ? (
         <div className="space-y-3 p-4">

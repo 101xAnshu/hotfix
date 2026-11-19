@@ -8,6 +8,7 @@ import type {
   IncidentStatus,
   IncidentSummaryDTO,
   Paginated,
+  RouteMetricPointDTO,
 } from "@hotfix/shared";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -148,4 +149,29 @@ export function useAgentPrompt(id: string, enabled: boolean) {
     enabled,
     staleTime: 30_000,
   });
+}
+
+/** Per-5-minute traffic on a spike/slow incident's route. */
+export function useIncidentMetrics(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...qk.incident(id), "metrics"],
+    queryFn: () =>
+      api.get<{ route: string | null; points: RouteMetricPointDTO[] }>(`/incidents/${id}/metrics`),
+    enabled,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useMuteRoute(id: string) {
+  const qc = useQueryClient();
+  const m = useIncidentMutation(
+    id,
+    () => api.post(`/incidents/${id}/mute-route`),
+    "Route muted. No more spike or slowdown alerts for it.",
+  );
+  return {
+    ...m,
+    mutate: () =>
+      m.mutate(undefined, { onSuccess: () => qc.invalidateQueries({ queryKey: ["projects"] }) }),
+  };
 }

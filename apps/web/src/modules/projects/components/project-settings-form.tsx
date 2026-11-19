@@ -1,7 +1,7 @@
 "use client";
 
-import type { ProjectDTO, UpdateProjectInput } from "@hotfix/shared";
-import { ArrowsClockwiseIcon, TrashIcon } from "@phosphor-icons/react";
+import type { AlertSensitivity, ProjectDTO, UpdateProjectInput } from "@hotfix/shared";
+import { ArrowsClockwiseIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDeleteProject, useRotateIngestKey, useUpdateProject } from "../hooks/use-projects";
 
 function Section({
@@ -80,6 +81,12 @@ function ToggleRow({
     </Field>
   );
 }
+
+const SENSITIVITY_HELP: Record<AlertSensitivity, string> = {
+  low: "Only big jumps: 5× the usual error rate, or 3× slower.",
+  normal: "3× the usual error rate with at least 20 errors, or 2× slower for 10 minutes.",
+  high: "Early warning: 2× the usual error rate, or 1.5× slower. Expect more alerts.",
+};
 
 export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
   const router = useRouter();
@@ -152,6 +159,57 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
           checked={project.draftPr}
           onChange={(v) => toggle({ draftPr: v })}
         />
+      </Section>
+
+      <Section
+        title="Alerts"
+        description="Hotfix also watches every route for error-rate spikes and slowdowns, compared with what's normal for that route at that time of day."
+      >
+        <Field>
+          <FieldLabel>Alert sensitivity</FieldLabel>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={project.alertSensitivity}
+            onValueChange={(v) => v && toggle({ alertSensitivity: v as AlertSensitivity })}
+            className="w-full sm:w-auto"
+          >
+            {(["low", "normal", "high"] as const).map((v) => (
+              <ToggleGroupItem key={v} value={v} className="flex-1 px-4 capitalize sm:flex-none">
+                {v}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldDescription>{SENSITIVITY_HELP[project.alertSensitivity]}</FieldDescription>
+        </Field>
+        {project.mutedRoutes.length > 0 && (
+          <Field>
+            <FieldLabel>Muted routes</FieldLabel>
+            <ul className="flex flex-wrap gap-1.5">
+              {project.mutedRoutes.map((r) => (
+                <li
+                  key={r}
+                  className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] py-0.5 pr-0.5 pl-2 font-mono text-xs"
+                >
+                  {r}
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Unmute ${r}`}
+                    onClick={() =>
+                      toggle({ mutedRoutes: project.mutedRoutes.filter((x) => x !== r) })
+                    }
+                  >
+                    <XIcon />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <FieldDescription>
+              No spike or slowdown alerts for these. Errors with a stack trace still come through.
+            </FieldDescription>
+          </Field>
+        )}
       </Section>
 
       <form onSubmit={save}>

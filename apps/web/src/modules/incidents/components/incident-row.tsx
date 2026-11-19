@@ -1,6 +1,7 @@
 import type { IncidentSummaryDTO } from "@hotfix/shared";
 import { GitPullRequestIcon } from "@phosphor-icons/react";
 import Link from "next/link";
+import { Tag } from "@/components/app/primitives";
 import { compactNumber, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SeverityDot, StageBadge } from "./badges";
@@ -23,6 +24,11 @@ export function IncidentRow({
       <SeverityDot severity={incident.severity} />
       <div className="min-w-0">
         <div className="flex items-center gap-2">
+          {incident.kind !== "error" && (
+            <Tag tone={incident.kind === "spike" ? "red" : "amber"} className="shrink-0">
+              {incident.kind === "spike" ? "Spike" : "Slow"}
+            </Tag>
+          )}
           <span className="t-14 truncate font-medium text-foreground">{incident.title}</span>
         </div>
         <div className="t-12 mt-0.5 flex min-w-0 items-center gap-1.5 text-faint">

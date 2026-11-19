@@ -223,9 +223,10 @@ export function PixelChart({
             {labels.map((label, i) => (
               <span
                 key={`${label}-${i}`}
-                className="truncate text-center font-mono text-[10.5px] text-faint"
+                className="flex justify-center overflow-visible font-mono text-[10.5px] whitespace-nowrap text-faint"
                 style={{ width: blockWidth }}
               >
+                {/* Labels may be wider than a narrow bucket; only every Nth is shown. */}
                 {i % labelEvery === 0 ? label : ""}
               </span>
             ))}

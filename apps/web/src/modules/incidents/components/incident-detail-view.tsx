@@ -5,6 +5,7 @@ import {
   CheckCircleIcon,
   DotsThreeVerticalIcon,
   EyeSlashIcon,
+  SpeakerSlashIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
@@ -22,7 +23,12 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import { compactNumber, timeAgo } from "@/lib/format";
-import { useDeleteIncident, useIncident, useSetIncidentStatus } from "../hooks/use-incidents";
+import {
+  useDeleteIncident,
+  useIncident,
+  useMuteRoute,
+  useSetIncidentStatus,
+} from "../hooks/use-incidents";
 import { ActivityTimeline } from "./activity-timeline";
 import { AgentHandoff } from "./agent-handoff";
 import { SeverityBadge, StageBadge, StatusBadge } from "./badges";
@@ -31,6 +37,7 @@ import { FixCard } from "./fix-card";
 import { IncidentChat } from "./incident-chat";
 import { PipelineSteps } from "./pipeline-steps";
 import { RootCauseCard } from "./root-cause-card";
+import { RouteMetricsCard } from "./route-metrics-card";
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -46,6 +53,7 @@ export function IncidentDetailView() {
   const router = useRouter();
   const { data: incident, isLoading, error } = useIncident(id);
   const setStatus = useSetIncidentStatus(id);
+  const mute = useMuteRoute(id);
   const del = useDeleteIncident();
 
   if (isLoading) {
@@ -125,6 +133,11 @@ export function IncidentDetailView() {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {incident.kind !== "error" && incident.route && incident.status !== "ignored" && (
+                  <DropdownMenuItem onSelect={() => mute.mutate()}>
+                    <SpeakerSlashIcon /> Mute this route
+                  </DropdownMenuItem>
+                )}
                 {incident.status !== "ignored" && (
                   <DropdownMenuItem onSelect={() => setStatus.mutate("ignored")}>
                     <EyeSlashIcon /> Ignore future events
@@ -147,11 +160,12 @@ export function IncidentDetailView() {
 
       <div className="mx-auto grid w-full max-w-[1320px] gap-4 px-6 py-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
-          <PipelineSteps incident={incident} />
+          {incident.kind === "error" && <PipelineSteps incident={incident} />}
+          <RouteMetricsCard incident={incident} />
           <RootCauseCard incident={incident} />
           <FixCard incident={incident} />
           <IncidentChat incident={incident} />
-          <EventPanels incident={incident} />
+          {incident.kind === "error" && <EventPanels incident={incident} />}
         </div>
         <aside className="space-y-4">
           <section className="surface-card px-4 py-3">
