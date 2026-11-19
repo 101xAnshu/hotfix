@@ -34,8 +34,10 @@ const schema = z.object({
 export type Env = z.infer<typeof schema>;
 
 function load(): Env {
+  // docker compose passes unset variables as empty strings; treat those as unset.
+  const vars = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ""));
   const parsed = schema.safeParse({
-    ...process.env,
+    ...vars,
     // Treat unset booleans as their defaults rather than "false".
     ALLOW_SIGNUP: process.env.ALLOW_SIGNUP ?? "false",
     RUN_WORKER_IN_PROCESS: process.env.RUN_WORKER_IN_PROCESS ?? "true",
