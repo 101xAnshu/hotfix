@@ -27,8 +27,8 @@ export function Hero() {
             <span className="block">turned into fix PRs.</span>
           </h1>
           <p className="mt-5 max-w-[420px] text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-            Open-source AI that reads the stack trace, finds the root cause in your code and opens
-            the pull request. You review it and tap merge.
+            Hotfix reads the stack trace, finds the root cause in your code and opens the pull
+            request. You review it and tap merge.
           </p>
           <div className="mt-7 flex flex-wrap gap-2.5">
             <Cta href="/signup" arrow>

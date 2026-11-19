@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { IncidentReplay } from "./incident-replay";
 import { type IconName, PixelIcon } from "./pixel-icons";
-import { Container, Eyebrow } from "./ui";
+import { Container } from "./ui";
 
 const INGREDIENTS: Record<string, { label: string; body: string }> = {
   logs: { label: "Error events", body: "Every occurrence, grouped by fingerprint." },
@@ -75,8 +75,7 @@ export function Crafting() {
     <section id="how" className="bg-white py-28">
       <Container className="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div className="max-w-[460px]">
-          <Eyebrow>How it works</Eyebrow>
-          <h2 className="mt-4 text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
+          <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
             Every fix has a recipe.
           </h2>
           <p className="mt-5 text-[15.5px] leading-relaxed text-pretty text-muted-foreground">

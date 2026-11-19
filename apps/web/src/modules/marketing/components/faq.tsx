@@ -39,7 +39,6 @@ export function Faq() {
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <SectionHead
           align="left"
-          eyebrow="FAQ"
           title="Questions, answered."
           body="Anything else? Open an issue on GitHub. Real people answer."
         />

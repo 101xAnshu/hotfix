@@ -1,5 +1,5 @@
 import { type IconName, PixelIcon } from "./pixel-icons";
-import { Container, Eyebrow } from "./ui";
+import { Container } from "./ui";
 
 const ACHIEVEMENTS: { icon: IconName; title: string; body: string }[] = [
   {
@@ -40,8 +40,7 @@ export function Achievements() {
       <Container>
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-[520px]">
-            <Eyebrow>Features</Eyebrow>
-            <h2 className="mt-4 text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
+            <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
               Achievements you unlock in week one.
             </h2>
           </div>

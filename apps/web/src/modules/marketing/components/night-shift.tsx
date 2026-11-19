@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { BrandLogo, type BrandName } from "./brand-logo";
 import { type IconName, PixelIcon } from "./pixel-icons";
-import { Container, Eyebrow } from "./ui";
+import { Container } from "./ui";
 
 const STOPS: {
   t: string;
@@ -72,8 +72,7 @@ export function NightShift() {
       <Container>
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-[560px]">
-            <Eyebrow>The night shift</Eyebrow>
-            <h2 className="mt-4 text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
+            <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
               A few minutes you&apos;ll sleep through.
             </h2>
           </div>

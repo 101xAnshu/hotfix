@@ -1,7 +1,7 @@
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr";
 import { LogoMark } from "@/components/common/logo";
 import { BrandLogo } from "./brand-logo";
-import { Container, Eyebrow } from "./ui";
+import { Container } from "./ui";
 
 const BANDS = [
   "#0c1428",
@@ -126,8 +126,7 @@ export function Dawn() {
       <div className="bg-[linear-gradient(#fff3df,#ffffff_60%)] pt-20 pb-28">
         <Container className="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
           <div className="max-w-[500px]">
-            <Eyebrow className="text-[#c2554a]">07:40 · good morning</Eyebrow>
-            <h2 className="mt-4 text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
+            <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
               You wake up to one message, not forty.
             </h2>
             <p className="mt-5 text-[15.5px] leading-relaxed text-pretty text-muted-foreground">

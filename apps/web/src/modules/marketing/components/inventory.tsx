@@ -4,7 +4,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { BrandLogo, type BrandName } from "./brand-logo";
 import { type IconName, PixelIcon } from "./pixel-icons";
-import { Container, Eyebrow } from "./ui";
+import { Container } from "./ui";
 
 type Item = {
   icon: BrandName | Extract<IconName, "cli" | "http">;
@@ -154,8 +154,7 @@ export function Inventory() {
     <section id="integrations" className="bg-[#f4f4f2] py-28">
       <Container>
         <div className="mx-auto max-w-[620px] text-center">
-          <Eyebrow>Integrations</Eyebrow>
-          <h2 className="mt-4 text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
+          <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
             Everything you need is already in your inventory.
           </h2>
           <p className="mx-auto mt-5 max-w-[460px] text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
