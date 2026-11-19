@@ -1,10 +1,11 @@
 "use client";
 
-import { FolderIcon, GitBranchIcon, GithubLogoIcon } from "@phosphor-icons/react";
+import { FolderIcon, GitBranchIcon, GithubLogoIcon, PlusIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Tag } from "@/components/app/primitives";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
+import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyContent,
@@ -51,7 +52,10 @@ export function ProjectsView() {
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <CreateProjectDialog open={isNew} onOpenChange={setNew} />
+              {/* Opens the header's dialog; a second dialog here would stack on top of it. */}
+              <Button size="sm" onClick={() => setNew(true)}>
+                <PlusIcon /> New project
+              </Button>
             </EmptyContent>
           </Empty>
         ) : (
