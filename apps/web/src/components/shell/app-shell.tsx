@@ -16,10 +16,10 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
-import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { qk } from "@/lib/query-keys";
 import { useHydrated } from "@/lib/use-hydrated";
+import { useOverview } from "@/modules/overview/hooks/use-overview";
 import { useUiStore } from "@/stores/ui-store";
 import { AppSidebar } from "./app-sidebar";
 import { CommandMenu } from "./command-menu";
@@ -43,11 +43,23 @@ function SegmentLabel({ parent, part }: { parent?: string; part: string }) {
   return <>{part.length > 12 ? `${part.slice(0, 8)}…` : part}</>;
 }
 
+/** Shown only while Hotfix is actively working on something. */
+function LiveTag() {
+  const { data } = useOverview();
+  if (!data?.workingCount) return null;
+  return (
+    <span className="inline-flex h-[22px] items-center gap-1.5 rounded-md bg-mint/10 px-1.5 text-[11.5px] font-medium text-mint">
+      <span className="size-1.5 animate-pulse rounded-full bg-mint" />
+      Live
+    </span>
+  );
+}
+
 function Crumbs() {
   const parts = usePathname().split("/").filter(Boolean);
   return (
     <Breadcrumb>
-      <BreadcrumbList className="text-[13px]">
+      <BreadcrumbList className="gap-1.5 text-[13.5px] sm:gap-1.5">
         {parts.map((part, i) => {
           const href = `/${parts.slice(0, i + 1).join("/")}`;
           const label = <SegmentLabel parent={parts[i - 1]} part={part} />;
@@ -57,9 +69,9 @@ function Crumbs() {
               {i > 0 && <BreadcrumbSeparator />}
               <BreadcrumbItem>
                 {last ? (
-                  <BreadcrumbPage>{label}</BreadcrumbPage>
+                  <BreadcrumbPage className="font-medium">{label}</BreadcrumbPage>
                 ) : (
-                  <BreadcrumbLink asChild>
+                  <BreadcrumbLink asChild className="text-faint hover:text-foreground">
                     <Link href={href}>{label}</Link>
                   </BreadcrumbLink>
                 )}
@@ -81,24 +93,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="h-5!" />
-          <Crumbs />
-          <div className="ml-auto flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
+        <header className="sticky top-0 z-20 flex h-[52px] shrink-0 items-center gap-2 border-b border-border/70 bg-background/85 px-3 backdrop-blur-xl">
+          <SidebarTrigger className="size-8 rounded-lg text-faint hover:text-foreground" />
+          <span className="h-4 w-px bg-border" aria-hidden />
+          <div className="ml-1 flex min-w-0 items-center gap-2.5">
+            <Crumbs />
+            <LiveTag />
+          </div>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button
+              type="button"
               onClick={() => setCommandOpen(true)}
-              className="hidden w-64 justify-start text-muted-foreground normal-case sm:inline-flex"
+              className="press hidden h-8 w-60 items-center gap-2 rounded-lg bg-white/[0.04] px-2.5 text-[13px] text-faint shadow-[0_0_0_1px_rgb(255_255_255/0.06)] hover:bg-white/[0.06] hover:text-muted-foreground sm:flex"
             >
-              <MagnifyingGlassIcon />
-              <span className="font-sans text-[13px] tracking-normal">Search…</span>
+              <MagnifyingGlassIcon className="size-4" />
+              <span>Search incidents…</span>
               <Kbd className="ml-auto">⌘K</Kbd>
-            </Button>
+            </button>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
               onClick={() => setCommandOpen(true)}
               className="sm:hidden"
               aria-label="Search"
