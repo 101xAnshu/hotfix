@@ -4,11 +4,32 @@ import { rng } from "./iso/iso";
 import { Wordmark } from "./site-header";
 import { Container, Cta } from "./ui";
 
-const LINKS = [
-  { href: GITHUB_URL, label: "GitHub", external: true },
-  { href: DOCS_URL, label: "Docs", external: true },
-  { href: `${GITHUB_URL}/blob/main/LICENSE`, label: "MIT License", external: true },
-  { href: "/login", label: "Sign in" },
+const COLUMNS: { title: string; links: { href: string; label: string; external?: boolean }[] }[] = [
+  {
+    title: "Product",
+    links: [
+      { href: "#night-shift", label: "How it works" },
+      { href: "#integrations", label: "Integrations" },
+      { href: "#features", label: "Features" },
+      { href: "#faq", label: "FAQ" },
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      { href: DOCS_URL, label: "Docs", external: true },
+      { href: GITHUB_URL, label: "GitHub", external: true },
+      { href: `${GITHUB_URL}/issues`, label: "Report an issue", external: true },
+    ],
+  },
+  {
+    title: "Account",
+    links: [
+      { href: "/signup", label: "Start free" },
+      { href: "/login", label: "Sign in" },
+      { href: `${GITHUB_URL}/blob/main/LICENSE`, label: "MIT License", external: true },
+    ],
+  },
 ];
 
 const C = 12;
@@ -16,7 +37,7 @@ const COLS = 168;
 const ROWS = 14;
 
 /** Cross-section of the ground: turf, earth, stone and the odd ore. */
-function Ground() {
+export function Ground() {
   const r = rng(77);
   const cells: { x: number; y: number; c: string }[] = [];
   const ores = ["#ff5a47", "#ffb53a", "#33e29a", "#8fd0ff"];
@@ -67,8 +88,7 @@ export function SiteFooter() {
           <span className="text-[#0a8a56]">debugging at 3am?</span>
         </h2>
         <p className="mt-5 max-w-[440px] text-[15.5px] leading-relaxed text-muted-foreground">
-          Free and open source. Install with one command, connect a repo, and let the next crash
-          come with its fix.
+          Free and open source. One command to install.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2.5">
           <Cta href="/signup" arrow>
@@ -79,23 +99,34 @@ export function SiteFooter() {
       </Container>
       <Ground />
       <div className="ink" style={{ background: "#101b25" }}>
-        <Container className="flex flex-col items-center justify-between gap-5 pt-2 pb-10 sm:flex-row">
-          <div className="flex items-center gap-4">
+        <Container className="grid gap-10 pt-4 pb-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div>
             <Wordmark />
-            <span className="text-[12.5px] text-faint">© 2026 · MIT licensed</span>
+            <p className="mt-3 max-w-[260px] text-[13px] leading-relaxed text-muted-foreground">
+              Production errors, turned into fix PRs. Open source and self-hostable.
+            </p>
+            <p className="mt-6 text-[12px] text-faint">© 2026 Hotfix · MIT licensed</p>
           </div>
-          <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2">
-            {LINKS.map((l) => (
-              <a
-                key={l.label}
-                href={l.href}
-                {...(l.external ? { target: "_blank", rel: "noreferrer" } : {})}
-                className="text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {l.label}
-              </a>
-            ))}
-          </nav>
+          {COLUMNS.map((col) => (
+            <nav key={col.title} aria-label={col.title}>
+              <div className="font-pixel text-[11px] tracking-wider text-faint uppercase">
+                {col.title}
+              </div>
+              <ul className="mt-4 space-y-2.5">
+                {col.links.map((l) => (
+                  <li key={l.label}>
+                    <a
+                      href={l.href}
+                      {...(l.external ? { target: "_blank", rel: "noreferrer" } : {})}
+                      className="text-[13.5px] text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {l.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
         </Container>
       </div>
     </footer>
