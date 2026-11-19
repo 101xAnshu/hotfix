@@ -84,6 +84,7 @@ enum ChannelType {
   slack
   discord
   webhook
+  pagerduty
 }
 
 enum JobStatus {
@@ -246,31 +247,32 @@ model Project {
 }
 
 model Incident {
-  id            String         @id @default(cuid())
+  id            String            @id @default(cuid())
   workspaceId   String
-  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectId     String
-  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project       Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
   seq           Int
   fingerprint   String
   title         String
   errorType     String?
   message       String
   culprit       String?
-  status        IncidentStatus @default(open)
-  stage         IncidentStage  @default(queued)
-  severity      Severity       @default(medium)
+  status        IncidentStatus    @default(open)
+  stage         IncidentStage     @default(queued)
+  severity      Severity          @default(medium)
   environment   String?
-  occurrences   Int            @default(1)
-  firstSeenAt   DateTime       @default(now())
-  lastSeenAt    DateTime       @default(now())
+  occurrences   Int               @default(1)
+  firstSeenAt   DateTime          @default(now())
+  lastSeenAt    DateTime          @default(now())
   resolvedAt    DateTime?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
   events        Event[]
   analyses      Analysis[]
   fixes         Fix[]
   activities    Activity[]
+  messages      IncidentMessage[]
   notifications Notification[]
 
   @@unique([projectId, fingerprint])
@@ -345,8 +347,24 @@ model Fix {
   headSha     String?
   error       String?
   mergedAt    DateTime?
+  /// After merge: "verified" (no recurrence in the watch window) or "recurred" (the error came back).
+  outcome     String?
+  outcomeAt   DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@index([incidentId, createdAt])
+}
+
+/// "Ask about this incident" conversation, grounded in the incident's data.
+model IncidentMessage {
+  id         String   @id @default(cuid())
+  incidentId String
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  role       String
+  content    String
+  userId     String?
+  createdAt  DateTime @default(now())
 
   @@index([incidentId, createdAt])
 }
