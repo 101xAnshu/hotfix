@@ -320,6 +320,10 @@ model Analysis {
   manualSteps    String[]       @default([])
   filesInspected String[]       @default([])
   raw            Json?
+  /// The model's evidence, each item checked against the real source (VerifiedEvidence[]).
+  evidence       Json?
+  /// What Hotfix fetched and checked while diagnosing (TraceStep[]).
+  trace          Json?
   error          String?
   durationMs     Int?
   inputTokens    Int?

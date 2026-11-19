@@ -187,6 +187,29 @@ export const fileEditSchema = z.object({
 });
 export type FileEdit = z.infer<typeof fileEditSchema>;
 
+export const EVIDENCE_KINDS = ["file", "commit", "event", "log"] as const;
+export const MAX_EVIDENCE = 8;
+
+export const evidenceItemSchema = z.object({
+  claim: z.string().describe("One factual claim the diagnosis relies on"),
+  kind: z
+    .enum(EVIDENCE_KINDS)
+    .describe(
+      "file = a line range of a file shown; commit = a commit shown; event/log = an occurrence of this error",
+    ),
+  ref: z
+    .string()
+    .describe(
+      'file: "path:start-end" (line numbers as shown); commit: the commit SHA; event/log: the event_id shown',
+    ),
+  excerpt: z
+    .string()
+    .describe(
+      "Text copied verbatim from that source that supports the claim (one to three lines, no line-number prefixes)",
+    ),
+});
+export type EvidenceItem = z.infer<typeof evidenceItemSchema>;
+
 export const diagnosisSchema = z.object({
   title: z.string().describe("Short human title for the incident, max ~80 chars"),
   summary: z.string().describe("One or two sentences: what broke, for whom"),
@@ -215,6 +238,11 @@ export const diagnosisSchema = z.object({
     .array(z.string())
     .describe(
       "Steps a human should take if no code fix applies (or in addition to it). Empty if none.",
+    ),
+  evidence: z
+    .array(evidenceItemSchema)
+    .describe(
+      `Up to ${MAX_EVIDENCE} pieces of evidence for the root cause, each quoting a file, commit or event shown. Hotfix checks every quote.`,
     ),
 });
 export type Diagnosis = z.infer<typeof diagnosisSchema>;

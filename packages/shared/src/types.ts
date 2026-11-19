@@ -10,7 +10,7 @@ import type {
   LlmProvider,
   Severity,
 } from "./constants";
-import type { FileEdit } from "./schemas";
+import type { EvidenceItem, FileEdit } from "./schemas";
 
 /** API DTOs shared by the web app, the CLI and the API. Dates are ISO strings. */
 
@@ -92,6 +92,21 @@ export interface EventDTO {
   occurredAt: string;
 }
 
+/** One piece of evidence, after Hotfix checked it against the real source. */
+export interface VerifiedEvidence extends EvidenceItem {
+  verified: boolean;
+  /** Why it did or didn't check out, in plain words. */
+  reason: string;
+}
+
+/** One step Hotfix took while diagnosing ("What Hotfix checked"). */
+export interface TraceStep {
+  kind: "file" | "commit" | "event" | "model" | "check";
+  label: string;
+  detail?: string;
+  ms?: number;
+}
+
 export interface AnalysisDTO {
   id: string;
   status: AnalysisStatus;
@@ -109,6 +124,8 @@ export interface AnalysisDTO {
   durationMs: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
+  evidence: VerifiedEvidence[];
+  trace: TraceStep[];
   createdAt: string;
   completedAt: string | null;
 }
