@@ -177,6 +177,76 @@
   background: var(--background);
 }
 
+.marketing .night {
+  --background: #070b16;
+  --foreground: #f1f4fa;
+  --surface: #0b1120;
+  --card: #0e1527;
+  --card-foreground: #f1f4fa;
+  --muted: #141c30;
+  --muted-foreground: #9aa6bf;
+  --faint: #66728c;
+  --accent: #172038;
+  --border: #1b2440;
+  --border-strong: #26314f;
+  --input: #26314f;
+  --mint: #3eeba3;
+  --destructive: #ff6b5e;
+  --warning: #ffb53a;
+  color-scheme: dark;
+  color: var(--foreground);
+  background: var(--background);
+}
+
+/* Hard pixel drop shadows: the page's signature instead of soft blur. */
+.px-shadow {
+  box-shadow: 6px 6px 0 0 #0c0c0e;
+}
+.px-shadow-sm {
+  box-shadow: 4px 4px 0 0 #0c0c0e;
+}
+/* Bevelled inventory slot. */
+.px-slot {
+  background: #d9d9d3;
+  box-shadow:
+    inset 2px 2px 0 0 #9c9c95,
+    inset -2px -2px 0 0 #fbfbf9;
+}
+.px-panel {
+  background: #ebebe6;
+  box-shadow:
+    inset 3px 3px 0 0 #ffffff,
+    inset -3px -3px 0 0 #b9b9b2,
+    0 0 0 2px #0c0c0e,
+    8px 8px 0 2px #0c0c0e;
+}
+.night .px-slot {
+  background: #0e1527;
+  box-shadow:
+    inset 2px 2px 0 0 #04070f,
+    inset -2px -2px 0 0 #26314f;
+}
+
+@keyframes hf-cart {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-70px, 40px);
+    opacity: 0;
+  }
+}
+.hf-cart {
+  animation: hf-cart 4.5s steps(18, end) infinite;
+}
+
 @keyframes hf-ember {
   0% {
     transform: translateY(0);
@@ -236,7 +306,8 @@
 @media (prefers-reduced-motion: reduce) {
   .hf-ember,
   .hf-twinkle,
-  .hf-bob {
+  .hf-bob,
+  .hf-cart {
     animation: none;
   }
   .hf-ember {
