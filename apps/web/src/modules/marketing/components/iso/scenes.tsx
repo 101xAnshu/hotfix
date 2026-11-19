@@ -46,8 +46,8 @@ function service(
     w: size,
     d: size,
     h,
-    m: { top: brand[0], left: brand[1], right: "#f4f4f1", speck: [brand[1]] },
-    speck: 0.06,
+    m: { top: brand[0], left: brand[1], right: "#f4f4f1" },
+    speck: 0,
     seed,
     front: brandFragment(name, (size - logo) / 2, (h - logo) / 2, logo),
   };
@@ -87,7 +87,7 @@ function cart(x: number, yc: number, cargo: Material, delay: string, seed: numbe
       d: 0.6,
       h: 0.6,
       m: cargo,
-      drip: 0.6,
+      drip: 0,
       seed: seed + 1,
       className: `hf-cart ${delay}`,
       order: -9,
@@ -96,6 +96,9 @@ function cart(x: number, yc: number, cargo: Material, delay: string, seed: numbe
 }
 
 const TOP = 1; // ground height
+
+/* Underside of the island: dark earth, no coloured ore, barely any texture. */
+const EARTH: Material = { top: "#183041", left: "#122330", right: "#183041", grain: ["#16293a"] };
 
 const ROWS = [2.2, 4.6, 7.0] as const; // input lanes (y centres)
 
@@ -107,8 +110,8 @@ const ROWS = [2.2, 4.6, 7.0] as const; // input lanes (y centres)
 export function IslandScene({ className }: { className?: string }) {
   const boxes: Box[] = [
     // floating ground with a stepped underside
-    { x: 3, y: 2, z: -2.2, w: 9, d: 5, h: 1.1, m: M.earth, grain: 0.22, order: -103, seed: 3 },
-    { x: 1, y: 1, z: -1.1, w: 14, d: 7.2, h: 1.1, m: M.earth, grain: 0.16, order: -102, seed: 2 },
+    { x: 3, y: 2, z: -2.2, w: 9, d: 5, h: 1.1, m: EARTH, grain: 0.05, order: -103, seed: 3 },
+    { x: 1, y: 1, z: -1.1, w: 14, d: 7.2, h: 1.1, m: EARTH, grain: 0.05, order: -102, seed: 2 },
     {
       x: -0.8,
       y: 0.4,
@@ -117,9 +120,9 @@ export function IslandScene({ className }: { className?: string }) {
       d: 8.8,
       h: TOP,
       m: M.fix,
-      drip: 0.45,
-      speck: 0.07,
-      grain: 0.1,
+      drip: 0,
+      speck: 0.025,
+      grain: 0,
       order: -100,
       seed: 7,
     },
@@ -149,7 +152,7 @@ export function IslandScene({ className }: { className?: string }) {
         right: "#f4f4f1",
         speck: ["#33e29a", "#33e29a", "#33e29a", "#ff5a47", "#34343c", "#34343c"],
       },
-      speck: 0.05,
+      speck: 0,
       grain: 0,
       seed: 31,
       // the logo, upright on the face that points at the outputs
