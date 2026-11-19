@@ -9,6 +9,7 @@ import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { ChannelsSettings } from "./channels-settings";
 import { GithubSettings } from "./github-settings";
 import { LlmSettings } from "./llm-settings";
+import { SandboxSettings } from "./sandbox-settings";
 import { SettingsCard } from "./settings-card";
 
 function AccountSettings() {
@@ -53,8 +54,9 @@ export function SettingsView() {
           <TabsContent value="ai">
             <LlmSettings />
           </TabsContent>
-          <TabsContent value="github">
+          <TabsContent value="github" className="grid gap-6">
             <GithubSettings />
+            <SandboxSettings />
           </TabsContent>
           <TabsContent value="notifications">
             <ChannelsSettings />

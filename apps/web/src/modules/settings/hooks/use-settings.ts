@@ -7,6 +7,7 @@ import type {
   GithubSettingsDTO,
   LlmSettingsDTO,
   LlmSettingsInput,
+  SandboxSettingsDTO,
   UpdateChannelInput,
 } from "@hotfix/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api-client";
 import { qk } from "@/lib/query-keys";
 
-type Settings = { llm: LlmSettingsDTO; github: GithubSettingsDTO };
+type Settings = { llm: LlmSettingsDTO; github: GithubSettingsDTO; sandbox: SandboxSettingsDTO };
 
 export function useSettings() {
   return useQuery({ queryKey: qk.settings, queryFn: () => api.get<Settings>("/settings") });
@@ -28,6 +29,18 @@ export function useUpdateLlm() {
     onSuccess: ({ llm }) => {
       qc.setQueryData<Settings>(qk.settings, (s) => (s ? { ...s, llm } : s));
       toast.success("AI provider saved");
+    },
+  });
+}
+
+export function useUpdateSandbox() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (e2bApiKey: string) =>
+      api.put<{ sandbox: SandboxSettingsDTO }>("/settings/sandbox", { e2bApiKey }),
+    onSuccess: ({ sandbox }) => {
+      qc.setQueryData<Settings>(qk.settings, (s) => (s ? { ...s, sandbox } : s));
+      toast.success(sandbox.hasApiKey ? "E2B key saved" : "E2B key removed");
     },
   });
 }

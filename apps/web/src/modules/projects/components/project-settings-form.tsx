@@ -104,6 +104,9 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
     vercelVerifyToken: project.vercelVerifyToken ?? "",
     vercelSecret: "",
     sentrySecret: "",
+    checkInstall: project.checkInstall ?? "",
+    checkBuild: project.checkBuild ?? "",
+    checkTest: project.checkTest ?? "",
   });
   const set =
     (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -129,6 +132,9 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
       vercelVerifyToken: form.vercelVerifyToken,
       ...(form.vercelSecret ? { vercelSecret: form.vercelSecret } : {}),
       ...(form.sentrySecret ? { sentrySecret: form.sentrySecret } : {}),
+      checkInstall: form.checkInstall,
+      checkBuild: form.checkBuild,
+      checkTest: form.checkTest,
     });
   }
 
@@ -269,6 +275,49 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
             />
             <FieldDescription>
               One per line. Plain text matches substrings; wrap in /slashes/ for a regex.
+            </FieldDescription>
+          </Field>
+        </Section>
+
+        <Section
+          title="Sandbox checks"
+          description="Only used when the repo has no CI and an E2B key is set in Settings → GitHub. Hotfix runs exactly these commands; the AI never writes them."
+        >
+          <Field>
+            <FieldLabel htmlFor="p-install">Install</FieldLabel>
+            <Input
+              id="p-install"
+              className="font-mono text-xs"
+              placeholder="bun install --frozen-lockfile"
+              value={form.checkInstall}
+              onChange={set("checkInstall")}
+            />
+            <FieldDescription>
+              Runs with network access. Everything after it runs offline.
+            </FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="p-build">Typecheck or build</FieldLabel>
+            <Input
+              id="p-build"
+              className="font-mono text-xs"
+              placeholder="bunx tsc --noEmit"
+              value={form.checkBuild}
+              onChange={set("checkBuild")}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="p-test">Tests</FieldLabel>
+            <Input
+              id="p-test"
+              className="font-mono text-xs"
+              placeholder="bun test"
+              value={form.checkTest}
+              onChange={set("checkTest")}
+            />
+            <FieldDescription>
+              Use <code className="font-mono">{"{files}"}</code> for the changed files, e.g.{" "}
+              <code className="font-mono">{"vitest related {files} --run"}</code>.
             </FieldDescription>
           </Field>
         </Section>
