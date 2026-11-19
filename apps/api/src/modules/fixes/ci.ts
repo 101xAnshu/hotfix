@@ -15,6 +15,8 @@ import { githubForProject } from "../github/github.app";
 import type { CiCheck, GithubClient } from "../github/github.client";
 import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient } from "../llm";
+import { describeSandboxResult } from "../sandbox/runner";
+import { runSandboxChecks, sandboxViews } from "../sandbox/sandbox.service";
 import { getSecrets } from "../settings/settings.service";
 
 /**
@@ -170,7 +172,17 @@ export async function watchCi(fixId: string): Promise<void> {
       await enqueue("watch_ci", { fixId }, { delayMs: CI_POLL_MS });
       return;
     }
-    return finish(fix, "none", "no CI checks ran on this PR");
+    // No CI: run the project's own checks in a sandbox, if the user set one up.
+    const sandbox = await runSandboxChecks(fix, gh);
+    if (!sandbox) return finish(fix, "none", "no CI checks ran on this PR");
+    const { summary, failure } = describeSandboxResult(sandbox.result);
+    await prisma.fix.update({
+      where: { id: fix.id },
+      data: { ciChecks: sandboxViews(sandbox.result) as unknown as Prisma.InputJsonValue },
+    });
+    if (sandbox.result.status === "passed") return finish(fix, "passed", summary);
+    if (sandbox.result.status === "error" || !failure) return finish(fix, "none", summary);
+    return handleFailure(fix, gh, `Sandbox (${sandbox.runner})`, failure);
   }
   if (state === "pending") {
     if (elapsed < CI_TIMEOUT_MS) {
@@ -185,10 +197,14 @@ export async function watchCi(fixId: string): Promise<void> {
   }
 
   const failures = await describeFailures(gh, project.repoOwner, project.repoName, failed);
-  const names = failed.map((c) => c.name).join(", ");
+  return handleFailure(fix, gh, failed.map((c) => c.name).join(", "), failures);
+}
+
+/** CI (or the sandbox) failed: one corrected patch, then a human. */
+async function handleFailure(fix: LoadedFix, gh: GithubClient, names: string, failures: string) {
   if (fix.ciAttempts < MAX_CI_REPAIRS) {
     const repaired = await repairFromCi(fix, gh, failures).catch((err) => {
-      logger.warn("ci repair failed", { fixId, err });
+      logger.warn("ci repair failed", { fixId: fix.id, err });
       return `the repair attempt errored (${(err as Error).message})`;
     });
     if (repaired === true) {

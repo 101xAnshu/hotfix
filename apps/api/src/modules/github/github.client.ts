@@ -110,6 +110,12 @@ export class GithubClient {
     );
   }
 
+  /** gzip tarball of the repo at `ref` (for sandbox checks). */
+  async downloadTarball(owner: string, repo: string, ref: string): Promise<ArrayBuffer> {
+    const res = await this.octokit.repos.downloadTarballArchive({ owner, repo, ref });
+    return res.data as ArrayBuffer;
+  }
+
   /** Commits and changed files between two refs (a deploy's range). */
   async compareCommits(owner: string, repo: string, base: string, head: string) {
     const { data } = await this.octokit.repos.compareCommitsWithBasehead({

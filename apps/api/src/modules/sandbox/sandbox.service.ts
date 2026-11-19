@@ -1,0 +1,78 @@
+import { prisma } from "@hotfix/db";
+import { decrypt } from "../../lib/crypto";
+import { logger } from "../../lib/logger";
+import type { GithubClient } from "../github/github.client";
+import { E2BRunner } from "./e2b";
+import { MAX_TARBALL_BYTES, type SandboxResult, type SandboxRunner } from "./runner";
+
+type RunnerFactory = (workspaceId: string) => Promise<SandboxRunner | null>;
+
+/** E2B with the workspace's own key, or nothing (the default: rely on the repo's CI). */
+let factory: RunnerFactory = async (workspaceId) => {
+  const row = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
+  return row?.e2bApiKeyEnc ? new E2BRunner(decrypt(row.e2bApiKeyEnc)) : null;
+};
+
+/** For tests: swap the runner. */
+export function setSandboxRunnerFactory(f: RunnerFactory) {
+  factory = f;
+}
+
+/**
+ * Run the project's check commands against the PR's head commit. Null when the workspace has
+ * no sandbox or the project has no commands.
+ */
+export async function runSandboxChecks(
+  fix: {
+    id: string;
+    headSha: string | null;
+    edits: unknown;
+    incident: {
+      workspaceId: string;
+      project: {
+        repoOwner: string;
+        repoName: string;
+        checkInstall: string | null;
+        checkBuild: string | null;
+        checkTest: string | null;
+      };
+    };
+  },
+  gh: GithubClient,
+): Promise<{ runner: string; result: SandboxResult } | null> {
+  const { project } = fix.incident;
+  if (!fix.headSha || (!project.checkBuild && !project.checkTest)) return null;
+  const runner = await factory(fix.incident.workspaceId);
+  if (!runner) return null;
+  // Downloaded here, with the installation token; the token never goes into the sandbox.
+  const tarball = await gh.downloadTarball(project.repoOwner, project.repoName, fix.headSha);
+  if (tarball.byteLength > MAX_TARBALL_BYTES)
+    return {
+      runner: runner.name,
+      result: { status: "error", steps: [], error: "the repository is too large", durationMs: 0 },
+    };
+  const changedFiles = [
+    ...new Set(((fix.edits as { path: string }[] | null) ?? []).map((e) => e.path)),
+  ];
+  logger.info("running sandbox checks", { fixId: fix.id, runner: runner.name });
+  const result = await runner.run({
+    tarball,
+    changedFiles,
+    commands: {
+      install: project.checkInstall,
+      build: project.checkBuild,
+      test: project.checkTest,
+    },
+  });
+  return { runner: runner.name, result };
+}
+
+/** Sandbox steps in the same shape as CI checks, for the fix card. */
+export function sandboxViews(r: SandboxResult) {
+  return r.steps.map((s) => ({
+    name: `Sandbox: ${s.name}`,
+    state: s.exitCode === 0 ? "passed" : "failed",
+    url: null,
+    details: s.exitCode === 0 ? null : s.output.slice(-500),
+  }));
+}

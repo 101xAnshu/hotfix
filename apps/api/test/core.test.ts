@@ -28,6 +28,12 @@ import { affordableTokens } from "../src/modules/llm/types";
 import { baselineWindows, describeFinding } from "../src/modules/metrics/detector";
 import { buildMessage, ciAllowsMerge, compactDiff } from "../src/modules/notifications/message";
 import { canActInTelegram, renderTelegram } from "../src/modules/notifications/senders/telegram";
+import { describeSandboxResult, expandCommand } from "../src/modules/sandbox/runner";
+import {
+  runSandboxChecks,
+  sandboxViews,
+  setSandboxRunnerFactory,
+} from "../src/modules/sandbox/sandbox.service";
 
 describe("crypto", () => {
   test("encrypt/decrypt round-trips and is randomized", () => {
@@ -749,4 +755,77 @@ describe("deploys", () => {
 
 test("rates read naturally", () => {
   expect([0, 0.004, 0.06, 0.2649].map(formatRate)).toEqual(["0%", "0.4%", "6%", "26%"]);
+});
+
+describe("sandbox checks (optional E2B)", () => {
+  test("{files} expands to shell-quoted changed files, never paths outside the repo", () => {
+    expect(
+      expandCommand("vitest related {files} --run", [
+        "src/a b.ts",
+        "src/it's.ts",
+        "../x",
+        "/etc/passwd",
+      ]),
+    ).toBe("vitest related 'src/a b.ts' 'src/it'\\''s.ts' --run");
+    expect(expandCommand("bun test", ["src/a.ts"])).toBe("bun test");
+  });
+
+  test("results read plainly and feed the repair prompt", () => {
+    const failed = describeSandboxResult({
+      status: "failed",
+      durationMs: 1,
+      steps: [
+        { name: "install", command: "bun install", exitCode: 0, output: "", ms: 1 },
+        { name: "test", command: "bun test", exitCode: 1, output: "expected 0, got NaN", ms: 1 },
+      ],
+    });
+    expect(failed.summary).toBe("Sandbox test failed (`bun test` exited 1)");
+    expect(failed.failure).toContain("expected 0, got NaN");
+    expect(
+      describeSandboxResult({ status: "error", steps: [], error: "quota", durationMs: 0 }).failure,
+    ).toBeNull();
+  });
+
+  test("runs only when the workspace has a runner and the project has commands", async () => {
+    const calls: unknown[] = [];
+    setSandboxRunnerFactory(async () => ({
+      name: "Fake",
+      run: async (input) => {
+        calls.push(input);
+        return {
+          status: "passed",
+          steps: [{ name: "test", command: "bun test", exitCode: 0, output: "", ms: 1 }],
+          durationMs: 1,
+        };
+      },
+    }));
+    const gh = { downloadTarball: async () => new ArrayBuffer(8) } as never;
+    const fix = (checkTest: string | null) => ({
+      id: "f",
+      headSha: "abc",
+      edits: [{ path: "src/a.ts" }, { path: "src/a.ts" }],
+      incident: {
+        workspaceId: "w",
+        project: {
+          repoOwner: "o",
+          repoName: "r",
+          checkInstall: "bun i",
+          checkBuild: null,
+          checkTest,
+        },
+      },
+    });
+    expect(await runSandboxChecks(fix(null), gh)).toBeNull();
+    const res = await runSandboxChecks(fix("bun test {files}"), gh);
+    expect(res?.result.status).toBe("passed");
+    expect(calls[0]).toMatchObject({
+      changedFiles: ["src/a.ts"],
+      commands: { install: "bun i", test: "bun test {files}" },
+    });
+    expect(sandboxViews(res!.result)).toEqual([
+      { name: "Sandbox: test", state: "passed", url: null, details: null },
+    ]);
+    setSandboxRunnerFactory(async () => null);
+    expect(await runSandboxChecks(fix("bun test"), gh)).toBeNull();
+  });
 });

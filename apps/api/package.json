@@ -17,6 +17,7 @@
     "@hotfix/shared": "workspace:*",
     "@octokit/rest": "22.0.1",
     "better-auth": "1.7.17",
+    "e2b": "2.63.0",
     "express": "5.3.0",
     "openai": "7.60.0",
     "typescript": "5.9.3",

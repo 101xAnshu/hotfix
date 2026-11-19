@@ -1,4 +1,4 @@
-import { llmSettingsSchema } from "@hotfix/shared";
+import { llmSettingsSchema, sandboxSettingsSchema } from "@hotfix/shared";
 import { Router } from "express";
 import { parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
@@ -19,6 +19,11 @@ settingsRouter.put("/llm", async (req, res) => {
 
 settingsRouter.delete("/llm", async (req, res) => {
   res.json({ llm: await settings.clearLlmSettings(workspaceId(req)) });
+});
+
+settingsRouter.put("/sandbox", async (req, res) => {
+  const { e2bApiKey } = parseBody(sandboxSettingsSchema, req);
+  res.json({ sandbox: await settings.updateSandboxSettings(workspaceId(req), e2bApiKey) });
 });
 
 settingsRouter.post("/llm/test", async (req, res) => {

@@ -27,6 +27,9 @@ export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
     ignorePatterns: p.ignorePatterns,
     alertSensitivity: (p.alertSensitivity as ProjectDTO["alertSensitivity"]) ?? "normal",
     mutedRoutes: p.mutedRoutes,
+    checkInstall: p.checkInstall,
+    checkBuild: p.checkBuild,
+    checkTest: p.checkTest,
     pathPrefix: p.pathPrefix,
     vercelVerifyToken: p.vercelVerifyToken,
     hasVercelSecret: !!p.vercelSecret,
@@ -152,6 +155,9 @@ export async function updateProject(
       vercelVerifyToken: input.vercelVerifyToken === "" ? null : input.vercelVerifyToken,
       vercelSecret: input.vercelSecret === "" ? null : input.vercelSecret,
       sentrySecret: input.sentrySecret === "" ? null : input.sentrySecret,
+      checkInstall: input.checkInstall === "" ? null : input.checkInstall,
+      checkBuild: input.checkBuild === "" ? null : input.checkBuild,
+      checkTest: input.checkTest === "" ? null : input.checkTest,
     },
   });
   return getProjectDTO(workspaceId, project.id);

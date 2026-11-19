@@ -5,6 +5,7 @@ import {
   type LlmSettingsDTO,
   type LlmSettingsInput,
   maskSecret,
+  type SandboxSettingsDTO,
 } from "@hotfix/shared";
 import { decrypt, encrypt } from "../../lib/crypto";
 import { badRequest } from "../../lib/errors";
@@ -37,7 +38,33 @@ export async function getSettings(workspaceId: string) {
       ? { slug: app.slug, name: app.name, htmlUrl: app.htmlUrl, installUrl: installUrl(app) }
       : null,
   };
-  return { llm: toLlmDTO(row), github };
+  return { llm: toLlmDTO(row), github, sandbox: toSandboxDTO(row) };
+}
+
+export function toSandboxDTO(s: WorkspaceSettings): SandboxSettingsDTO {
+  return { provider: "e2b", hasApiKey: !!s.e2bApiKeyEnc, apiKeyPreview: s.e2bApiKeyHint };
+}
+
+/** Save (or with "" remove) the workspace's E2B key. Checked against E2B before saving. */
+export async function updateSandboxSettings(
+  workspaceId: string,
+  e2bApiKey: string,
+): Promise<SandboxSettingsDTO> {
+  await getRow(workspaceId);
+  if (e2bApiKey) {
+    const res = await fetch("https://api.e2b.app/sandboxes", {
+      headers: { "X-API-Key": e2bApiKey },
+    }).catch(() => null);
+    if (res && (res.status === 401 || res.status === 403))
+      throw badRequest("E2B rejected this API key");
+  }
+  const row = await prisma.workspaceSettings.update({
+    where: { workspaceId },
+    data: e2bApiKey
+      ? { e2bApiKeyEnc: encrypt(e2bApiKey), e2bApiKeyHint: maskSecret(e2bApiKey) }
+      : { e2bApiKeyEnc: null, e2bApiKeyHint: null },
+  });
+  return toSandboxDTO(row);
 }
 
 export async function updateLlmSettings(
