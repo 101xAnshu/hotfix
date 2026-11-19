@@ -215,3 +215,98 @@ describe("llm budget", () => {
     expect(affordableTokens("nope")).toBeNull();
   });
 });
+
+describe("slack app", () => {
+  test("verifies Slack request signatures and rejects stale or forged ones", async () => {
+    const { createHmac } = await import("node:crypto");
+    const { verifySlackSignature } = await import("../src/modules/notifications/senders/slack");
+    const secret = "8f742231b10e8888abcd99yyyzzz85a5";
+    const body = "payload=%7B%22type%22%3A%22block_actions%22%7D";
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = `v0=${createHmac("sha256", secret).update(`v0:${ts}:${body}`).digest("hex")}`;
+    expect(verifySlackSignature(secret, ts, body, sig)).toBe(true);
+    expect(verifySlackSignature("wrong-secret-wrong-secret", ts, body, sig)).toBe(false);
+    expect(verifySlackSignature(secret, ts, `${body}x`, sig)).toBe(false);
+    const old = String(Math.floor(Date.now() / 1000) - 600);
+    const oldSig = `v0=${createHmac("sha256", secret).update(`v0:${old}:${body}`).digest("hex")}`;
+    expect(verifySlackSignature(secret, old, body, oldSig)).toBe(false);
+  });
+
+  test("interactive messages use action buttons, webhooks use links", async () => {
+    const { renderSlack } = await import("../src/modules/notifications/senders/slack");
+    const msg = {
+      kind: "pr_opened" as const,
+      emoji: "🩹",
+      heading: "Fix ready",
+      title: "HF-001 · x",
+      subtitle: "acme",
+      sections: [],
+      footer: null,
+      diff: null,
+      buttons: [
+        { label: "✅ Merge", callback: "m:fix1", url: "https://x/a/t" },
+        { label: "📋 Details", url: "https://x/i/1" },
+      ],
+      incidentUrl: "https://x/i/1",
+      prUrl: null,
+      color: 0,
+    };
+    const app = JSON.stringify(renderSlack(msg, true));
+    expect(app).toContain('"action_id":"hotfix_m"');
+    expect(app).toContain('"value":"m:fix1"');
+    const hook = JSON.stringify(renderSlack(msg));
+    expect(hook).not.toContain("action_id");
+    expect(hook).toContain("https://x/a/t");
+  });
+});
+
+describe("pagerduty", () => {
+  test("triggers on errors and resolves when the fix lands", async () => {
+    const { pagerDutyAction, renderPagerDuty } = await import(
+      "../src/modules/notifications/senders/pagerduty"
+    );
+    expect(pagerDutyAction("new")).toBe("trigger");
+    expect(pagerDutyAction("recurred")).toBe("trigger");
+    expect(pagerDutyAction("merged")).toBe("resolve");
+    expect(pagerDutyAction("verified")).toBe("resolve");
+    expect(pagerDutyAction("resolved")).toBe("resolve");
+    const body = renderPagerDuty(
+      { routingKey: "k".repeat(32) },
+      "new",
+      {
+        kind: "new",
+        emoji: "🔴",
+        heading: "New error",
+        title: "HF-001 · boom",
+        subtitle: "acme · production",
+        sections: [{ label: "Error", text: "boom" }],
+        footer: null,
+        diff: null,
+        buttons: [],
+        incidentUrl: "https://x/i/1",
+        prUrl: null,
+        color: 0,
+      },
+      { id: "inc1", severity: "critical", environment: "production" },
+    );
+    expect(body?.dedup_key).toBe("hotfix-inc1");
+    expect(body?.event_action).toBe("trigger");
+    expect((body as { payload: { severity: string } }).payload.severity).toBe("critical");
+  });
+});
+
+describe("fix verification", () => {
+  test("errors inside the deploy grace period don't count as recurrence", async () => {
+    const { withinGrace } = await import("../src/modules/fixes/verify");
+    const merged = new Date("2026-11-19T10:00:00Z");
+    expect(withinGrace(merged, new Date("2026-11-19T10:05:00Z"))).toBe(true);
+    expect(withinGrace(merged, new Date("2026-11-19T10:30:00Z"))).toBe(false);
+  });
+
+  test("chat actions parse", async () => {
+    const { parseChatAction } = await import("../src/modules/notifications/chat-actions");
+    expect(parseChatAction("m:fix1")).toEqual({ op: "m", id: "fix1" });
+    expect(parseChatAction("x:1")).toBeNull();
+    expect(parseChatAction("noop")).toBeNull();
+  });
+});

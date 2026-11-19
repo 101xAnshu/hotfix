@@ -53,7 +53,9 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
           {fix.prNumber && (
             <span className="font-normal text-muted-foreground">PR #{fix.prNumber}</span>
           )}
-          {fix.status === "merged" && <Tag tone="mint">Merged</Tag>}
+          {fix.status === "merged" && fix.outcome === null && <Tag tone="mint">Merged</Tag>}
+          {fix.outcome === "verified" && <Tag tone="mint">Verified: no errors since merge</Tag>}
+          {fix.outcome === "recurred" && <Tag tone="red">Came back after merge</Tag>}
           {fix.status === "closed" && <Tag>Closed</Tag>}
         </h2>
         <div className="flex flex-wrap items-center gap-2">

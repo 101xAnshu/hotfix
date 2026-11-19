@@ -24,9 +24,11 @@ import { ApiError } from "@/lib/api-client";
 import { compactNumber, timeAgo } from "@/lib/format";
 import { useDeleteIncident, useIncident, useSetIncidentStatus } from "../hooks/use-incidents";
 import { ActivityTimeline } from "./activity-timeline";
+import { AgentHandoff } from "./agent-handoff";
 import { SeverityBadge, StageBadge, StatusBadge } from "./badges";
 import { EventPanels } from "./event-panels";
 import { FixCard } from "./fix-card";
+import { IncidentChat } from "./incident-chat";
 import { PipelineSteps } from "./pipeline-steps";
 import { RootCauseCard } from "./root-cause-card";
 
@@ -96,6 +98,7 @@ export function IncidentDetailView() {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <AgentHandoff incident={incident} />
             {incident.status === "open" ? (
               <Button
                 variant="outline"
@@ -147,6 +150,7 @@ export function IncidentDetailView() {
           <PipelineSteps incident={incident} />
           <RootCauseCard incident={incident} />
           <FixCard incident={incident} />
+          <IncidentChat incident={incident} />
           <EventPanels incident={incident} />
         </div>
         <aside className="space-y-4">

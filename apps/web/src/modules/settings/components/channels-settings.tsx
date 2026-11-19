@@ -5,6 +5,7 @@ import {
   DiscordLogoIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
+  SirenIcon,
   SlackLogoIcon,
   TelegramLogoIcon,
   TrashIcon,
@@ -49,7 +50,32 @@ const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb:
   slack: { label: "Slack", icon: SlackLogoIcon, blurb: "Incoming webhook with action links." },
   discord: { label: "Discord", icon: DiscordLogoIcon, blurb: "Webhook embed with action links." },
   webhook: { label: "Webhook", icon: WebhooksLogoIcon, blurb: "Signed JSON POST to any URL." },
+  pagerduty: {
+    label: "PagerDuty",
+    icon: SirenIcon,
+    blurb: "Pages on-call for new errors and resolves the page when the fix is merged.",
+  },
 };
+
+const ids = (v: string | undefined) =>
+  (v ?? "")
+    .split(/[\s,]+/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** Slack app manifest: bot that can post, with buttons that call back into Hotfix. */
+function slackManifestUrl() {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const manifest = {
+    display_information: { name: "Hotfix", description: "Root causes and one-tap fix merges" },
+    features: { bot_user: { display_name: "Hotfix", always_online: true } },
+    oauth_config: { scopes: { bot: ["chat:write", "channels:read", "groups:read"] } },
+    settings: {
+      interactivity: { is_enabled: true, request_url: `${origin}/api/v1/slack/interactions` },
+    },
+  };
+  return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(manifest))}`;
+}
 
 function AddChannelDialog() {
   const [open, setOpen] = useState(false);
@@ -57,6 +83,7 @@ function AddChannelDialog() {
   const [name, setName] = useState("");
   const [cfg, setCfg] = useState<Record<string, string>>({});
   const [approvers, setApprovers] = useState<string[]>([]);
+  const [slackMode, setSlackMode] = useState<"app" | "webhook">("app");
   const create = useCreateChannel();
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setCfg((c) => ({ ...c, [k]: e.target.value }));
@@ -75,7 +102,16 @@ function AddChannelDialog() {
             }
           : type === "webhook"
             ? { url: cfg.url ?? "", secret: cfg.secret || undefined }
-            : { webhookUrl: cfg.webhookUrl ?? "" },
+            : type === "pagerduty"
+              ? { routingKey: cfg.routingKey ?? "" }
+              : type === "slack" && slackMode === "app"
+                ? {
+                    botToken: cfg.botToken ?? "",
+                    signingSecret: cfg.signingSecret ?? "",
+                    channelId: cfg.channelId ?? "",
+                    allowedUserIds: ids(cfg.allowedUserIds),
+                  }
+                : { webhookUrl: cfg.webhookUrl ?? "" },
     } as CreateChannelInput;
     create.mutate(input, {
       onSuccess: () => {
@@ -103,7 +139,7 @@ function AddChannelDialog() {
             </DialogDescription>
           </DialogHeader>
           <FieldGroup className="my-6">
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
               {(Object.keys(META) as ChannelType[]).map((t) => {
                 const Icon = META[t].icon;
                 return (
@@ -171,7 +207,110 @@ function AddChannelDialog() {
                 />
               </>
             )}
-            {(type === "slack" || type === "discord") && (
+            {type === "slack" && (
+              <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-white/[0.03] p-1">
+                {(
+                  [
+                    ["app", "Slack app: real buttons"],
+                    ["webhook", "Webhook: links only"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setSlackMode(mode)}
+                    className={cn(
+                      "rounded-md py-1.5 text-xs text-muted-foreground",
+                      slackMode === mode && "bg-white/[0.08] text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {type === "slack" && slackMode === "app" && (
+              <>
+                <p className="text-xs text-muted-foreground">
+                  <a
+                    href={slackManifestUrl()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-mint"
+                  >
+                    Create the Slack app
+                  </a>{" "}
+                  (pre-filled), install it to your workspace, then invite it to the channel with{" "}
+                  <code className="font-mono">/invite @Hotfix</code>. Slack must be able to reach
+                  this Hotfix URL over HTTPS for buttons to work.
+                </p>
+                <Field>
+                  <FieldLabel htmlFor="ch-sbot">Bot token</FieldLabel>
+                  <Input
+                    id="ch-sbot"
+                    className="font-mono"
+                    placeholder="xoxb-…"
+                    value={cfg.botToken ?? ""}
+                    onChange={set("botToken")}
+                  />
+                  <FieldDescription>OAuth & Permissions → Bot User OAuth Token.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="ch-ssecret">Signing secret</FieldLabel>
+                  <Input
+                    id="ch-ssecret"
+                    className="font-mono"
+                    value={cfg.signingSecret ?? ""}
+                    onChange={set("signingSecret")}
+                  />
+                  <FieldDescription>Basic Information → App Credentials.</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="ch-schan">Channel ID</FieldLabel>
+                  <Input
+                    id="ch-schan"
+                    className="font-mono"
+                    placeholder="C0123ABCD"
+                    value={cfg.channelId ?? ""}
+                    onChange={set("channelId")}
+                  />
+                  <FieldDescription>
+                    In Slack: channel name → About → Channel ID (at the bottom).
+                  </FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="ch-sappr">Who can tap Merge</FieldLabel>
+                  <Input
+                    id="ch-sappr"
+                    className="font-mono"
+                    placeholder="U0123ABCD, U0456EFGH"
+                    value={cfg.allowedUserIds ?? ""}
+                    onChange={set("allowedUserIds")}
+                  />
+                  <FieldDescription>
+                    Slack member IDs (profile → ⋯ → Copy member ID). Everyone else gets “not
+                    allowed”.
+                  </FieldDescription>
+                </Field>
+              </>
+            )}
+            {type === "pagerduty" && (
+              <Field>
+                <FieldLabel htmlFor="ch-pd">Integration key</FieldLabel>
+                <Input
+                  id="ch-pd"
+                  className="font-mono"
+                  placeholder="32-character Events API v2 key"
+                  value={cfg.routingKey ?? ""}
+                  onChange={set("routingKey")}
+                />
+                <FieldDescription>
+                  PagerDuty → Service → Integrations → Add “Events API V2”. The test sends a
+                  low-severity alert and resolves it right away.
+                </FieldDescription>
+              </Field>
+            )}
+            {((type === "slack" && slackMode === "webhook") || type === "discord") && (
               <Field>
                 <FieldLabel htmlFor="ch-hook">Webhook URL</FieldLabel>
                 <Input

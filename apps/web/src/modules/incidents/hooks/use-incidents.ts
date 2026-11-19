@@ -3,6 +3,7 @@
 import type {
   EventDTO,
   IncidentDetailDTO,
+  IncidentMessageDTO,
   IncidentStage,
   IncidentStatus,
   IncidentSummaryDTO,
@@ -110,5 +111,41 @@ export function useDeleteIncident() {
       qc.invalidateQueries({ queryKey: qk.incidents() });
       toast.success("Incident deleted");
     },
+  });
+}
+
+// ── Ask about this incident ─────────────────────────────────────────────────
+export function useIncidentMessages(id: string) {
+  return useQuery({
+    queryKey: qk.incidentMessages(id),
+    queryFn: () =>
+      api
+        .get<{ messages: IncidentMessageDTO[] }>(`/incidents/${id}/messages`)
+        .then((r) => r.messages),
+  });
+}
+
+export function useAskIncident(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (content: string) =>
+      api.post<{ messages: IncidentMessageDTO[] }>(`/incidents/${id}/messages`, { content }),
+    meta: { silent: true },
+    onSuccess: ({ messages }) =>
+      qc.setQueryData<IncidentMessageDTO[]>(qk.incidentMessages(id), (old) => [
+        ...(old ?? []),
+        ...messages,
+      ]),
+  });
+}
+
+/** The brief for the user's own coding agent. */
+export function useAgentPrompt(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["incidents", "agent-prompt", id],
+    queryFn: () =>
+      api.get<{ prompt: string }>(`/incidents/${id}/agent-prompt`).then((r) => r.prompt),
+    enabled,
+    staleTime: 30_000,
   });
 }

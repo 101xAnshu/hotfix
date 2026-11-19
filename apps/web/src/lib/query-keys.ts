@@ -8,6 +8,7 @@ export const qk = {
     filters ? (["incidents", "list", filters] as const) : (["incidents"] as const),
   incident: (id: string) => ["incidents", "detail", id] as const,
   incidentEvents: (id: string) => ["incidents", "events", id] as const,
+  incidentMessages: (id: string) => ["incidents", "messages", id] as const,
   settings: ["settings"] as const,
   githubInstallations: ["github", "installations"] as const,
   channels: ["channels"] as const,
