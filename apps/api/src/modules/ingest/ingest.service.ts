@@ -9,6 +9,7 @@ import { fingerprint, formatCulprit, type NormalizedEvent, topFrame } from "@hot
 import { appUrl } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
+import { markFixRecurred, pendingMergedFix, withinGrace } from "../fixes/verify";
 import { enqueue } from "../jobs/queue";
 
 function matchesIgnore(message: string, patterns: string[]): boolean {
@@ -44,7 +45,13 @@ export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "messag
   return truncate(event.errorType ? `${event.errorType}: ${first}` : first, 140);
 }
 
-type Outcome = { incident: Incident; isNew: boolean; regressed: boolean };
+type Outcome = {
+  incident: Incident;
+  isNew: boolean;
+  regressed: boolean;
+  /** Set when the error came back after a Hotfix merge (past the deploy grace period). */
+  recurred?: { fixId: string; mergedAt: Date };
+};
 
 async function upsertIncident(
   project: Project,
@@ -56,7 +63,16 @@ async function upsertIncident(
   });
 
   if (existing) {
-    const regressed = existing.status === "resolved";
+    let regressed = existing.status === "resolved";
+    let recurred: Outcome["recurred"];
+    if (regressed) {
+      const fix = await pendingMergedFix(existing.id);
+      if (fix?.mergedAt) {
+        // Errors right after a merge are usually from before the deploy finished.
+        if (withinGrace(fix.mergedAt, event.occurredAt)) regressed = false;
+        else recurred = { fixId: fix.id, mergedAt: fix.mergedAt };
+      }
+    }
     const incident = await prisma.incident.update({
       where: { id: existing.id },
       data: {
@@ -68,7 +84,7 @@ async function upsertIncident(
           : {}),
       },
     });
-    return { incident, isNew: false, regressed };
+    return { incident, isNew: false, regressed, recurred };
   }
 
   try {
@@ -131,7 +147,7 @@ export async function ingestEvents(
       continue;
     }
     const fp = fingerprint(event);
-    const { incident, isNew, regressed } = await upsertIncident(project, event, fp);
+    const { incident, isNew, regressed, recurred } = await upsertIncident(project, event, fp);
 
     await prisma.event.create({
       data: {
@@ -157,6 +173,9 @@ export async function ingestEvents(
       await logActivity(incident.id, "incident.created", `First seen via ${event.source}`);
       if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
       else await enqueue("notify", { incidentId: incident.id, kind: "new" });
+    } else if (recurred) {
+      await markFixRecurred(recurred.fixId, incident.id, recurred.mergedAt);
+      if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
     } else if (regressed) {
       await logActivity(incident.id, "incident.regressed", "Seen again after being resolved");
       if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });

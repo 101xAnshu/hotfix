@@ -6,6 +6,7 @@ import { getJobHandler } from "./registry";
 // Side-effect imports: each module registers its job handlers.
 import "../analysis/analysis.jobs";
 import "../fixes/fixes.jobs";
+import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import { startTelegramPoller } from "../notifications/telegram.poller";
 

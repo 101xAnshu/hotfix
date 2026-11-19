@@ -6,6 +6,7 @@ export interface JobPayloads {
   open_pull_request: { fixId: string };
   merge_pull_request: { fixId: string; actor?: string };
   notify: { incidentId: string; kind: NotifyKind };
+  verify_fix: { fixId: string };
 }
 export type NotifyKind =
   | "new"
@@ -14,6 +15,12 @@ export type NotifyKind =
   | "merged"
   | "failed"
   | "regressed"
+  /** The merged fix held: no recurrence in the watch window. */
+  | "verified"
+  /** The error came back after the fix was merged. */
+  | "recurred"
+  /** Resolved by hand (closes PagerDuty incidents; chat apps skip it). */
+  | "resolved"
   | "test";
 
 export async function enqueue<T extends JobType>(

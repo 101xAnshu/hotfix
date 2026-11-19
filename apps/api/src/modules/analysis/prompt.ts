@@ -27,9 +27,9 @@ Calibrate:
 
 Write for a busy developer reading on their phone: summary is at most two sentences; rootCause is a short paragraph that names the file and line.`;
 
-const fence = (s: string) =>
+export const fence = (s: string) =>
   s.replace(
-    /<\/?(file|stack_trace|diff|incident|other_occurrences|recent_commits|manifest|note)\b/gi,
+    /<\/?(file|stack_trace|diff|incident|other_occurrences|recent_commits|manifest|note|previous_fix)\b/gi,
     (m) => m.replace("<", "&lt;"),
   );
 
@@ -46,6 +46,8 @@ export function buildUserPrompt(input: {
   events: Event[];
   context: RepoContext | null;
   githubAvailable: boolean;
+  /** A fix that was merged but the error came back. */
+  failedFix?: { diff: string | null; prNumber: number | null } | null;
 }): string {
   const { incident, project, events, context } = input;
   const latest = events[0];
@@ -121,6 +123,12 @@ ${latest?.url ? `url: ${fence(latest.url)}\n` : ""}${latest?.release ? `release:
         "Note: file contents above are prefixed with line numbers and a '| ' separator for reference. Do NOT include the line numbers or separator in edit search/replace text.",
       );
     }
+  }
+
+  if (input.failedFix?.diff) {
+    parts.push(
+      `<previous_fix pr="${input.failedFix.prNumber ?? ""}">\nThis change was merged to fix the incident, but the error happened again afterwards, so it did not address the real cause. Find what it missed; do not repeat it.\n\n${fence(input.failedFix.diff.slice(0, 6000))}\n</previous_fix>`,
+    );
   }
 
   parts.push("Diagnose this incident and respond with the diagnosis object.");

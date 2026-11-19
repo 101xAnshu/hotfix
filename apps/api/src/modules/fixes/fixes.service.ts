@@ -7,6 +7,7 @@ import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
+import { scheduleFixVerification } from "./verify";
 
 async function loadFix(fixId: string) {
   const fix = await prisma.fix.findUnique({
@@ -226,6 +227,7 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
   });
   await logActivity(incident.id, "pr.merged", `Merged PR #${fix.prNumber}`, { actor });
   await enqueue("notify", { incidentId: incident.id, kind: "merged" });
+  await scheduleFixVerification(fix.id);
 }
 
 export async function mergeFixForIncident(workspaceId: string, incidentId: string, actor: string) {

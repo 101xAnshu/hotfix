@@ -173,6 +173,11 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         events: incident.events,
         context,
         githubAvailable: !!context,
+        failedFix: await prisma.fix.findFirst({
+          where: { incidentId, outcome: "recurred" },
+          orderBy: { mergedAt: "desc" },
+          select: { diff: true, prNumber: true },
+        }),
       }),
     },
   ];

@@ -23,6 +23,12 @@ const schema = z.object({
    * proxy that sets X-Forwarded-For (Caddy, Nginx, Cloudflare) sits in front of the web app.
    */
   TRUST_PROXY: z.string().default("false"),
+  /**
+   * After a fix is merged: errors in the first FIX_GRACE_MINUTES are ignored (the deploy may not
+   * be out yet); if none arrive within FIX_VERIFY_MINUTES the fix is marked verified.
+   */
+  FIX_GRACE_MINUTES: z.coerce.number().int().min(0).max(1440).default(10),
+  FIX_VERIFY_MINUTES: z.coerce.number().int().min(5).max(10080).default(60),
   // Optional: provide the GitHub App via env instead of the one-click setup.
   GITHUB_APP_ID: z.coerce.number().int().positive().optional(),
   GITHUB_APP_SLUG: z.string().optional(),

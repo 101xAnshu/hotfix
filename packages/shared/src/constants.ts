@@ -41,7 +41,7 @@ export const LLM_PROVIDER_LABELS: Record<LlmProvider, string> = {
   openai_compatible: "OpenAI-compatible (Ollama, LM Studio, vLLM…)",
 };
 
-export const CHANNEL_TYPES = ["telegram", "slack", "discord", "webhook"] as const;
+export const CHANNEL_TYPES = ["telegram", "slack", "discord", "webhook", "pagerduty"] as const;
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 export const FIX_STATUSES = [
@@ -64,6 +64,7 @@ export const JOB_TYPES = [
   "open_pull_request",
   "notify",
   "merge_pull_request",
+  "verify_fix",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -80,6 +81,8 @@ export const ACTIVITY_TYPES = [
   "pr.opened",
   "pr.merged",
   "pr.failed",
+  "fix.verified",
+  "fix.recurred",
   "notification.sent",
   "notification.failed",
 ] as const;
