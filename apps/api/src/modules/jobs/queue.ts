@@ -7,6 +7,7 @@ export interface JobPayloads {
   merge_pull_request: { fixId: string; actor?: string };
   notify: { incidentId: string; kind: NotifyKind };
   verify_fix: { fixId: string };
+  watch_ci: { fixId: string };
 }
 export type NotifyKind =
   | "new"
@@ -17,6 +18,8 @@ export type NotifyKind =
   | "regressed"
   /** The merged fix held: no recurrence in the watch window. */
   | "verified"
+  /** CI failed on the PR, and the one repair attempt didn't fix it. */
+  | "ci_failed"
   /** The error came back after the fix was merged. */
   | "recurred"
   /** Resolved by hand (closes PagerDuty incidents; chat apps skip it). */

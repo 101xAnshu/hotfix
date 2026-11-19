@@ -71,6 +71,10 @@ export function toFixDTO(f: Fix): FixDTO {
     error: f.error,
     outcome: (f.outcome as FixDTO["outcome"]) ?? null,
     outcomeAt: f.outcomeAt?.toISOString() ?? null,
+    ciStatus: (f.ciStatus as FixDTO["ciStatus"]) ?? null,
+    ciSummary: f.ciSummary,
+    ciChecks: Array.isArray(f.ciChecks) ? (f.ciChecks as unknown as FixDTO["ciChecks"]) : [],
+    ciAttempts: f.ciAttempts,
     createdAt: f.createdAt.toISOString(),
     updatedAt: f.updatedAt.toISOString(),
   };

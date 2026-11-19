@@ -38,6 +38,7 @@ const HEADINGS: Record<NotifyKind, [string, string, number]> = {
   pr_opened: ["🩹", "Fix ready to merge", 0x3eeba3],
   merged: ["✅", "Fix merged", 0x22c55e],
   failed: ["⚠️", "Couldn't auto-fix", 0xf59e0b],
+  ci_failed: ["🧪", "Needs a human: CI failed", 0xef4444],
   verified: ["🛡️", "Fix verified", 0x22c55e],
   recurred: ["🔁", "The fix didn't hold", 0xef4444],
   resolved: ["✔︎", "Resolved", 0x22c55e],
@@ -140,13 +141,21 @@ export function buildMessage(input: {
     });
   }
 
-  if (kind === "pr_opened" && fix?.status === "pr_open") {
-    buttons.push({
-      label: "✅ Merge",
-      callback: `m:${fix.id}`,
-      url: actionUrl("merge", incident.workspaceId, incident.id, fix.id),
-      style: "primary",
-    });
+  if (fix && fix.status !== "dismissed" && fix.prNumber && !closed) {
+    const ci = ciLine(fix);
+    if (ci) sections.push({ label: "CI", text: ci });
+  }
+
+  if ((kind === "pr_opened" || kind === "ci_failed") && fix?.status === "pr_open") {
+    // Merge only once the repo's own CI passed (or it has none). GitHub still enforces
+    // required checks and branch protection on top of this.
+    if (kind === "pr_opened" && ciAllowsMerge(fix.ciStatus))
+      buttons.push({
+        label: "✅ Merge",
+        callback: `m:${fix.id}`,
+        url: actionUrl("merge", incident.workspaceId, incident.id, fix.id),
+        style: "primary",
+      });
     buttons.push({
       label: "🙈 Dismiss",
       callback: `d:${fix.id}`,
@@ -211,4 +220,24 @@ export function compactDiff(diff: string, maxLines = 40): string | null {
 function minutesBetween(a: Date, b: Date): string {
   const m = Math.max(1, Math.round((b.getTime() - a.getTime()) / 60_000));
   return m < 120 ? `${m} min` : `${Math.round(m / 60)} h`;
+}
+
+/** Merge is offered when CI passed, or when the repo has no CI (null = fixes from before CI checks). */
+export function ciAllowsMerge(ciStatus: string | null): boolean {
+  return ciStatus !== "pending" && ciStatus !== "failed";
+}
+
+function ciLine(fix: Pick<Fix, "ciStatus" | "ciSummary">): string | null {
+  switch (fix.ciStatus) {
+    case "passed":
+      return `✅ ${fix.ciSummary ?? "CI passed"}`;
+    case "none":
+      return "⚪ No CI checks ran on this PR, so the fix is untested. Review the diff.";
+    case "failed":
+      return `❌ ${truncate(fix.ciSummary ?? "CI failed", 600)}`;
+    case "pending":
+      return "⏳ Waiting for CI";
+    default:
+      return null;
+  }
 }

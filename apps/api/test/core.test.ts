@@ -4,10 +4,12 @@ import { decrypt, encrypt, signToken, verifyToken } from "../src/lib/crypto";
 import { stripLineNumbers, validateEdits } from "../src/modules/analysis/analysis.service";
 import type { RepoContext } from "../src/modules/analysis/context";
 import { parseFileRef, verifyEvidence } from "../src/modules/analysis/evidence";
+import { introducedSyntaxErrors, syntaxErrors } from "../src/modules/analysis/syntax";
+import { interestingLogLines, MAX_CI_REPAIRS, summarizeChecks } from "../src/modules/fixes/ci";
 import { branchName, pullRequestBody } from "../src/modules/fixes/fixes.service";
 import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
-import { compactDiff } from "../src/modules/notifications/message";
+import { buildMessage, ciAllowsMerge, compactDiff } from "../src/modules/notifications/message";
 import { canActInTelegram, renderTelegram } from "../src/modules/notifications/senders/telegram";
 
 describe("crypto", () => {
@@ -405,5 +407,107 @@ describe("verifyEvidence", () => {
 
   test("diagnoses without evidence still parse", () => {
     expect((withOptionalDefaults({ title: "x" }) as { evidence: unknown[] }).evidence).toEqual([]);
+  });
+});
+
+describe("syntax check", () => {
+  test("flags a patch that breaks parsing, not files that already didn't parse", () => {
+    expect(syntaxErrors("a.ts", "export const a = (x?: number) => x ?? 0;\n")).toEqual([]);
+    expect(syntaxErrors("a.ts", "function f() {\n  return {\n}\n")[0]).toMatch(/^a\.ts:\d+: /);
+    expect(syntaxErrors("a.tsx", "const x = <div>{1}</div>;")).toEqual([]);
+    const res = introducedSyntaxErrors([
+      { path: "a.ts", before: "const a = 1;", after: "const a = ;" },
+      { path: "b.py", before: "x = 1", after: "x = 2" },
+      { path: "c.ts", before: "const = broken", after: "const = still broken" },
+    ]);
+    expect(res.errors).toHaveLength(1);
+    expect(res.unchecked).toEqual(["b.py", "c.ts"]);
+  });
+});
+
+describe("CI results", () => {
+  const run = (name: string, status: string, conclusion: string | null) => ({
+    id: 1,
+    name,
+    status,
+    conclusion,
+    url: null,
+    summary: null,
+  });
+
+  test("maps check runs and statuses to one state", () => {
+    expect(summarizeChecks([]).state).toBe("none");
+    expect(summarizeChecks([run("test", "in_progress", null)]).state).toBe("pending");
+    expect(
+      summarizeChecks([run("test", "completed", "success"), run("lint", "completed", "skipped")])
+        .state,
+    ).toBe("passed");
+    const failed = summarizeChecks([
+      run("test", "completed", "failure"),
+      run("lint", "in_progress", null),
+      { ...run("vercel", "done", "error"), id: null },
+    ]);
+    expect(failed.state).toBe("failed");
+    expect(failed.failed.map((c) => c.name)).toEqual(["test", "vercel"]);
+    expect(summarizeChecks([run("t", "completed", "timed_out")]).state).toBe("failed");
+  });
+
+  test("keeps the useful part of a CI log", () => {
+    const log = [
+      "2026-11-20T10:00:00.000Z ##[group]Run bun test",
+      ...Array.from({ length: 50 }, (_, i) => `2026-11-20T10:00:01.000Z ok line ${i}`),
+      "2026-11-20T10:00:02.000Z error: expect(received).toBe(expected)",
+      "2026-11-20T10:00:02.000Z Expected: 0",
+      "2026-11-20T10:00:02.000Z Received: NaN",
+    ].join("\n");
+    const out = interestingLogLines(log);
+    expect(out).toContain("Received: NaN");
+    expect(out).not.toContain("ok line 3\n");
+    expect(out).not.toContain("2026-11-20T");
+  });
+
+  test("Merge is offered only when CI passed or there is none, and one repair at most", () => {
+    expect(ciAllowsMerge("passed")).toBe(true);
+    expect(ciAllowsMerge("none")).toBe(true);
+    expect(ciAllowsMerge(null)).toBe(true);
+    expect(ciAllowsMerge("pending")).toBe(false);
+    expect(ciAllowsMerge("failed")).toBe(false);
+    expect(MAX_CI_REPAIRS).toBe(1);
+
+    const msg = (kind: "pr_opened" | "ci_failed", ciStatus: string) =>
+      buildMessage({
+        kind,
+        incident: {
+          id: "inc1",
+          seq: 4,
+          workspaceId: "ws1",
+          title: "t",
+          message: "m",
+          environment: null,
+          occurrences: 1,
+          severity: "high",
+          culprit: null,
+        } as never,
+        project: { name: "p" } as never,
+        analysis: null,
+        fix: {
+          id: "fix1",
+          status: "pr_open",
+          prNumber: 4,
+          prUrl: "https://github.com/a/b/pull/4",
+          diff: "",
+          explanation: null,
+          ciStatus,
+          ciSummary: "test failed",
+        } as never,
+      });
+    const hasMerge = (m: ReturnType<typeof msg>) => m.buttons.some((b) => b.callback === "m:fix1");
+    expect(hasMerge(msg("pr_opened", "passed"))).toBe(true);
+    expect(hasMerge(msg("pr_opened", "none"))).toBe(true);
+    expect(hasMerge(msg("pr_opened", "pending"))).toBe(false);
+    const failed = msg("ci_failed", "failed");
+    expect(hasMerge(failed)).toBe(false);
+    expect(failed.buttons.some((b) => b.callback === "d:fix1")).toBe(true);
+    expect(failed.sections.find((x) => x.label === "CI")?.text).toContain("test failed");
   });
 });

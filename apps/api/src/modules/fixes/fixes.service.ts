@@ -7,6 +7,8 @@ import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
+import { ciAllowsMerge } from "../notifications/message";
+import { startCiWatch } from "./ci";
 import { scheduleFixVerification } from "./verify";
 
 async function loadFix(fixId: string) {
@@ -135,13 +137,22 @@ export async function openPullRequest(fixId: string): Promise<void> {
 
   await prisma.fix.update({
     where: { id: fix.id },
-    data: { status: "pr_open", branch, headSha, prNumber: pr.number, prUrl: pr.url, error: null },
+    data: {
+      status: "pr_open",
+      branch,
+      headSha,
+      prNumber: pr.number,
+      prUrl: pr.url,
+      error: null,
+      ciAttempts: 0,
+    },
   });
   await prisma.incident.update({ where: { id: incident.id }, data: { stage: "pr_open" } });
-  await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}`, {
+  await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}, waiting for CI`, {
     metadata: { url: pr.url },
   });
-  await enqueue("notify", { incidentId: incident.id, kind: "pr_opened" });
+  // People are asked to merge once CI passed (or there is none): see ci.ts.
+  await startCiWatch(fix.id);
 }
 
 async function latestFix(
@@ -188,6 +199,12 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
   if (fix.status === "merged") return;
   if (fix.status !== "pr_open" || !fix.prNumber)
     throw badRequest("This fix doesn't have an open pull request");
+  if (!ciAllowsMerge(fix.ciStatus))
+    throw badRequest(
+      fix.ciStatus === "pending"
+        ? `CI is still running on PR #${fix.prNumber}. Hotfix will ask you to merge when it passes.`
+        : `CI failed on PR #${fix.prNumber}. Look at the checks on GitHub; merge there if you're sure.`,
+    );
 
   const gh = await githubForProject(project);
   try {
