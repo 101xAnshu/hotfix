@@ -123,7 +123,7 @@ export function IslandScene({ className }: { className?: string }) {
       x: -0.8,
       y: 0.4,
       z: 0,
-      w: 17.6,
+      w: 20.6,
       d: 8.8,
       h: TOP,
       m: M.fix,
@@ -159,18 +159,18 @@ export function IslandScene({ className }: { className?: string }) {
     },
     ...plusMark(8, 4.6, TOP + 2.4, 0.42, M.fix, 0.22),
 
-    // outputs: a PR to GitHub, a ping to Telegram
-    ...railX(9.8, 13, ROWS[1]),
-    ...railX(9.8, 13, ROWS[2]),
-    ...cart(10, ROWS[1], M.fix, "hf-delay-1", 41),
-    ...cart(10, ROWS[2], M.sky, "hf-delay-2", 43),
-    service("github", 13, ROWS[1] - 1.1, 2.2, 1.9, ["#2a2a30", "#111114"], 51),
-    service("telegram", 13.2, ROWS[2] - 0.9, 1.8, 1.5, ["#4aa3ff", "#1d63b8"], 52),
+    // output, in order: Hotfix pings you on Telegram, you tap Merge, GitHub merges
+    ...railX(9.8, 12.2, ROWS[1]),
+    ...cart(9.9, ROWS[1], M.fix, "hf-cart-short hf-delay-1", 41),
+    service("telegram", 12.2, ROWS[1] - 0.8, 1.6, 1.2, ["#4aa3ff", "#1d63b8"], 52),
+    ...railX(13.8, 16.2, ROWS[1]),
+    ...cart(13.9, ROWS[1], M.fix, "hf-cart-short hf-delay-2", 43),
+    service("github", 16.2, ROWS[1] - 1.1, 2.2, 1.9, ["#2a2a30", "#111114"], 51),
   ];
 
   return (
     <IsoScene
-      title="Vercel, Sentry and Docker send errors on rails into Hotfix; a fix leaves as a pull request to GitHub and a message to Telegram"
+      title="Errors from Vercel, Sentry and Docker ride into Hotfix, the fix goes to you on Telegram, you tap Merge, and it lands on GitHub"
       boxes={boxes}
       scale={26}
       pad={34}
@@ -213,9 +213,10 @@ function Tags({ s }: { s: number }) {
   };
   return (
     <g>
-      {tag(1, 0.2, TOP + 1.7, "YOUR STACK", "#ff5a47", "#2a1620", "a")}
-      {tag(8, 2.6, TOP + 3.4, "HOTFIX", "#3eeba3", "#03140c", "b")}
-      {tag(14.1, 3.3, TOP + 1.9, "PR #318", "#ffffff", "#0c0c0e", "c")}
+      {tag(1, 0.2, TOP + 1.7, "1 ERRORS IN", "#ff5a47", "#2a1620", "a")}
+      {tag(8, 2.6, TOP + 3.4, "2 HOTFIX FIXES", "#3eeba3", "#03140c", "b")}
+      {tag(13, 3.8, TOP + 1.2, "3 YOU TAP MERGE", "#4aa3ff", "#04122a", "c")}
+      {tag(17.3, 3.5, TOP + 1.9, "4 MERGED", "#ffffff", "#0c0c0e", "d")}
     </g>
   );
 }

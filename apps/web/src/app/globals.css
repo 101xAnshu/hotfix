@@ -247,6 +247,26 @@
 .hf-cart {
   animation: hf-cart 3.6s steps(16, end) infinite;
 }
+@keyframes hf-cart-short {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(40.5px, 23.4px);
+    opacity: 0;
+  }
+}
+.hf-cart.hf-cart-short {
+  animation-name: hf-cart-short;
+  animation-timing-function: steps(8, end);
+}
 .hf-delay-1 {
   animation-delay: -1.2s;
 }
