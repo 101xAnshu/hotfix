@@ -6,11 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { useProjects } from "@/modules/projects/hooks/use-projects";
-import { useChannels, useSettings } from "@/modules/settings/hooks/use-settings";
+import {
+  useChannels,
+  useGithubInstallations,
+  useSettings,
+} from "@/modules/settings/hooks/use-settings";
 import { useUiStore } from "@/stores/ui-store";
 
 export function useSetupSteps() {
   const settings = useSettings();
+  const installs = useGithubInstallations();
   const projects = useProjects();
   const channels = useChannels();
   const firstProject = projects.data?.[0];
@@ -24,9 +29,9 @@ export function useSetupSteps() {
     },
     {
       key: "github",
-      title: "Connect GitHub",
-      body: "A fine-grained token so Hotfix can read code and open PRs.",
-      done: !!settings.data?.github.hasToken,
+      title: "Install on GitHub",
+      body: "Pick the repositories Hotfix may read and open PRs on.",
+      done: (installs.data?.installations ?? []).some((i) => i.repos.length > 0),
       href: "/settings?tab=github",
     },
     {

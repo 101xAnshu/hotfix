@@ -27,7 +27,7 @@ export function Hero() {
             review and merge.
           </p>
           <div className="mt-7 flex flex-wrap gap-2.5">
-            <Cta href="/signup" arrow>
+            <Cta href="/login" arrow>
               Start free
             </Cta>
             <CopyCommand command={INSTALL_CMD} className="max-w-full" />

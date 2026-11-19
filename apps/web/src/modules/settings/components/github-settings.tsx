@@ -1,101 +1,97 @@
 "use client";
 
-import { ArrowSquareOutIcon, GithubLogoIcon } from "@phosphor-icons/react";
-import { useState } from "react";
+import { ArrowSquareOutIcon, GithubLogoIcon, LockSimpleIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { useClearGithub, useSettings, useUpdateGithub } from "../hooks/use-settings";
+import { errorMessage } from "@/lib/api-client";
+import { useGithubInstallations, useSettings } from "../hooks/use-settings";
 import { SettingsCard } from "./settings-card";
-
-const TOKEN_URL =
-  "https://github.com/settings/personal-access-tokens/new?name=Hotfix&description=Hotfix%20reads%20code%20and%20opens%20fix%20PRs&contents=write&pull_requests=write&issues=write&metadata=read";
 
 export function GithubSettings() {
   const { data } = useSettings();
-  const update = useUpdateGithub();
-  const clear = useClearGithub();
-  const [token, setToken] = useState("");
-  const gh = data?.github;
+  const installs = useGithubInstallations();
+  const app = data?.github.app;
+  const list = installs.data?.installations ?? [];
+  const repoCount = list.reduce((n, i) => n + i.repos.length, 0);
 
   return (
     <SettingsCard
       title="GitHub"
-      description="A fine-grained personal access token lets Hotfix read the files in a stack trace and open pull requests."
-      badge={gh?.hasToken ? `@${gh.login}` : "Not connected"}
-      ok={gh?.hasToken}
+      description="Hotfix's GitHub App reads the files in a stack trace and opens pull requests, only on the repositories you install it on. Tokens are short-lived and scoped to those repos."
+      badge={
+        repoCount
+          ? `${repoCount} repo${repoCount === 1 ? "" : "s"}`
+          : app
+            ? "Not installed"
+            : "Not set up"
+      }
+      ok={repoCount > 0}
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          update.mutate(token, { onSuccess: () => setToken("") });
-        }}
-      >
-        <FieldGroup>
-          <ol className="grid gap-1.5 text-sm sm:grid-cols-3">
-            {[
-              <>
-                <a
-                  href={TOKEN_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-mint hover:underline"
-                >
-                  Create a fine-grained token <ArrowSquareOutIcon className="size-3.5" />
-                </a>{" "}
-                (permissions are pre-filled).
-              </>,
-              <>Limit it to the repositories you want Hotfix to fix.</>,
-              <>
-                Permissions: <span className="font-mono text-xs">Contents</span>,{" "}
-                <span className="font-mono text-xs">Pull requests</span> read & write.
-              </>,
-            ].map((step, i) => (
+      <div className="grid gap-4">
+        {installs.isPending ? (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner /> Loading your installations…
+          </div>
+        ) : installs.isError ? (
+          <p className="text-sm text-warning">{errorMessage(installs.error)}</p>
+        ) : list.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            The app isn't installed on any of your repositories yet.
+          </p>
+        ) : (
+          <ul className="grid gap-2">
+            {list.map((i) => (
               <li
-                key={i}
-                className="flex gap-3 rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-4 text-muted-foreground"
+                key={i.id}
+                className="rounded-lg bg-white/[0.03] p-3 shadow-[0_0_0_1px_rgb(255_255_255/0.05)]"
               >
-                <span className="font-mono text-xs text-faint">0{i + 1}</span>
-                <span>{step}</span>
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {i.avatarUrl ? (
+                    // biome-ignore lint/performance/noImgElement: tiny remote avatar
+                    <img src={i.avatarUrl} alt="" className="size-5 rounded" />
+                  ) : (
+                    <GithubLogoIcon />
+                  )}
+                  {i.account}
+                  <span className="text-xs font-normal text-faint">
+                    {i.repos.length} repo{i.repos.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {i.repos.map((r) => (
+                    <span
+                      key={`${r.owner}/${r.name}`}
+                      className="inline-flex items-center gap-1 rounded-md bg-white/[0.04] px-2 py-0.5 font-mono text-xs"
+                    >
+                      {r.private && <LockSimpleIcon className="size-3 text-faint" />}
+                      {r.name}
+                    </span>
+                  ))}
+                </div>
               </li>
             ))}
-          </ol>
-          <Field>
-            <FieldLabel htmlFor="gh-token">Token</FieldLabel>
-            <Input
-              id="gh-token"
-              type="password"
-              autoComplete="off"
-              className="font-mono"
-              placeholder={
-                gh?.tokenPreview ? `${gh.tokenPreview} (saved — paste to replace)` : "github_pat_…"
-              }
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-            <FieldDescription>
-              Hotfix only ever pushes to hotfix/* branches and never to your base branch.
-            </FieldDescription>
-          </Field>
-          <div className="flex gap-2">
-            <Button type="submit" disabled={!token || update.isPending}>
-              {update.isPending ? <Spinner /> : <GithubLogoIcon />}{" "}
-              {gh?.hasToken ? "Replace token" : "Connect"}
+          </ul>
+        )}
+        {app && (
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <a href={app.installUrl}>
+                <GithubLogoIcon />{" "}
+                {list.length ? "Add or remove repositories" : "Install on repositories"}
+              </a>
             </Button>
-            {gh?.hasToken && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => clear.mutate()}
-                disabled={clear.isPending}
-              >
-                Disconnect
-              </Button>
-            )}
+            <Button asChild variant="ghost">
+              <a href={app.htmlUrl} target="_blank" rel="noreferrer">
+                {app.name} <ArrowSquareOutIcon />
+              </a>
+            </Button>
           </div>
-        </FieldGroup>
-      </form>
+        )}
+        <p className="text-xs text-faint">
+          Hotfix only pushes to hotfix/* branches. It has no permission to change GitHub Actions
+          workflows, so GitHub itself rejects any edit to them.
+        </p>
+      </div>
     </SettingsCard>
   );
 }

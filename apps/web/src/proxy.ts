@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-const SESSION_COOKIE = "hf_session";
+// Better Auth session cookie (`__Secure-` prefixed on HTTPS).
+const SESSION_COOKIES = ["hotfix.session_token", "__Secure-hotfix.session_token"];
 const APP_ROUTES = ["/overview", "/incidents", "/projects", "/settings", "/onboarding"];
 const AUTH_ROUTES = ["/login", "/signup"];
 
@@ -10,7 +11,7 @@ const AUTH_ROUTES = ["/login", "/signup"];
  */
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const hasSession = request.cookies.has(SESSION_COOKIE);
+  const hasSession = SESSION_COOKIES.some((c) => request.cookies.has(c));
 
   if (!hasSession && APP_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
     const url = new URL("/login", request.url);

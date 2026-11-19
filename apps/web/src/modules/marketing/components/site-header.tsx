@@ -56,7 +56,7 @@ export function SiteHeader() {
           >
             Sign in
           </Link>
-          <Cta href="/signup" className="h-8 px-3 text-[13px]">
+          <Cta href="/login" className="h-8 px-3 text-[13px]">
             Start free
           </Cta>
         </div>

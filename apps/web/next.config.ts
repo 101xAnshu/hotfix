@@ -36,7 +36,11 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
+    return [
+      // Better Auth lives at the same path on the API, so OAuth callback URLs match.
+      { source: "/api/auth/:path*", destination: `${apiUrl}/api/auth/:path*` },
+      { source: "/api/:path*", destination: `${apiUrl}/:path*` },
+    ];
   },
 };
 

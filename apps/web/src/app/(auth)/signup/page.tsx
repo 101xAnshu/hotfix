@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { SignupForm } from "@/modules/auth/components/auth-forms";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Create account" };
-
+/** Accounts are created by signing in with GitHub. Old links land on the sign-in page. */
 export default function SignupPage() {
-  return <SignupForm />;
+  redirect("/login");
 }

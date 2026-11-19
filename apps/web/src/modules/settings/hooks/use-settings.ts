@@ -3,6 +3,7 @@
 import type {
   ChannelDTO,
   CreateChannelInput,
+  GithubInstallationDTO,
   GithubSettingsDTO,
   LlmSettingsDTO,
   LlmSettingsInput,
@@ -10,7 +11,7 @@ import type {
 } from "@hotfix/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api, qs } from "@/lib/api-client";
+import { api } from "@/lib/api-client";
 import { qk } from "@/lib/query-keys";
 
 type Settings = { llm: LlmSettingsDTO; github: GithubSettingsDTO };
@@ -47,34 +48,15 @@ export function useTestLlm() {
   });
 }
 
-export function useUpdateGithub() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (token: string) =>
-      api.put<{ github: GithubSettingsDTO }>("/settings/github", { token }),
-    onSuccess: ({ github }) => {
-      qc.setQueryData<Settings>(qk.settings, (s) => (s ? { ...s, github } : s));
-      toast.success(`Connected as @${github.login}`);
-    },
-  });
-}
-
-export function useClearGithub() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api.delete<{ github: GithubSettingsDTO }>("/settings/github"),
-    onSuccess: ({ github }) =>
-      qc.setQueryData<Settings>(qk.settings, (s) => (s ? { ...s, github } : s)),
-  });
-}
-
-export function useRepoCheck() {
-  return useMutation({
-    mutationFn: (repo: { owner: string; repo: string }) =>
-      api.get<{ ok: true; defaultBranch: string; canPush: boolean; private: boolean }>(
-        `/settings/github/repo-check${qs(repo)}`,
+/** Repos the signed-in user can connect, through installations of the instance's GitHub App. */
+export function useGithubInstallations() {
+  return useQuery({
+    queryKey: qk.githubInstallations,
+    queryFn: () =>
+      api.get<{ installations: GithubInstallationDTO[]; installUrl: string | null }>(
+        "/github/installations",
       ),
-    meta: { silent: true },
+    staleTime: 30_000,
   });
 }
 

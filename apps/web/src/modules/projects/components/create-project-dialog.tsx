@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircleIcon, PlusIcon, WarningIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, GithubLogoIcon, LockSimpleIcon, PlusIcon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -18,7 +18,8 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
-import { useRepoCheck, useSettings } from "@/modules/settings/hooks/use-settings";
+import { cn } from "@/lib/utils";
+import { useGithubInstallations } from "@/modules/settings/hooks/use-settings";
 import { useCreateProject } from "../hooks/use-projects";
 
 /** Accepts "owner/repo", "github.com/owner/repo" or a full clone URL. */
@@ -40,21 +41,21 @@ export function CreateProjectDialog({
 }) {
   const router = useRouter();
   const create = useCreateProject();
-  const check = useRepoCheck();
-  const settings = useSettings();
+  const installs = useGithubInstallations();
   const [name, setName] = useState("");
   const [repo, setRepo] = useState("");
-  const [branch, setBranch] = useState("main");
+  const [branch, setBranch] = useState("");
+  const [filter, setFilter] = useState("");
   const parsed = parseRepo(repo);
+  const all = (installs.data?.installations ?? []).flatMap((i) => i.repos);
+  const shown = all.filter((r) =>
+    `${r.owner}/${r.name}`.toLowerCase().includes(filter.trim().toLowerCase()),
+  );
 
-  function verify() {
-    if (!parsed || !settings.data?.github.hasToken) return;
-    check.mutate(parsed, {
-      onSuccess: (r) => {
-        setBranch(r.defaultBranch);
-        if (!name) setName(parsed.repo);
-      },
-    });
+  function pick(r: { owner: string; name: string; defaultBranch: string }) {
+    setRepo(`${r.owner}/${r.name}`);
+    setBranch(r.defaultBranch);
+    setName(r.name);
   }
 
   function submit(e: React.FormEvent) {
@@ -65,7 +66,7 @@ export function CreateProjectDialog({
         name: name || parsed.repo,
         repoOwner: parsed.owner,
         repoName: parsed.repo,
-        defaultBranch: branch || "main",
+        defaultBranch: branch || undefined,
       },
       {
         onSuccess: (project) => {
@@ -100,37 +101,70 @@ export function CreateProjectDialog({
               </Alert>
             )}
             <Field>
-              <FieldLabel htmlFor="repo">GitHub repository</FieldLabel>
-              <Input
-                id="repo"
-                placeholder="acme/web or https://github.com/acme/web"
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-                onBlur={verify}
-                autoFocus
-              />
-              <FieldDescription>
-                {check.isPending ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Spinner className="size-3" /> Checking access…
-                  </span>
-                ) : check.isSuccess ? (
-                  <span className="inline-flex items-center gap-1.5 text-mint">
-                    <CheckCircleIcon /> Access OK
-                    {check.data.canPush ? " · can open PRs" : " · read-only token (PRs will fail)"}
-                  </span>
-                ) : check.isError ? (
-                  <span className="inline-flex items-center gap-1.5 text-warning">
-                    <WarningIcon /> {errorMessage(check.error)}
-                  </span>
-                ) : !settings.data?.github.hasToken ? (
-                  "Connect GitHub in Settings so Hotfix can read code and open PRs (you can do it later)."
-                ) : repo && !parsed ? (
-                  "Use the owner/repo format."
-                ) : (
-                  "We'll check the token can access it."
-                )}
-              </FieldDescription>
+              <FieldLabel htmlFor="repo-filter">Repository</FieldLabel>
+              {installs.isPending ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Spinner className="size-3" /> Loading your repositories…
+                </div>
+              ) : installs.isError ? (
+                <p className="text-sm text-warning">{errorMessage(installs.error)}</p>
+              ) : all.length === 0 ? (
+                <div className="grid gap-3 rounded-lg bg-white/[0.03] p-4 text-sm text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.05)]">
+                  Install Hotfix's GitHub App on the repository you want it to watch. You'll come
+                  back here after.
+                  {installs.data?.installUrl && (
+                    <Button asChild size="sm" className="w-fit">
+                      <a href={installs.data.installUrl}>
+                        <GithubLogoIcon /> Install on GitHub
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {all.length > 6 && (
+                    <Input
+                      id="repo-filter"
+                      placeholder="Search repositories"
+                      value={filter}
+                      onChange={(e) => setFilter(e.target.value)}
+                      autoFocus
+                    />
+                  )}
+                  <div className="grid max-h-56 gap-1 overflow-y-auto">
+                    {shown.map((r) => {
+                      const full = `${r.owner}/${r.name}`;
+                      return (
+                        <button
+                          key={full}
+                          type="button"
+                          onClick={() => pick(r)}
+                          className={cn(
+                            "flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-muted",
+                            repo === full &&
+                              "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
+                          )}
+                        >
+                          <span className="inline-flex items-center gap-2 font-mono text-[13px]">
+                            {r.private && <LockSimpleIcon className="size-3.5 text-faint" />}
+                            {full}
+                          </span>
+                          {repo === full && <CheckCircleIcon className="text-mint" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <FieldDescription>
+                    Not listed?{" "}
+                    {installs.data?.installUrl && (
+                      <a href={installs.data.installUrl} className="text-mint hover:underline">
+                        Install the app on more repositories
+                      </a>
+                    )}
+                    .
+                  </FieldDescription>
+                </>
+              )}
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field>
@@ -144,7 +178,12 @@ export function CreateProjectDialog({
               </Field>
               <Field>
                 <FieldLabel htmlFor="branch">Base branch</FieldLabel>
-                <Input id="branch" value={branch} onChange={(e) => setBranch(e.target.value)} />
+                <Input
+                  id="branch"
+                  placeholder="Repository default"
+                  value={branch}
+                  onChange={(e) => setBranch(e.target.value)}
+                />
               </Field>
             </div>
           </FieldGroup>

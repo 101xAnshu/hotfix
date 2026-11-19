@@ -25,7 +25,7 @@ const COLUMNS: { title: string; links: { href: string; label: string; external?:
   {
     title: "Account",
     links: [
-      { href: "/signup", label: "Start free" },
+      { href: "/login", label: "Start free" },
       { href: "/login", label: "Sign in" },
       { href: `${GITHUB_URL}/blob/main/LICENSE`, label: "MIT License", external: true },
     ],
@@ -91,7 +91,7 @@ export function SiteFooter() {
           Free and open source. One command to install.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2.5">
-          <Cta href="/signup" arrow>
+          <Cta href="/login" arrow>
             Start free
           </Cta>
           <CopyCommand command={INSTALL_CMD} />

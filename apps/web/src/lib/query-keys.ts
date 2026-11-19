@@ -9,6 +9,7 @@ export const qk = {
   incident: (id: string) => ["incidents", "detail", id] as const,
   incidentEvents: (id: string) => ["incidents", "events", id] as const,
   settings: ["settings"] as const,
+  githubInstallations: ["github", "installations"] as const,
   channels: ["channels"] as const,
   overview: (days: number) => ["overview", days] as const,
   action: (token: string) => ["action", token] as const,

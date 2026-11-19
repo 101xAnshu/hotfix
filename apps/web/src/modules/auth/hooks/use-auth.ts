@@ -1,9 +1,9 @@
 "use client";
 
-import type { LoginInput, SignupInput, UserDTO } from "@hotfix/shared";
+import type { AuthConfigDTO, UserDTO } from "@hotfix/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { api } from "@/lib/api-client";
+import { authClient } from "@/lib/auth-client";
 import { qk } from "@/lib/query-keys";
 
 export function useMe() {
@@ -17,46 +17,56 @@ export function useMe() {
 export function useAuthConfig() {
   return useQuery({
     queryKey: qk.authConfig,
-    queryFn: () => api.get<{ signupAllowed: boolean }>("/auth/config"),
+    queryFn: () => api.get<AuthConfigDTO>("/auth/config"),
   });
 }
 
-function safeNext(next: string | null): string {
+export function safeNext(next: string | null): string {
   return next?.startsWith("/") && !next.startsWith("//") ? next : "/overview";
 }
 
-export function useLogin(next: string | null) {
-  const router = useRouter();
-  const qc = useQueryClient();
+/** Redirects to GitHub; Better Auth brings the user back to `next` (or onboarding if new). */
+export function useGithubSignIn(next: string | null) {
   return useMutation({
-    mutationFn: (input: LoginInput) => api.post<{ user: UserDTO }>("/auth/login", input),
-    meta: { silent: true },
-    onSuccess: ({ user }) => {
-      qc.setQueryData(qk.me, user);
-      router.replace(safeNext(next));
-      router.refresh();
+    mutationFn: async () => {
+      const { error } = await authClient.signIn.social({
+        provider: "github",
+        callbackURL: safeNext(next),
+        newUserCallbackURL: "/onboarding",
+        errorCallbackURL: "/login",
+      });
+      if (error) throw new Error(error.message ?? "Couldn't start GitHub sign-in");
     },
+    meta: { silent: true },
   });
 }
 
-export function useSignup() {
-  const router = useRouter();
-  const qc = useQueryClient();
+/** First run: posts the GitHub App manifest to GitHub, which creates the app in one click. */
+export function useCreateGithubApp() {
   return useMutation({
-    mutationFn: (input: SignupInput) => api.post<{ user: UserDTO }>("/auth/signup", input),
-    meta: { silent: true },
-    onSuccess: ({ user }) => {
-      qc.setQueryData(qk.me, user);
-      router.replace("/onboarding");
-      router.refresh();
+    mutationFn: async (org: string) => {
+      const { action, manifest } = await api.get<{ action: string; manifest: object }>(
+        `/github/manifest${org ? `?org=${encodeURIComponent(org)}` : ""}`,
+      );
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = action;
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "manifest";
+      input.value = JSON.stringify(manifest);
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();
     },
+    meta: { silent: true },
   });
 }
 
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<void>("/auth/logout"),
+    mutationFn: () => authClient.signOut(),
     onSettled: () => {
       qc.clear();
       window.location.href = "/login";

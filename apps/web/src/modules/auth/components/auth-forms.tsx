@@ -1,182 +1,144 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
-import { type LoginInput, loginSchema, type SignupInput, signupSchema } from "@hotfix/shared";
-import { ArrowRightIcon } from "@phosphor-icons/react";
-import Link from "next/link";
+import { GithubLogoIcon } from "@phosphor-icons/react";
 import { useSearchParams } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
-import { useAuthConfig, useLogin, useSignup } from "../hooks/use-auth";
+import { useAuthConfig, useCreateGithubApp, useGithubSignIn } from "../hooks/use-auth";
+
+const PRESS =
+  "h-11 w-full border-0 shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),3px_3px_0_0_#0c0c0e] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),1px_1px_0_0_#0c0c0e]";
 
 function Heading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div>
       <h1 className="text-[24px] leading-tight font-medium tracking-[-0.03em]">{title}</h1>
-      <p className="mt-1.5 text-[14px] text-muted-foreground">{subtitle}</p>
+      <p className="mt-1.5 text-[14px] text-pretty text-muted-foreground">{subtitle}</p>
     </div>
   );
 }
 
-function SwitchLink({ text, href, label }: { text: string; href: string; label: string }) {
-  return (
-    <p className="mt-6 text-center text-[13.5px] text-muted-foreground">
-      {text}{" "}
-      <Link href={href} className="font-medium text-foreground underline-offset-4 hover:underline">
-        {label}
-      </Link>
-    </p>
-  );
+/** Readable text for the `?error=` codes Better Auth and the setup flow redirect with. */
+function readableError(code: string): string {
+  if (/sign-?ups? are closed|signup_disabled|unable_to_create_user|forbidden/i.test(code))
+    return "Sign-ups are closed on this Hotfix instance. Ask its owner to let you in.";
+  if (/access_denied/i.test(code)) return "GitHub sign-in was cancelled.";
+  return code.replace(/_/g, " ");
 }
 
 export function LoginForm() {
-  const next = useSearchParams().get("next");
-  const login = useLogin(next);
-  const form = useForm<LoginInput>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "" },
-  });
-  const { errors } = form.formState;
+  const params = useSearchParams();
+  const config = useAuthConfig();
+  const error = params.get("github_error") ?? params.get("error");
+
+  if (config.isPending)
+    return (
+      <div className="flex h-40 items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  if (config.data && !config.data.githubReady) return <SetupGithub error={error} />;
 
   return (
+    <GithubSignIn
+      next={params.get("next")}
+      justSetUp={params.get("github") === "ready"}
+      error={error}
+    />
+  );
+}
+
+function GithubSignIn({
+  next,
+  justSetUp,
+  error,
+}: {
+  next: string | null;
+  justSetUp: boolean;
+  error: string | null;
+}) {
+  const signIn = useGithubSignIn(next);
+  return (
     <>
-      <Heading title="Sign in" subtitle="Welcome back to Hotfix." />
-      <form onSubmit={form.handleSubmit((v) => login.mutate(v))} noValidate className="mt-7">
-        <FieldGroup>
-          {login.isError && (
-            <Alert variant="destructive">
-              <AlertDescription>{errorMessage(login.error)}</AlertDescription>
-            </Alert>
-          )}
-          <Field data-invalid={!!errors.email}>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input
-              className="h-11"
-              id="email"
-              type="email"
-              autoComplete="email"
-              autoFocus
-              {...form.register("email")}
-              aria-invalid={!!errors.email}
-            />
-            <FieldError errors={[errors.email]} />
-          </Field>
-          <Field data-invalid={!!errors.password}>
-            <FieldLabel htmlFor="password">Password</FieldLabel>
-            <Input
-              className="h-11"
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              {...form.register("password")}
-              aria-invalid={!!errors.password}
-            />
-            <FieldError errors={[errors.password]} />
-          </Field>
-          <Button
-            type="submit"
-            size="lg"
-            disabled={login.isPending}
-            className="mt-1 h-11 w-full border-0 shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),3px_3px_0_0_#0c0c0e] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),1px_1px_0_0_#0c0c0e]"
-          >
-            {login.isPending ? <Spinner /> : null} Sign in <ArrowRightIcon data-icon="inline-end" />
-          </Button>
-        </FieldGroup>
-      </form>
-      <SwitchLink text="New here?" href="/signup" label="Create an account" />
+      <Heading
+        title={justSetUp ? "One more step" : "Sign in"}
+        subtitle={
+          justSetUp
+            ? "Your GitHub App is ready. Sign in with GitHub to become this instance's owner."
+            : "Hotfix uses your GitHub account. No passwords."
+        }
+      />
+      <div className="mt-7 grid gap-4">
+        {(error || signIn.isError) && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {signIn.isError ? errorMessage(signIn.error) : readableError(error ?? "")}
+            </AlertDescription>
+          </Alert>
+        )}
+        <Button
+          type="button"
+          className={PRESS}
+          disabled={signIn.isPending}
+          onClick={() => signIn.mutate()}
+        >
+          {signIn.isPending ? <Spinner /> : <GithubLogoIcon weight="fill" />} Continue with GitHub
+        </Button>
+        <p className="text-center text-[12.5px] text-muted-foreground">
+          Hotfix only gets access to the repositories you install it on.
+        </p>
+      </div>
     </>
   );
 }
 
-export function SignupForm() {
-  const signup = useSignup();
-  const config = useAuthConfig();
-  const form = useForm<SignupInput>({
-    resolver: zodResolver(signupSchema),
-    defaultValues: { name: "", email: "", password: "" },
-  });
-  const { errors } = form.formState;
-
-  if (config.data && !config.data.signupAllowed) {
-    return (
-      <>
-        <Heading
-          title="Sign-ups are closed"
-          subtitle="This instance is private. Ask the owner for access."
-        />
-        <Button asChild variant="outline" className="w-full">
-          <Link href="/login">Back to sign in</Link>
-        </Button>
-      </>
-    );
-  }
-
+function SetupGithub({ error }: { error: string | null }) {
+  const create = useCreateGithubApp();
+  const [org, setOrg] = useState("");
   return (
     <>
       <Heading
-        title="Create your account"
-        subtitle="The first account becomes the owner of this instance."
+        title="Set up Hotfix"
+        subtitle="Create a GitHub App for this instance. It signs you in and lets Hotfix open pull requests on the repositories you pick."
       />
-      <form onSubmit={form.handleSubmit((v) => signup.mutate(v))} noValidate className="mt-7">
+      <form
+        className="mt-7"
+        onSubmit={(e) => {
+          e.preventDefault();
+          create.mutate(org.trim());
+        }}
+      >
         <FieldGroup>
-          {signup.isError && (
+          {(error || create.isError) && (
             <Alert variant="destructive">
-              <AlertDescription>{errorMessage(signup.error)}</AlertDescription>
+              <AlertDescription>
+                {create.isError ? errorMessage(create.error) : readableError(error ?? "")}
+              </AlertDescription>
             </Alert>
           )}
-          <Field data-invalid={!!errors.name}>
-            <FieldLabel htmlFor="name">Name</FieldLabel>
+          <Field>
+            <FieldLabel htmlFor="org">GitHub organization (optional)</FieldLabel>
             <Input
+              id="org"
               className="h-11"
-              id="name"
-              autoComplete="name"
-              autoFocus
-              {...form.register("name")}
-              aria-invalid={!!errors.name}
+              placeholder="Leave empty to create it on your account"
+              value={org}
+              onChange={(e) => setOrg(e.target.value)}
             />
-            <FieldError errors={[errors.name]} />
+            <FieldDescription>
+              GitHub opens a confirmation page. Keep or change the name, then click Create.
+            </FieldDescription>
           </Field>
-          <Field data-invalid={!!errors.email}>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input
-              className="h-11"
-              id="email"
-              type="email"
-              autoComplete="email"
-              {...form.register("email")}
-              aria-invalid={!!errors.email}
-            />
-            <FieldError errors={[errors.email]} />
-          </Field>
-          <Field data-invalid={!!errors.password}>
-            <FieldLabel htmlFor="password">Password</FieldLabel>
-            <Input
-              className="h-11"
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              {...form.register("password")}
-              aria-invalid={!!errors.password}
-            />
-            <FieldError errors={[errors.password]} />
-          </Field>
-          <Button
-            type="submit"
-            size="lg"
-            disabled={signup.isPending}
-            className="mt-1 h-11 w-full border-0 shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),3px_3px_0_0_#0c0c0e] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),1px_1px_0_0_#0c0c0e]"
-          >
-            {signup.isPending ? <Spinner /> : null} Create account{" "}
-            <ArrowRightIcon data-icon="inline-end" />
+          <Button type="submit" className={PRESS} disabled={create.isPending}>
+            {create.isPending ? <Spinner /> : <GithubLogoIcon weight="fill" />} Create GitHub App
           </Button>
         </FieldGroup>
       </form>
-      <SwitchLink text="Already have an account?" href="/login" label="Log in" />
     </>
   );
 }

@@ -4,6 +4,7 @@ import { GitBranchIcon, GithubLogoIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -90,6 +91,14 @@ export function ProjectDetailView() {
         }
       />
       <PageBody>
+        {!project.githubConnected && (
+          <Alert className="mb-6">
+            <AlertDescription>
+              Hotfix can't reach this repository yet. Install the GitHub App on it, then save the
+              project settings to reconnect.
+            </AlertDescription>
+          </Alert>
+        )}
         <Tabs value={tab} onValueChange={(t) => router.replace(`/projects/${project.id}?tab=${t}`)}>
           <TabsList variant="line" className="mb-6">
             <TabsTrigger value="incidents">Incidents ({project.openIncidents} open)</TabsTrigger>
