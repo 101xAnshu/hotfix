@@ -27,14 +27,14 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
   const visible = showAll ? frames : frames.filter((f) => f.inApp).slice(0, 12);
   const hidden = frames.length - visible.length;
   return (
-    <div className="border border-border bg-surface font-mono text-[12px]">
+    <div className="rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)] font-mono text-[12px]">
       {visible.map((f, i) => {
         const url = githubBlobUrl(incident, f);
         return (
           <div
             key={i}
             className={cn(
-              "flex gap-3 border-b border-border px-3 py-2 last:border-b-0",
+              "flex gap-3 border-b border-white/[0.04] px-3 py-2 last:border-b-0",
               !f.inApp && "opacity-50",
             )}
           >
@@ -79,8 +79,8 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
 
 function EventItem({ event }: { event: EventDTO }) {
   return (
-    <Collapsible className="border-b border-border last:border-b-0">
-      <CollapsibleTrigger className="group flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40">
+    <Collapsible className="border-b border-border/60 last:border-b-0">
+      <CollapsibleTrigger className="group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.02]">
         <CaretRightIcon className="size-3.5 shrink-0 text-faint transition-transform group-data-[state=open]:rotate-90" />
         <span className="w-16 shrink-0 text-xs text-faint">{event.source}</span>
         <span className="min-w-0 flex-1 truncate text-sm">{event.message.split("\n")[0]}</span>
@@ -119,9 +119,9 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
   const latest = incident.latestEvent;
 
   return (
-    <section className="border border-border bg-card">
+    <section className="surface-card">
       <Tabs value={tab} onValueChange={setTab}>
-        <div className="border-b border-border px-3 pt-3">
+        <div className="border-b border-border/70 px-3 pt-2">
           <TabsList variant="line">
             <TabsTrigger value="stack">Stack trace</TabsTrigger>
             <TabsTrigger value="raw">Raw</TabsTrigger>
@@ -152,7 +152,7 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
             events.data?.map((e) => <EventItem key={e.id} event={e} />)
           )}
           {incident.occurrences > (events.data?.length ?? 0) && events.data && (
-            <p className="border-t border-border px-4 py-2.5 font-mono text-[11px] text-faint">
+            <p className="border-t border-border/60 px-4 py-2.5 text-xs text-faint">
               Showing the latest {events.data.length} of {incident.occurrences} events (samples are
               capped per incident).
             </p>

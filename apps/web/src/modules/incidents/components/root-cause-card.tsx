@@ -3,6 +3,7 @@
 import type { IncidentDetailDTO } from "@hotfix/shared";
 import { ArrowClockwiseIcon, GitCommitIcon, RobotIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
+import { IconTile } from "@/components/app/primitives";
 import { MarkdownText } from "@/components/common/markdown-text";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,7 +20,10 @@ function Confidence({ value }: { value: number }) {
         {Array.from({ length: 10 }, (_, i) => (
           <span
             key={i}
-            className={cn("h-3 w-1.5", i < Math.round(value * 10) ? tone : "bg-muted")}
+            className={cn(
+              "h-3 w-1.5 rounded-[2px]",
+              i < Math.round(value * 10) ? tone : "bg-muted",
+            )}
           />
         ))}
       </div>
@@ -36,10 +40,13 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
     `https://github.com/${incident.repo.owner}/${incident.repo.name}/commit/${sha}`;
 
   return (
-    <section className="border border-border bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <h2 className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-          <RobotIcon className="size-4 text-mint" /> Root cause
+    <section className="surface-card">
+      <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+        <h2 className="t-14 flex items-center gap-2.5 font-medium text-foreground">
+          <IconTile tone="blue">
+            <RobotIcon />
+          </IconTile>
+          Root cause
         </h2>
         <Button
           variant="ghost"
@@ -52,7 +59,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
       </div>
 
       {working ? (
-        <div className="space-y-3 p-5">
+        <div className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-sm text-warning">
             <Spinner />{" "}
             {incident.stage === "queued"
@@ -64,12 +71,12 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           <Skeleton className="h-4 w-2/3" />
         </div>
       ) : !a ? (
-        <div className="p-5 text-sm text-muted-foreground">
+        <div className="p-4 text-sm text-muted-foreground">
           Not analyzed yet. Hotfix analyzes new incidents automatically when “Auto-analyze” is on
           for the project.
         </div>
       ) : a.status === "failed" ? (
-        <div className="space-y-3 p-5">
+        <div className="space-y-3 p-4">
           <div className="flex items-start gap-2 text-sm text-destructive">
             <WarningIcon className="mt-0.5 size-4 shrink-0" /> {a.error}
           </div>
@@ -80,11 +87,11 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           )}
         </div>
       ) : (
-        <div className="space-y-5 p-5">
+        <div className="space-y-5 p-4">
           {a.summary && <p className="text-[15px] leading-relaxed text-foreground">{a.summary}</p>}
           {a.rootCause && <MarkdownText text={a.rootCause} />}
           {a.manualSteps.length > 0 && (
-            <div className="border-l-2 border-warning/60 bg-warning/[0.06] px-4 py-3">
+            <div className="rounded-lg bg-warning/[0.07] px-4 py-3">
               <div className="mb-2 text-xs text-warning">Manual steps</div>
               <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground marker:text-faint">
                 {a.manualSteps.map((s) => (
@@ -93,18 +100,18 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
               </ul>
             </div>
           )}
-          <dl className="grid grid-cols-2 gap-px border border-border bg-border text-sm sm:grid-cols-4">
-            <div className="bg-card p-3">
+          <dl className="grid grid-cols-2 gap-1.5 text-sm sm:grid-cols-4">
+            <div className="rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-3">
               <dt className="text-xs text-faint">Confidence</dt>
               <dd className="mt-1.5">
                 {a.confidence != null ? <Confidence value={a.confidence} /> : "—"}
               </dd>
             </div>
-            <div className="bg-card p-3">
+            <div className="rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-3">
               <dt className="text-xs text-faint">Category</dt>
               <dd className="mt-1 font-mono text-xs">{a.category ?? "—"}</dd>
             </div>
-            <div className="bg-card p-3">
+            <div className="rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-3">
               <dt className="text-xs text-faint">Suspect commit</dt>
               <dd className="mt-1 font-mono text-xs">
                 {a.suspectCommit ? (
@@ -122,7 +129,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
                 )}
               </dd>
             </div>
-            <div className="bg-card p-3">
+            <div className="rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-3">
               <dt className="text-xs text-faint">Model</dt>
               <dd className="mt-1 truncate font-mono text-xs" title={a.model ?? ""}>
                 {a.model ?? "—"}

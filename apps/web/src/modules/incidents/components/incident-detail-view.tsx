@@ -32,11 +32,9 @@ import { RootCauseCard } from "./root-cause-card";
 
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-border py-2.5 last:border-b-0">
-      <dt className="shrink-0 text-xs text-faint">{label}</dt>
-      <dd className="min-w-0 truncate text-right font-mono text-xs text-muted-foreground">
-        {children}
-      </dd>
+    <div className="flex items-start justify-between gap-4 py-1.5">
+      <dt className="t-13 shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="t-13 min-w-0 truncate text-right text-foreground tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -80,17 +78,17 @@ export function IncidentDetailView() {
 
   return (
     <>
-      <div className="border-b border-border px-6 py-6">
+      <div className="mx-auto w-full max-w-[1320px] px-6 pt-6 pb-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs text-faint">{incident.shortId}</span>
+          <span className="t-13 font-mono text-muted-foreground">{incident.shortId}</span>
           <SeverityBadge severity={incident.severity} />
           <StatusBadge status={incident.status} />
           <StageBadge stage={incident.stage} />
         </div>
         <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <h1 className="heading-section text-[26px] break-words">{incident.title}</h1>
-            <p className="mt-2 font-mono text-xs break-all text-muted-foreground">
+            <h1 className="t-20 font-medium break-words">{incident.title}</h1>
+            <p className="mt-1.5 font-mono text-[12.5px] break-all text-muted-foreground">
               {incident.errorType && (
                 <span className="text-destructive">{incident.errorType}: </span>
               )}
@@ -144,15 +142,16 @@ export function IncidentDetailView() {
         </div>
       </div>
 
-      <div className="grid gap-6 px-6 py-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-6">
+      <div className="mx-auto grid w-full max-w-[1320px] gap-4 px-6 py-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-4">
           <PipelineSteps incident={incident} />
           <RootCauseCard incident={incident} />
           <FixCard incident={incident} />
           <EventPanels incident={incident} />
         </div>
-        <aside className="space-y-6">
-          <section className="border border-border bg-card px-4 py-2">
+        <aside className="space-y-4">
+          <section className="surface-card px-4 py-3">
+            <h2 className="t-12 mb-1.5 font-medium text-faint">Details</h2>
             <dl>
               <DetailRow label="Project">
                 <Link href={`/projects/${incident.projectId}`} className="hover:text-mint">
@@ -183,11 +182,9 @@ export function IncidentDetailView() {
               </DetailRow>
             </dl>
           </section>
-          <section className="border border-border bg-card">
-            <h2 className="border-b border-border px-4 py-3 text-[13px] font-medium text-foreground">
-              Activity
-            </h2>
-            <div className="max-h-[520px] overflow-y-auto p-4 scrollbar-thin">
+          <section className="surface-card">
+            <h2 className="t-12 px-4 pt-3 font-medium text-faint">Activity</h2>
+            <div className="max-h-[520px] overflow-y-auto px-4 pt-2 pb-4 scrollbar-thin">
               <ActivityTimeline activity={incident.activity} />
             </div>
           </section>

@@ -113,7 +113,7 @@ export function IncidentsView() {
           </div>
         </div>
 
-        <div className="border border-border bg-card">
+        <div className="surface-card">
           <IncidentListHeader />
           {query.isLoading ? (
             <div className="space-y-2 p-4">

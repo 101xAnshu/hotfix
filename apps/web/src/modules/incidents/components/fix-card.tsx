@@ -9,6 +9,7 @@ import {
   TextAlignLeftIcon,
   XIcon,
 } from "@phosphor-icons/react";
+import { IconTile, Tag } from "@/components/app/primitives";
 import { CodePanel, filesFromDiff } from "@/components/common/code-panel";
 import { MarkdownText } from "@/components/common/markdown-text";
 import {
@@ -42,15 +43,18 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
     openPr.isPending || merge.isPending || dismiss.isPending || incident.stage === "fixing";
 
   return (
-    <section className="border border-mint/30 bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-        <h2 className="flex items-center gap-2 text-[13px] font-medium text-foreground">
-          <BandaidsIcon className="size-4 text-mint" /> Proposed fix
-          {fix.prNumber && <span className="text-mint">· PR #{fix.prNumber}</span>}
-          {fix.status === "merged" && (
-            <span className="bg-mint px-1.5 text-primary-foreground">merged</span>
+    <section className="surface-card">
+      <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+        <h2 className="t-14 flex items-center gap-2.5 font-medium text-foreground">
+          <IconTile tone="mint">
+            <BandaidsIcon />
+          </IconTile>
+          Proposed fix
+          {fix.prNumber && (
+            <span className="font-normal text-muted-foreground">PR #{fix.prNumber}</span>
           )}
-          {fix.status === "closed" && <span className="text-faint">· closed</span>}
+          {fix.status === "merged" && <Tag tone="mint">Merged</Tag>}
+          {fix.status === "closed" && <Tag>Closed</Tag>}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <Toggle
@@ -130,9 +134,9 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
           )}
         </div>
       </div>
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-4">
         {fix.error && (
-          <p className="border-l-2 border-destructive bg-destructive/[0.06] px-3 py-2 text-sm text-destructive">
+          <p className="rounded-lg bg-destructive/[0.08] px-3 py-2 text-sm text-destructive">
             {fix.error}
           </p>
         )}
