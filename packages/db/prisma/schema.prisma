@@ -34,6 +34,12 @@ enum IncidentStage {
   idle
 }
 
+enum IncidentKind {
+  error
+  spike
+  slow
+}
+
 enum Severity {
   low
   medium
@@ -212,27 +218,32 @@ model WorkspaceSettings {
 // ── Projects & incidents ──────────────────────────────────────────────────
 
 model Project {
-  id                   String     @id @default(cuid())
+  id                   String        @id @default(cuid())
   workspaceId          String
-  workspace            Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace            Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   name                 String
   slug                 String
   repoOwner            String
   repoName             String
-  defaultBranch        String     @default("main")
+  defaultBranch        String        @default("main")
   /// GitHub App installation that grants access to this repo.
   githubInstallationId Int?
   /// Secret embedded in ingest URLs.
-  ingestKey            String     @unique
-  autoAnalyze          Boolean    @default(true)
-  autoOpenPr           Boolean    @default(true)
-  draftPr              Boolean    @default(false)
+  ingestKey            String        @unique
+  autoAnalyze          Boolean       @default(true)
+  autoOpenPr           Boolean       @default(true)
+  draftPr              Boolean       @default(false)
   /// Only accept events from these environments (empty = all).
-  environments         String[]   @default([])
+  environments         String[]      @default([])
   /// Substrings/regexes; matching messages are dropped at ingest.
-  ignorePatterns       String[]   @default([])
+  ignorePatterns       String[]      @default([])
+  /// Spike/slowdown alerts: "low" | "normal" | "high".
+  alertSensitivity     String        @default("normal")
+  /// Routes never alerted on for spikes/slowdowns.
+  mutedRoutes          String[]      @default([])
+  lastDetectAt         DateTime?
   /// Monorepo sub-folder the deployed app lives in (e.g. "apps/web").
-  pathPrefix           String     @default("")
+  pathPrefix           String        @default("")
   /// Value Vercel asks the drain endpoint to echo in `x-vercel-verify`.
   vercelVerifyToken    String?
   /// Optional secret to verify `x-vercel-signature` (HMAC-SHA1).
@@ -240,10 +251,11 @@ model Project {
   /// Optional Sentry integration client secret to verify `sentry-hook-signature`.
   sentrySecret         String?
   lastEventAt          DateTime?
-  createdAt            DateTime   @default(now())
-  updatedAt            DateTime   @updatedAt
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
   incidents            Incident[]
   events               Event[]
+  routeMetrics         RouteMetric[]
 
   @@unique([workspaceId, slug])
 }
@@ -262,6 +274,9 @@ model Incident {
   culprit       String?
   /// Normalized route ("/api/orders/:id"), set for errors that came with request info.
   route         String?
+  kind          IncidentKind      @default(error)
+  /// Spike/slow incidents: when the route got back to normal (resolves after 15 minutes).
+  calmSince     DateTime?
   status        IncidentStatus    @default(open)
   stage         IncidentStage     @default(queued)
   severity      Severity          @default(medium)
@@ -282,6 +297,24 @@ model Incident {
   @@unique([projectId, fingerprint])
   @@unique([workspaceId, seq])
   @@index([workspaceId, status, lastSeenAt])
+}
+
+/// Requests per route and minute (all of them, not only errors), kept 8 days.
+model RouteMetric {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  route     String
+  minute    DateTime
+  requests  Int      @default(0)
+  errors5xx Int      @default(0)
+  /// Requests that reported a duration (= sum of `latency`).
+  timed     Int      @default(0)
+  /// Latency histogram, buckets in packages/shared/src/logs/metrics.ts.
+  latency   Int[]    @default([])
+
+  @@unique([projectId, route, minute])
+  @@index([minute])
 }
 
 model Event {

@@ -1,10 +1,12 @@
 import type {
   ActivityType,
+  AlertSensitivity,
   AnalysisStatus,
   ChannelType,
   EventLevel,
   EventSource,
   FixStatus,
+  IncidentKind,
   IncidentStage,
   IncidentStatus,
   LlmProvider,
@@ -67,6 +69,8 @@ export interface ProjectDTO {
   draftPr: boolean;
   environments: string[];
   ignorePatterns: string[];
+  alertSensitivity: AlertSensitivity;
+  mutedRoutes: string[];
   pathPrefix: string;
   vercelVerifyToken: string | null;
   hasVercelSecret: boolean;
@@ -180,6 +184,9 @@ export interface IncidentSummaryDTO {
   projectId: string;
   projectName: string;
   title: string;
+  /** error = an exception; spike/slow = detected from request metrics on `route`. */
+  kind: IncidentKind;
+  route: string | null;
   errorType: string | null;
   message: string;
   culprit: string | null;
@@ -276,6 +283,8 @@ export interface TimelineItemDTO {
 export interface IngestResultDTO {
   accepted: number;
   ignored: number;
+  /** Requests counted for error-rate and latency tracking. */
+  requests?: number;
   incidents: { id: string; shortId: string; isNew: boolean; url: string }[];
 }
 
@@ -319,4 +328,11 @@ export interface AnalyticsDTO {
     fixRate: number | null;
   }[];
   usage: { since: string; analyses: number; inputTokens: number; outputTokens: number };
+}
+
+export interface RouteMetricPointDTO {
+  at: string;
+  requests: number;
+  errors: number;
+  p95Ms: number | null;
 }

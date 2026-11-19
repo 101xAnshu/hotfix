@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  ALERT_SENSITIVITIES,
   CHANNEL_TYPES,
   EVENT_LEVELS,
   INCIDENT_STATUSES,
@@ -37,6 +38,8 @@ export const updateProjectSchema = z.object({
   vercelVerifyToken: z.string().trim().max(200).nullable().optional(),
   vercelSecret: z.string().trim().max(200).nullable().optional(),
   sentrySecret: z.string().trim().max(200).nullable().optional(),
+  alertSensitivity: z.enum(ALERT_SENSITIVITIES).optional(),
+  mutedRoutes: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
 });
 export type UpdateProjectInput = z.infer<typeof updateProjectSchema>;
 

@@ -16,6 +16,14 @@ export const INCIDENT_STAGES = [
 ] as const;
 export type IncidentStage = (typeof INCIDENT_STAGES)[number];
 
+/** error = an exception; spike = error-rate jump on a route; slow = latency jump on a route. */
+export const INCIDENT_KINDS = ["error", "spike", "slow"] as const;
+export type IncidentKind = (typeof INCIDENT_KINDS)[number];
+
+/** How eager spike/slowdown alerts are, per project. No number fields on purpose. */
+export const ALERT_SENSITIVITIES = ["low", "normal", "high"] as const;
+export type AlertSensitivity = (typeof ALERT_SENSITIVITIES)[number];
+
 export const SEVERITIES = ["low", "medium", "high", "critical"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
