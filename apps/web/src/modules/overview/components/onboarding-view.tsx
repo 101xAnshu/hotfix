@@ -31,7 +31,7 @@ export function OnboardingView() {
         <SetupChecklist force />
         <LlmSettings />
         <GithubSettings />
-        <section className="flex flex-col gap-4 border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+        <section className="flex flex-col gap-4 surface-card p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-[16px] font-medium tracking-tight">
               {first ? `Project “${first.name}” is ready` : "Create your first project"}

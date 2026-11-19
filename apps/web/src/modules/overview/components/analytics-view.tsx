@@ -1,33 +1,22 @@
 "use client";
 
-import {
-  ANALYTICS_RANGES,
-  type AnalyticsDTO,
-  type AnalyticsKpiDTO,
-  type AnalyticsRange,
-} from "@hotfix/shared";
-import { ChartBarIcon, DownloadSimpleIcon, FolderIcon, PlugsIcon } from "@phosphor-icons/react";
+import type { AnalyticsDTO, AnalyticsKpiDTO, AnalyticsRange } from "@hotfix/shared";
+import { DownloadSimpleIcon, FolderIcon, PlugsIcon, PulseIcon } from "@phosphor-icons/react";
 import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { useState } from "react";
+import { Card, CardHeader, IconTile } from "@/components/app/primitives";
 import { DeltaPill, PixelChart, Ring, StripedBar } from "@/components/common/metrics";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { compactNumber, formatDuration, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { SOURCE_COLORS, SOURCE_LABELS } from "../constants";
 import { useAnalytics } from "../hooks/use-analytics";
-import { Panel, SOURCE_COLORS } from "./control-room";
-
-const SOURCE_LABELS = {
-  vercel: "Vercel",
-  sentry: "Sentry",
-  cli: "CLI",
-  docker: "Docker",
-  http: "HTTP",
-} as const;
+import { RangeSwitch } from "./dashboard-cards";
 
 const RANGE_LABEL: Record<AnalyticsRange, string> = {
-  "24h": "24h",
+  "24h": "24 hours",
   "7d": "7 days",
   "14d": "14 days",
   "30d": "30 days",
@@ -40,35 +29,30 @@ function fmtKpi(k: AnalyticsKpiDTO, v: number | null) {
   return compactNumber(v);
 }
 
-function KpiCards({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange }) {
+function KpiRow({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange }) {
   const kpis = data?.kpis.filter((k) => ["events", "incidents", "merged", "mttf"].includes(k.key));
   return (
-    <div className="grid border border-border bg-card sm:grid-cols-2 xl:grid-cols-4">
-      {(kpis ?? Array.from({ length: 4 }, () => null)).map((k, i) => (
-        <div
-          key={k?.key ?? i}
-          className="border-b border-border p-5 last:border-b-0 sm:border-r xl:border-b-0 xl:last:border-r-0"
-        >
+    <Card className="grid grid-cols-2 divide-border/70 xl:grid-cols-4 xl:divide-x [&>*:nth-child(-n+2)]:max-xl:border-b [&>*:nth-child(-n+2)]:max-xl:border-border/70 [&>*:nth-child(odd)]:max-xl:border-r [&>*:nth-child(odd)]:max-xl:border-border/70">
+      {(kpis ?? [null, null, null, null]).map((k, i) => (
+        <div key={k?.key ?? i} className="flex min-w-0 flex-col gap-3 p-4">
           {k ? (
             <>
-              <div className="text-[13px] text-muted-foreground">{k.label}</div>
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <span className="heading-section text-[30px] text-foreground tabular-nums">
-                  {fmtKpi(k, k.value)}
-                </span>
+              <span className="t-13 text-muted-foreground">{k.label}</span>
+              <span className="flex items-center justify-between gap-2">
+                <span className="t-28 font-medium text-foreground">{fmtKpi(k, k.value)}</span>
                 <DeltaPill value={k.value} previous={k.previous} lowerIsBetter={k.lowerIsBetter} />
-              </div>
-              <div className="mt-2 text-[13px] text-faint">
+              </span>
+              <span className="t-12 truncate text-faint">
                 from <span className="text-muted-foreground">{fmtKpi(k, k.previous)}</span> ·
                 previous {RANGE_LABEL[range]}
-              </div>
+              </span>
             </>
           ) : (
             <Skeleton className="h-[86px]" />
           )}
         </div>
       ))}
-    </div>
+    </Card>
   );
 }
 
@@ -78,7 +62,7 @@ const METRICS = [
   { key: "fixes", label: "Fixes" },
 ] as const;
 
-function TrendPanel({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange }) {
+function TrendCard({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange }) {
   const [metric, setMetric] = useState<(typeof METRICS)[number]["key"]>("events");
   const labels =
     data?.buckets.map((b) =>
@@ -96,7 +80,7 @@ function TrendPanel({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRang
           {
             key: "events",
             label: "Events",
-            color: "#ff6568",
+            color: "#ff6b6e",
             values: data.buckets.map((b) => b.events),
           },
         ]
@@ -105,7 +89,7 @@ function TrendPanel({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRang
             {
               key: "incidents",
               label: "Incidents",
-              color: "#f5b544",
+              color: "#f2b450",
               values: data.buckets.map((b) => b.incidents),
             },
           ]
@@ -119,7 +103,7 @@ function TrendPanel({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRang
             {
               key: "prs",
               label: "PRs opened",
-              color: "#60a5fa",
+              color: "#6aa8f8",
               values: data.buckets.map((b) => b.prs),
             },
           ];
@@ -140,65 +124,77 @@ function TrendPanel({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRang
   }
 
   return (
-    <section className="border border-border bg-card">
-      <div className="grid border-b border-border sm:grid-cols-3">
+    <Card>
+      <div className="grid grid-cols-3 border-b border-border/70">
         {METRICS.map((m) => (
           <button
             key={m.key}
             type="button"
             onClick={() => setMetric(m.key)}
+            aria-pressed={metric === m.key}
             className={cn(
-              "relative border-b border-border px-5 py-4 text-left transition-colors last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0",
-              metric === m.key ? "bg-card" : "bg-surface hover:bg-muted/40",
+              "relative flex flex-col gap-2 px-4 py-4 text-left transition-colors duration-150 first:rounded-tl-[12px] last:rounded-tr-[12px]",
+              metric === m.key ? "bg-transparent" : "bg-black/20 hover:bg-black/10",
             )}
           >
-            <div className="text-[13px] text-muted-foreground">{m.label}</div>
-            <div className="heading-section mt-2 text-[26px] text-foreground tabular-nums">
+            <span className="t-13 text-muted-foreground">{m.label}</span>
+            <span className="t-20 font-medium tabular-nums text-foreground">
               {data ? compactNumber(totals[m.key]) : "—"}
-            </div>
-            {metric === m.key && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-mint" />}
+            </span>
+            {metric === m.key && (
+              <span className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-mint" />
+            )}
           </button>
         ))}
       </div>
-      <div className="p-5">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-4 text-[13px] text-muted-foreground">
+      <div className="p-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-4 text-[12px] text-muted-foreground">
             {series.map((s) => (
-              <span key={s.key} className="inline-flex items-center gap-2">
-                <span className="size-2.5" style={{ backgroundColor: s.color }} />
+              <span key={s.key} className="inline-flex items-center gap-1.5">
+                <span className="size-2 rounded-[2px]" style={{ backgroundColor: s.color }} />
                 {s.label}
               </span>
             ))}
           </div>
           <Button variant="outline" size="sm" onClick={download} disabled={!data}>
-            <DownloadSimpleIcon /> Download CSV
+            <DownloadSimpleIcon /> Export CSV
           </Button>
         </div>
         {data ? (
           <PixelChart series={series} labels={labels} rows={range === "30d" ? 10 : 12} />
         ) : (
-          <Skeleton className="h-[260px]" />
+          <Skeleton className="h-[200px]" />
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 
-function SourcesPanel({ data }: { data?: AnalyticsDTO }) {
+function SourcesCard({ data }: { data?: AnalyticsDTO }) {
   return (
-    <Panel icon={<PlugsIcon className="size-4" />} title="Where errors come from">
-      <div className="space-y-5 p-5">
+    <Card>
+      <CardHeader
+        icon={
+          <IconTile tone="blue">
+            <PlugsIcon weight="bold" />
+          </IconTile>
+        }
+        title="Where errors come from"
+        description="Share of events by source"
+      />
+      <div className="space-y-4 p-4">
         {!data ? (
-          <Skeleton className="h-40" />
+          <Skeleton className="h-32" />
         ) : data.sources.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">No events in this range.</p>
+          <p className="t-13 py-6 text-center text-muted-foreground">No events in this range.</p>
         ) : (
           data.sources.map((s) => (
             <div key={s.source}>
-              <div className="mb-2 flex items-center justify-between text-[13.5px]">
+              <div className="t-13 mb-2 flex items-center justify-between">
                 <span className="text-foreground">{SOURCE_LABELS[s.source]}</span>
-                <span className="font-mono text-xs text-muted-foreground">
-                  {compactNumber(s.count)} · {percent(s.pct)}
+                <span className="tabular-nums text-muted-foreground">
+                  {compactNumber(s.count)} <span className="text-faint">· {percent(s.pct)}</span>
                 </span>
               </div>
               <StripedBar value={s.pct} color={SOURCE_COLORS[s.source]} />
@@ -206,60 +202,70 @@ function SourcesPanel({ data }: { data?: AnalyticsDTO }) {
           ))
         )}
       </div>
-    </Panel>
+    </Card>
   );
 }
 
-function ProjectsTable({ data }: { data?: AnalyticsDTO }) {
+function ProjectsCard({ data }: { data?: AnalyticsDTO }) {
   return (
-    <Panel icon={<FolderIcon className="size-4" />} title="Projects" subtitle="Fix rate">
-      <div className="p-4">
-        {!data ? (
-          <Skeleton className="h-40" />
-        ) : (
-          <div className="overflow-x-auto border border-border">
-            <table className="w-full min-w-[420px] text-left text-[13px]">
-              <thead className="bg-surface text-xs text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2.5 font-normal">Project</th>
-                  <th className="border-l border-border px-3 py-2.5 font-normal">Events</th>
-                  <th className="border-l border-border px-3 py-2.5 font-normal">Open</th>
-                  <th className="border-l border-border px-3 py-2.5 font-normal">Fix rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.projects.map((p) => (
-                  <tr key={p.id} className="border-t border-border">
-                    <td className="px-3 py-3">
-                      <Link href={`/projects/${p.id}`} className="hover:text-mint">
-                        {p.name}
-                      </Link>
-                    </td>
-                    <td className="border-l border-border px-3 py-3 font-mono tabular-nums">
-                      {compactNumber(p.events)}
-                    </td>
-                    <td
-                      className={cn(
-                        "border-l border-border px-3 py-3 font-mono tabular-nums",
-                        p.open > 0 && "text-destructive",
-                      )}
+    <Card>
+      <CardHeader
+        icon={
+          <IconTile tone="mint">
+            <FolderIcon weight="fill" />
+          </IconTile>
+        }
+        title="Projects"
+        description="Events and how many incidents got fixed"
+      />
+      {!data ? (
+        <Skeleton className="m-4 h-32" />
+      ) : (
+        <div className="overflow-x-auto p-1.5">
+          <table className="t-13 w-full min-w-[400px] text-left">
+            <thead className="text-faint">
+              <tr>
+                <th className="px-2.5 py-2 font-normal">Project</th>
+                <th className="px-2.5 py-2 text-right font-normal">Events</th>
+                <th className="px-2.5 py-2 text-right font-normal">Open</th>
+                <th className="px-2.5 py-2 text-right font-normal">Fix rate</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.projects.map((p) => (
+                <tr key={p.id} className="transition-colors duration-150 hover:bg-white/[0.03]">
+                  <td className="rounded-l-lg px-2.5 py-2.5">
+                    <Link
+                      href={`/projects/${p.id}`}
+                      className="font-medium text-foreground hover:text-mint"
                     >
-                      {p.open}
-                    </td>
-                    <td className="border-l border-border px-3 py-3">
-                      <span className="flex items-center justify-between gap-2 font-mono tabular-nums">
-                        {percent(p.fixRate)}
-                        <Ring value={p.fixRate} />
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </Panel>
+                      {p.name}
+                    </Link>
+                  </td>
+                  <td className="px-2.5 py-2.5 text-right tabular-nums text-muted-foreground">
+                    {compactNumber(p.events)}
+                  </td>
+                  <td
+                    className={cn(
+                      "px-2.5 py-2.5 text-right tabular-nums",
+                      p.open ? "text-destructive" : "text-muted-foreground",
+                    )}
+                  >
+                    {p.open}
+                  </td>
+                  <td className="rounded-r-lg px-2.5 py-2.5">
+                    <span className="flex items-center justify-end gap-2 tabular-nums text-muted-foreground">
+                      {percent(p.fixRate)}
+                      <Ring value={p.fixRate} size={18} />
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -267,36 +273,20 @@ export function AnalyticsView() {
   const [range, setRange] = useState<AnalyticsRange>("7d");
   const { data, isFetching } = useAnalytics(range);
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <ChartBarIcon className="size-4" />
+        <p className="t-13 flex items-center gap-2 text-muted-foreground">
+          <PulseIcon className="size-4 text-faint" />
           Compared with the previous {RANGE_LABEL[range]}
           {isFetching && <span className="size-1.5 animate-pulse rounded-full bg-mint" />}
-        </div>
-        <div className="flex border border-border">
-          {ANALYTICS_RANGES.map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRange(r)}
-              className={cn(
-                "h-8 px-3.5 text-[13px] transition-colors",
-                r === range
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {r.toUpperCase()}
-            </button>
-          ))}
-        </div>
+        </p>
+        <RangeSwitch value={range} onChange={setRange} options={["24h", "7d", "14d", "30d"]} />
       </div>
-      <KpiCards data={data} range={range} />
-      <TrendPanel data={data} range={range} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <SourcesPanel data={data} />
-        <ProjectsTable data={data} />
+      <KpiRow data={data} range={range} />
+      <TrendCard data={data} range={range} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <SourcesCard data={data} />
+        <ProjectsCard data={data} />
       </div>
     </div>
   );

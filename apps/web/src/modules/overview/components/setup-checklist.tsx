@@ -63,7 +63,7 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
   const next = steps.find((s) => !s.done);
 
   return (
-    <div className="border border-border bg-card">
+    <div className="surface-card">
       <div className="flex items-center gap-4 border-b border-border px-5 py-4">
         <div className="flex-1">
           <div className="text-[15px] font-medium tracking-tight">Finish setting up Hotfix</div>
@@ -94,10 +94,10 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
               <div className="flex items-center gap-2">
                 <span
                   className={cn(
-                    "flex size-5 items-center justify-center border font-mono text-[10px]",
+                    "flex size-5 items-center justify-center rounded-full font-mono text-[10px]",
                     s.done
-                      ? "border-mint bg-mint text-primary-foreground"
-                      : "border-border-strong text-faint",
+                      ? "bg-mint text-primary-foreground"
+                      : "bg-white/[0.06] text-muted-foreground",
                   )}
                 >
                   {s.done ? <CheckIcon className="size-3" weight="bold" /> : i + 1}
@@ -116,6 +116,45 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/** One quiet line instead of a wall of steps: what's next, and how far along you are. */
+export function SetupBanner() {
+  const { steps, loading, done } = useSetupSteps();
+  const dismissed = useUiStore((s) => s.checklistDismissed);
+  const dismiss = useUiStore((s) => s.dismissChecklist);
+  if (loading || dismissed || done === steps.length) return null;
+  const next = steps.find((s) => !s.done)!;
+  return (
+    <div className="surface-card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <div className="flex gap-1" aria-hidden>
+          {steps.map((s) => (
+            <span
+              key={s.key}
+              className={cn("h-1.5 w-4 rounded-full", s.done ? "bg-mint" : "bg-white/[0.08]")}
+            />
+          ))}
+        </div>
+        <span className="t-13 tabular-nums text-faint">
+          {done} of {steps.length}
+        </span>
+      </div>
+      <p className="t-13 min-w-0 flex-1 text-muted-foreground">
+        <span className="font-medium text-foreground">Next: {next.title}.</span> {next.body}
+      </p>
+      <div className="flex items-center gap-1">
+        <Button asChild size="sm">
+          <Link href={next.href}>
+            Continue <ArrowRightIcon data-icon="inline-end" />
+          </Link>
+        </Button>
+        <Button variant="ghost" size="icon-sm" onClick={dismiss} aria-label="Hide setup guide">
+          <XIcon />
+        </Button>
+      </div>
     </div>
   );
 }
