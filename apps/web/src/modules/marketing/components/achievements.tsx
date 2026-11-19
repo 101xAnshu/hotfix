@@ -5,17 +5,17 @@ const ACHIEVEMENTS: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "bed",
     title: "Slept through an outage",
-    body: "The fix PR was open before anyone woke up.",
+    body: "The fix PR was ready before anyone woke up.",
   },
   {
     icon: "chest",
     title: "214 errors, one incident",
-    body: "Fingerprinting groups repeats, so a noisy bug is diagnosed once.",
+    body: "Repeat errors are grouped, so a noisy bug is diagnosed once.",
   },
   {
     icon: "shield",
     title: "Never pushed to main",
-    body: "Always a hotfix/ branch and a pull request. Your checks still decide.",
+    body: "Every fix goes to a hotfix/ branch and a pull request. Your checks decide.",
   },
   {
     icon: "key",
@@ -25,7 +25,7 @@ const ACHIEVEMENTS: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "house",
     title: "Self-hosted it",
-    body: "MIT licensed. One docker compose up and nothing is sent to us.",
+    body: "MIT licensed. One docker compose up, and nothing is sent to us.",
   },
   {
     icon: "phone",
@@ -41,31 +41,31 @@ export function Achievements() {
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-[520px]">
             <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
-              Achievements you unlock in week one.
+              Everything you need to fix production safely.
             </h2>
           </div>
           <p className="max-w-[340px] text-[15px] leading-relaxed text-muted-foreground">
-            No grinding required. These come with the first incident Hotfix handles for you.
+            Built for teams who want fewer pages, not surprise pushes to main.
           </p>
         </div>
         <ul className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {ACHIEVEMENTS.map((a) => (
             <li
               key={a.title}
-              className="ink px-shadow flex items-start gap-4 p-5 transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
+              className="px-card flex h-full items-start gap-4 p-5 transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
               style={{ transitionTimingFunction: "var(--ease-out)" }}
             >
-              <span className="flex size-14 shrink-0 items-center justify-center bg-[#1b1b20] shadow-[inset_2px_2px_0_0_#000,inset_-2px_-2px_0_0_#2c2c33]">
+              <span className="px-slot flex size-14 shrink-0 items-center justify-center">
                 <PixelIcon name={a.icon} className="size-9" />
               </span>
               <div className="min-w-0">
-                <div className="font-pixel text-[11px] tracking-wider text-[#ffd166] uppercase">
+                <div className="font-pixel text-[11px] tracking-wider text-[#b86e00] uppercase">
                   Achievement unlocked
                 </div>
-                <div className="mt-1.5 text-[16px] leading-snug font-medium tracking-[-0.01em] text-white">
+                <div className="mt-1.5 text-[16px] leading-snug font-medium tracking-[-0.01em] text-foreground">
                   {a.title}
                 </div>
-                <p className="mt-1 text-[14px] leading-relaxed text-[#b9b9c2]">{a.body}</p>
+                <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">{a.body}</p>
               </div>
             </li>
           ))}

@@ -155,15 +155,16 @@ export function Inventory() {
       <Container>
         <div className="mx-auto max-w-[620px] text-center">
           <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
-            Everything you need is already in your inventory.
+            Works with the stack you already have.
           </h2>
           <p className="mx-auto mt-5 max-w-[460px] text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-            Sources, models and channels you already use. Pick one to see how it connects.
+            Connect your error sources, your AI model and your chat app. Each one takes about a
+            minute to set up.
           </p>
         </div>
 
-        <div className="mx-auto mt-14 grid max-w-[980px] items-start gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
-          <div className="px-panel w-fit max-w-full justify-self-center p-4 sm:p-5">
+        <div className="mx-auto mt-14 grid max-w-[980px] items-stretch gap-8 lg:grid-cols-[auto_minmax(0,1fr)]">
+          <div className="px-panel flex w-fit max-w-full flex-col justify-center justify-self-center p-4 sm:p-5">
             <div className="mb-3 font-pixel text-[13px] tracking-wider text-[#55555d] uppercase">
               Inventory
             </div>
@@ -196,13 +197,13 @@ export function Inventory() {
             </div>
           </div>
 
-          <div className="ink px-shadow flex min-h-full flex-col">
+          <div className="px-card flex min-h-full flex-col">
             <div className="flex items-center gap-3 px-5 pt-5">
               <span className="flex size-11 shrink-0 items-center justify-center bg-[#ebebe6] shadow-[inset_2px_2px_0_0_#fff,inset_-2px_-2px_0_0_#b9b9b2]">
                 <Glyph icon={item.icon} className="size-6" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="font-pixel text-[18px] text-[#3eeba3]">{item.name}</div>
+                <div className="font-pixel text-[18px] text-foreground">{item.name}</div>
               </div>
               <span
                 className={cn(
@@ -216,7 +217,7 @@ export function Inventory() {
             <p className="px-5 pt-3 text-[14px] leading-relaxed text-muted-foreground">
               {item.body}
             </p>
-            <pre className="mt-auto overflow-x-auto border-t border-border px-5 py-4 font-mono text-[12.5px] leading-[1.75] text-foreground">
+            <pre className="mx-5 mt-auto mb-5 overflow-x-auto bg-[#f4f4f2] px-4 py-3.5 font-mono text-[12.5px] leading-[1.75] text-foreground shadow-[inset_0_0_0_1px_#e6e6e3]">
               {item.code}
             </pre>
           </div>
