@@ -1,7 +1,6 @@
 import { INSTALL_CMD } from "../constants";
 import { BrandLogo, type BrandName } from "./brand-logo";
 import { CopyCommand } from "./copy-command";
-import { PixelField } from "./iso/pixels";
 import { IslandScene } from "./iso/scenes";
 import { Container, Cta } from "./ui";
 
@@ -17,7 +16,6 @@ export function Hero() {
           "linear-gradient(#04070f 0 18%, #060a14 18% 38%, #080d1a 38% 60%, #0a1121 60% 82%, #0c1428 82% 100%)",
       }}
     >
-      <PixelField seed={4} count={40} tones={["#f3ecd2", "#ffffff", "#8fd0ff"]} sizes={[4, 6]} />
       <Container className="relative grid grid-cols-[minmax(0,1fr)] items-center gap-4 pt-16 pb-14 lg:min-h-[600px] lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-0 lg:py-10">
         <div className="relative z-10 flex flex-col items-start">
           <h1 className="text-[36px] leading-[1.06] font-medium tracking-[-0.04em] sm:text-[48px] lg:whitespace-nowrap">

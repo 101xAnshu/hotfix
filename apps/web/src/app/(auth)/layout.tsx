@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { PixelField } from "@/modules/marketing/components/iso/pixels";
 import { Ground } from "@/modules/marketing/components/site-footer";
 import { Wordmark } from "@/modules/marketing/components/site-header";
 
@@ -16,7 +15,6 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           "linear-gradient(#04070f 0 22%, #060a14 22% 44%, #080d1a 44% 66%, #0a1121 66% 100%)",
       }}
     >
-      <PixelField seed={9} count={36} tones={["#f3ecd2", "#ffffff", "#8fd0ff"]} sizes={[4, 6]} />
       <header className="night relative flex h-16 items-center justify-between bg-transparent! px-6 sm:px-10">
         <Wordmark />
         <Link
