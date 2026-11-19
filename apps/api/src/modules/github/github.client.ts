@@ -7,6 +7,19 @@ export interface CommitSummary {
   date: string | null;
 }
 
+/** A check run or commit status, reduced to what Hotfix needs. */
+export interface CiCheck {
+  /** Check run id (GitHub Actions: also the job id), null for commit statuses. */
+  id: number | null;
+  name: string;
+  /** queued | in_progress | completed (check runs); pending | done (statuses). */
+  status: string;
+  /** success | failure | neutral | skipped | cancelled | timed_out | action_required | error | … */
+  conclusion: string | null;
+  url: string | null;
+  summary: string | null;
+}
+
 export interface CommitDetail extends CommitSummary {
   files: { filename: string; status: string; patch?: string }[];
 }
@@ -160,6 +173,65 @@ export class GithubClient {
       });
     }
     return commit.data.sha;
+  }
+
+  /** Check runs and legacy commit statuses on a commit (the repo's own CI). */
+  async listChecks(owner: string, repo: string, ref: string): Promise<CiCheck[]> {
+    const [runs, combined] = await Promise.all([
+      this.octokit.checks.listForRef({ owner, repo, ref, per_page: 100, filter: "latest" }),
+      this.octokit.repos.getCombinedStatusForRef({ owner, repo, ref, per_page: 100 }),
+    ]);
+    return [
+      ...runs.data.check_runs.map((r) => ({
+        id: r.id,
+        name: r.name,
+        status: r.status,
+        conclusion: r.conclusion ?? null,
+        url: r.html_url ?? r.details_url ?? null,
+        summary:
+          [r.output?.title, r.output?.summary, r.output?.text].filter(Boolean).join("\n") || null,
+      })),
+      ...combined.data.statuses.map((st) => ({
+        id: null,
+        name: st.context,
+        status: st.state === "pending" ? "pending" : "done",
+        conclusion: st.state === "pending" ? null : st.state,
+        url: st.target_url ?? null,
+        summary: st.description ?? null,
+      })),
+    ];
+  }
+
+  /** Error annotations of a check run ("file:line message"). */
+  async checkAnnotations(owner: string, repo: string, checkRunId: number): Promise<string[]> {
+    const { data } = await this.octokit.checks.listAnnotations({
+      owner,
+      repo,
+      check_run_id: checkRunId,
+      per_page: 30,
+    });
+    return data
+      .filter((a) => a.annotation_level !== "notice")
+      .map((a) =>
+        `${a.path}:${a.start_line} ${a.title ? `${a.title}: ` : ""}${a.message ?? ""}`.trim(),
+      );
+  }
+
+  /**
+   * Log of a GitHub Actions job. Needs the optional `actions: read` permission; returns null
+   * without it, and Hotfix falls back to the check's annotations.
+   */
+  async jobLog(owner: string, repo: string, jobId: number): Promise<string | null> {
+    try {
+      const res = await this.octokit.actions.downloadJobLogsForWorkflowRun({
+        owner,
+        repo,
+        job_id: jobId,
+      });
+      return typeof res.data === "string" ? res.data : String(res.data ?? "");
+    } catch {
+      return null;
+    }
   }
 
   async openPullRequest(opts: {

@@ -223,6 +223,9 @@ export function appManifest() {
       issues: "write",
       metadata: "read",
       emails: "read",
+      // Read-only: Hotfix waits for your CI on its PR before offering Merge.
+      checks: "read",
+      statuses: "read",
     },
     default_events: [],
   };

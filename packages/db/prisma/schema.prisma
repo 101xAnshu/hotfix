@@ -29,6 +29,8 @@ enum IncidentStage {
   pr_open
   merged
   failed
+  /// CI failed twice (or never finished); a person has to look.
+  needs_human
   idle
 }
 
@@ -354,6 +356,14 @@ model Fix {
   /// After merge: "verified" (no recurrence in the watch window) or "recurred" (the error came back).
   outcome     String?
   outcomeAt   DateTime?
+  /// The repo's own CI on the PR: "pending" | "passed" | "failed" | "none" (no checks reported).
+  ciStatus    String?
+  ciSummary   String?
+  /// Individual checks: { name, state, url, details }[].
+  ciChecks    Json?
+  /// Corrected patches pushed after a CI failure (at most one).
+  ciAttempts  Int       @default(0)
+  ciStartedAt DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 

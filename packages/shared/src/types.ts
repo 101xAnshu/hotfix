@@ -130,6 +130,13 @@ export interface AnalysisDTO {
   completedAt: string | null;
 }
 
+export interface CiCheckDTO {
+  name: string;
+  state: "pending" | "passed" | "failed";
+  url: string | null;
+  details: string | null;
+}
+
 export interface FixDTO {
   id: string;
   status: FixStatus;
@@ -143,6 +150,11 @@ export interface FixDTO {
   /** After merge: "verified" (no recurrence) or "recurred" (the error came back). */
   outcome: "verified" | "recurred" | null;
   outcomeAt: string | null;
+  /** The repo's own CI on the PR. null for fixes from before CI checks. */
+  ciStatus: "pending" | "passed" | "failed" | "none" | null;
+  ciSummary: string | null;
+  ciChecks: CiCheckDTO[];
+  ciAttempts: number;
   createdAt: string;
   updatedAt: string;
 }

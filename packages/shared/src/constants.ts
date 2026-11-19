@@ -11,6 +11,7 @@ export const INCIDENT_STAGES = [
   "pr_open",
   "merged",
   "failed",
+  "needs_human",
   "idle",
 ] as const;
 export type IncidentStage = (typeof INCIDENT_STAGES)[number];
@@ -65,6 +66,7 @@ export const JOB_TYPES = [
   "notify",
   "merge_pull_request",
   "verify_fix",
+  "watch_ci",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -83,6 +85,9 @@ export const ACTIVITY_TYPES = [
   "pr.failed",
   "fix.verified",
   "fix.recurred",
+  "ci.passed",
+  "ci.failed",
+  "ci.repaired",
   "notification.sent",
   "notification.failed",
 ] as const;
