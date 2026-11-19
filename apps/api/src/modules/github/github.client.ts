@@ -110,6 +110,27 @@ export class GithubClient {
     );
   }
 
+  /** Commits and changed files between two refs (a deploy's range). */
+  async compareCommits(owner: string, repo: string, base: string, head: string) {
+    const { data } = await this.octokit.repos.compareCommitsWithBasehead({
+      owner,
+      repo,
+      basehead: `${base}...${head}`,
+      per_page: 50,
+    });
+    return {
+      commits: data.commits.map(
+        (c): CommitSummary => ({
+          sha: c.sha,
+          message: c.commit.message.split("\n")[0] ?? "",
+          author: c.commit.author?.name ?? c.author?.login ?? null,
+          date: c.commit.author?.date ?? null,
+        }),
+      ),
+      files: (data.files ?? []).map((f) => ({ filename: f.filename, patch: f.patch })),
+    };
+  }
+
   async getCommit(owner: string, repo: string, sha: string): Promise<CommitDetail> {
     const { data } = await this.octokit.repos.getCommit({ owner, repo, ref: sha });
     return {

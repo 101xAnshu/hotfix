@@ -13,6 +13,7 @@ import { hmac, safeEqual } from "../../lib/crypto";
 import { HttpError, notFound } from "../../lib/errors";
 import { param } from "../../lib/http";
 import { rateLimit } from "../../middleware/rate-limit";
+import { recordReleases } from "../deploys/deploys.service";
 import { buildAgentPrompt } from "../incidents/agent-prompt";
 import { loadIncidentForContext } from "../incidents/incident-context";
 import { recordSamples } from "../metrics/metrics.service";
@@ -63,6 +64,7 @@ ingestRouter.all("/vercel", async (req, res) => {
   // Every request counts toward error rates and latency, not only the errors.
   const samples = extractRequestMetrics(req.body);
   await recordSamples(project.id, samples);
+  await recordReleases(project.id, samples);
   const result = await ingestEvents(project, normalizeVercel(req.body));
   res.json({ ...result, requests: samples.length });
 });
@@ -79,7 +81,9 @@ ingestRouter.post("/sentry", async (req, res) => {
   const resource = String(req.headers["sentry-hook-resource"] ?? "");
   if (resource === "installation" || resource === "metric_alert")
     return void res.json({ accepted: 0, ignored: 1, incidents: [] });
-  res.json(await ingestEvents(project, normalizeSentry(req.body)));
+  const events = normalizeSentry(req.body);
+  await recordReleases(project.id, events);
+  res.json(await ingestEvents(project, events));
 });
 
 // ── Generic JSON events ────────────────────────────────────────────────────
@@ -90,20 +94,18 @@ ingestRouter.post("/events", async (req, res) => {
   // Events with a status or duration also count as requests (spikes and slowdowns).
   const samples = samplesFromGeneric(list);
   await recordSamples(project.id, samples);
+  const normalized = list.map((e) => normalizeGeneric(e));
+  await recordReleases(project.id, normalized);
   // Successful requests sent only for metrics aren't errors.
-  const errors = list.filter(
-    (e) =>
-      !(
-        e.status !== undefined &&
-        e.status < 500 &&
-        !e.stack &&
-        e.level !== "error" &&
-        e.level !== "fatal"
-      ),
-  );
+  const metricOnly = (e: (typeof list)[number]) =>
+    e.status !== undefined &&
+    e.status < 500 &&
+    !e.stack &&
+    e.level !== "error" &&
+    e.level !== "fatal";
   const result = await ingestEvents(
     project,
-    errors.map((e) => normalizeGeneric(e)),
+    normalized.filter((_, i) => !metricOnly(list[i]!)),
   );
   res.json({ ...result, requests: samples.length });
 });

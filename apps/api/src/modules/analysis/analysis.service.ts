@@ -11,6 +11,7 @@ import {
 } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
+import { deployLabel, findRecentDeploy } from "../deploys/deploys.service";
 import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient, type LlmClient, LlmError } from "../llm";
@@ -159,11 +160,13 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   let context: RepoContext | null = null;
   if (gh) {
     try {
+      const deploy = await findRecentDeploy(project.id, incident.firstSeenAt);
       context = await buildRepoContext(
         gh,
         project,
         (incident.events[0]?.frames as never) ?? [],
         incident.route,
+        deploy && { ...deploy, label: deployLabel(deploy) },
       );
     } catch (err) {
       logger.warn("repo context failed", { incidentId, err });

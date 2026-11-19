@@ -29,6 +29,14 @@ export interface RepoContext {
     patch: string;
   }[];
   manifest: { path: string; content: string } | null;
+  /** The deploy that went out shortly before the problem started, with its commits. */
+  deploy: {
+    label: string;
+    release: string;
+    at: string;
+    commits: CommitSummary[];
+    changedFiles: string[];
+  } | null;
   notes: string[];
   /** What was fetched, for "What Hotfix checked". */
   trace: TraceStep[];
@@ -56,6 +64,14 @@ export async function buildRepoContext(
   frames: StackFrame[],
   /** For errors without a stack trace: the endpoint, to find the files that handle it. */
   route?: string | null,
+  /** A deploy shortly before the incident started; its commits become the main suspects. */
+  deploy?: {
+    label: string;
+    release: string;
+    at: Date;
+    sha: string | null;
+    previousSha: string | null;
+  } | null,
 ): Promise<RepoContext> {
   const { repoOwner: owner, repoName: repo } = project;
   const notes: string[] = [];
@@ -171,6 +187,56 @@ export async function buildRepoContext(
   } catch (err) {
     logger.warn("could not load commit history", { err });
   }
+  // The deploy's range: what changed between the previous release and this one.
+  let deployCtx: RepoContext["deploy"] = null;
+  if (deploy) {
+    deployCtx = {
+      label: deploy.label,
+      release: deploy.release,
+      at: deploy.at.toISOString(),
+      commits: [],
+      changedFiles: [],
+    };
+    if (deploy.sha && deploy.previousSha) {
+      try {
+        const range = await gh.compareCommits(owner, repo, deploy.previousSha, deploy.sha);
+        deployCtx.commits = range.commits.slice(-20);
+        deployCtx.changedFiles = range.files.map((f) => f.filename).slice(0, 50);
+        // Diffs of deployed changes to the files we're looking at (or the first few changed).
+        const shown = new Set(files.map((f) => f.path));
+        const relevant = range.files.filter((f) => f.patch && shown.has(f.filename));
+        for (const f of (relevant.length ? relevant : range.files.filter((x) => x.patch)).slice(
+          0,
+          3,
+        )) {
+          if (suspectDiffs.some((d) => d.path === f.filename)) continue;
+          suspectDiffs.push({
+            sha: deploy.sha,
+            message: `Deploy ${deploy.label} (${range.commits.length} commit${range.commits.length === 1 ? "" : "s"})`,
+            author: null,
+            date: deploy.at.toISOString(),
+            path: f.filename,
+            patch: (f.patch ?? "").slice(0, 8000),
+          });
+        }
+        trace.push({
+          kind: "commit",
+          label: `Read deploy ${deploy.label}: ${range.commits.length} commit(s), ${range.files.length} file(s) changed`,
+          detail: `${deploy.previousSha.slice(0, 7)}..${deploy.sha.slice(0, 7)}`,
+          ms: lap(),
+        });
+      } catch (err) {
+        logger.warn("could not compare deploy range", { err });
+      }
+    } else {
+      trace.push({
+        kind: "commit",
+        label: `Started after deploy ${deploy.label}`,
+        detail: "release isn't a git SHA, so its commits aren't known",
+      });
+    }
+  }
+
   if (recentCommits.length)
     trace.push({
       kind: "commit",
@@ -185,5 +251,15 @@ export async function buildRepoContext(
       detail: `${d.sha.slice(0, 7)} ${d.message.split("\n")[0]?.slice(0, 80) ?? ""}`,
     });
 
-  return { baseSha, files, allPaths, recentCommits, suspectDiffs, manifest, notes, trace };
+  return {
+    baseSha,
+    files,
+    allPaths,
+    recentCommits,
+    suspectDiffs,
+    manifest,
+    deploy: deployCtx,
+    notes,
+    trace,
+  };
 }
