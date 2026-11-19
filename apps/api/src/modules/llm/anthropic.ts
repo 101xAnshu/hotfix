@@ -1,7 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { diagnosisSchema } from "@hotfix/shared";
-import { type DiagnoseRequest, type DiagnoseResult, type LlmClient, LlmError } from "./types";
+import {
+  creditError,
+  type DiagnoseRequest,
+  type DiagnoseResult,
+  type LlmClient,
+  LlmError,
+  MAX_OUTPUT_TOKENS,
+} from "./types";
 
 // Models that accept `output_config.effort`.
 const EFFORT_MODELS = /^claude-(opus-(4-[5-9]|5)|sonnet-(4-6|5)|haiku-5|fable|mythos)/;
@@ -31,7 +38,7 @@ export class AnthropicLlm implements LlmClient {
     try {
       response = await this.client.beta.messages.parse({
         model: this.model,
-        max_tokens: 16000,
+        max_tokens: MAX_OUTPUT_TOKENS,
         system: req.system,
         messages: req.messages,
         output_config: {
@@ -50,6 +57,8 @@ export class AnthropicLlm implements LlmClient {
         throw new LlmError(`Unknown Anthropic model "${this.model}"`);
       if (err instanceof Anthropic.RateLimitError)
         throw new LlmError("Anthropic rate limit hit", true);
+      if (err instanceof Anthropic.BadRequestError && /credit balance/i.test(err.message))
+        throw creditError("Anthropic");
       if (err instanceof Anthropic.BadRequestError)
         throw new LlmError(`Anthropic rejected the request: ${err.message}`);
       if (

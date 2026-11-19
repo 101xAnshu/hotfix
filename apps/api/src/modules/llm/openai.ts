@@ -3,7 +3,16 @@ import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
 import { appUrl } from "../../config/env";
-import { type DiagnoseRequest, type DiagnoseResult, type LlmClient, LlmError } from "./types";
+import {
+  affordableTokens,
+  creditError,
+  type DiagnoseRequest,
+  type DiagnoseResult,
+  type LlmClient,
+  LlmError,
+  MAX_OUTPUT_TOKENS,
+  MIN_OUTPUT_TOKENS,
+} from "./types";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1";
 
@@ -42,7 +51,30 @@ export class OpenAiCompatibleLlm implements LlmClient {
     });
   }
 
+  private maxTokens = MAX_OUTPUT_TOKENS;
+
   private async complete(req: DiagnoseRequest, mode: "schema" | "json" | "text") {
+    try {
+      return await this.request(req, mode);
+    } catch (err) {
+      if (!(err instanceof OpenAI.APIError) || err.status !== 402) throw err;
+      // Out of credit for the full budget: retry once with what the account can afford.
+      const affordable = affordableTokens(err.message);
+      if (affordable && affordable >= MIN_OUTPUT_TOKENS && affordable < this.maxTokens) {
+        this.maxTokens = affordable;
+        try {
+          return await this.request(req, mode);
+        } catch (retryErr) {
+          if (retryErr instanceof OpenAI.APIError && retryErr.status === 402)
+            throw creditError(this.provider);
+          throw retryErr;
+        }
+      }
+      throw creditError(this.provider);
+    }
+  }
+
+  private async request(req: DiagnoseRequest, mode: "schema" | "json" | "text") {
     const system =
       mode === "schema"
         ? req.system
@@ -52,7 +84,9 @@ export class OpenAiCompatibleLlm implements LlmClient {
     return this.client.chat.completions.create({
       model: this.model,
       messages: [{ role: "system", content: system }, ...req.messages],
-      ...(this.provider === "openai" ? { max_completion_tokens: 16000 } : { max_tokens: 16000 }),
+      ...(this.provider === "openai"
+        ? { max_completion_tokens: this.maxTokens }
+        : { max_tokens: this.maxTokens }),
       ...(mode === "schema"
         ? { response_format: zodResponseFormat(diagnosisSchema, "diagnosis") }
         : mode === "json"
