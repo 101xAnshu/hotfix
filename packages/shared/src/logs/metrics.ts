@@ -48,6 +48,8 @@ export interface RequestSample {
   status: number | null;
   durationMs: number | null;
   at: Date;
+  /** Deployment the request was served by (git SHA or platform deployment id). */
+  release?: string | null;
 }
 
 export interface MinuteMetric {
@@ -138,7 +140,13 @@ export function extractRequestMetrics(body: unknown): RequestSample[] {
     // Requests without a status line can't be counted for the error rate.
     if (status === null || status < 100) continue;
     const duration = logs.map(vercelDuration).find((d) => d !== null) ?? null;
-    samples.push({ route, status, durationMs: duration, at: toDate(head.timestamp) });
+    samples.push({
+      route,
+      status,
+      durationMs: duration,
+      at: toDate(head.timestamp),
+      release: typeof head.deploymentId === "string" ? head.deploymentId : null,
+    });
   }
   return samples;
 }
@@ -155,6 +163,7 @@ export function samplesFromGeneric(list: GenericEventInput[]): RequestSample[] {
       status: e.status ?? (e.level === "error" || e.level === "fatal" ? 500 : 200),
       durationMs: e.durationMs ?? null,
       at: e.timestamp !== undefined ? toDate(e.timestamp) : new Date(),
+      release: e.release ?? null,
     });
   }
   return samples;
@@ -246,7 +255,9 @@ export function evaluateRoute(
 
 export function formatRate(r: number): string {
   const pct = r * 100;
-  return `${pct < 1 ? pct.toFixed(1) : pct < 10 ? pct.toFixed(1).replace(/\.0$/, "") : Math.round(pct)}%`;
+  if (pct === 0) return "0%";
+  if (pct < 10) return `${pct.toFixed(1).replace(/\.0$/, "")}%`;
+  return `${Math.round(pct)}%`;
 }
 
 export function formatMs(ms: number): string {

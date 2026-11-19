@@ -256,6 +256,7 @@ model Project {
   incidents            Incident[]
   events               Event[]
   routeMetrics         RouteMetric[]
+  deploys              Deploy[]
 
   @@unique([workspaceId, slug])
 }
@@ -297,6 +298,24 @@ model Incident {
   @@unique([projectId, fingerprint])
   @@unique([workspaceId, seq])
   @@index([workspaceId, status, lastSeenAt])
+}
+
+/// A release seen for the first time (from events' `release`, e.g. a git SHA or Vercel deployment id).
+model Deploy {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  release         String
+  /// Git SHA when the release is one.
+  sha             String?
+  /// The release that was live before; null for the first one Hotfix saw (not a deploy).
+  previousRelease String?
+  previousSha     String?
+  /// First time an event from this release was seen.
+  at              DateTime
+
+  @@unique([projectId, release])
+  @@index([projectId, at])
 }
 
 /// Requests per route and minute (all of them, not only errors), kept 8 days.
