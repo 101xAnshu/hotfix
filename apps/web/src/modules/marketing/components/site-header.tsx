@@ -5,8 +5,7 @@ import { GITHUB_URL } from "../constants";
 import { Container, Cta } from "./ui";
 
 const LINKS = [
-  { href: "#night-shift", label: "Night shift" },
-  { href: "#how", label: "How it works" },
+  { href: "#night-shift", label: "How it works" },
   { href: "#integrations", label: "Integrations" },
   { href: "#features", label: "Features" },
   { href: "#faq", label: "FAQ" },

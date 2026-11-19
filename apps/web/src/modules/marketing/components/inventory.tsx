@@ -158,8 +158,7 @@ export function Inventory() {
             Works with the stack you already have.
           </h2>
           <p className="mx-auto mt-5 max-w-[460px] text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-            Connect your error sources, your AI model and your chat app. Each one takes about a
-            minute to set up.
+            Connect your error sources, model and chat app in minutes.
           </p>
         </div>
 

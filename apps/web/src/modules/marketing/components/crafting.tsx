@@ -4,11 +4,11 @@ import { type IconName, PixelIcon } from "./pixel-icons";
 import { Container } from "./ui";
 
 const INGREDIENTS: Record<string, { label: string; body: string }> = {
-  logs: { label: "Error events", body: "Every occurrence, grouped into one incident." },
-  trace: { label: "Stack trace", body: "Which line failed, and how it got there." },
-  file: { label: "Source files", body: "Only the files the trace points at." },
-  commit: { label: "Recent commits", body: "What changed just before it broke." },
-  chip: { label: "Your model", body: "Claude, GPT, OpenRouter or local Ollama." },
+  logs: { label: "Error events", body: "Grouped into one incident." },
+  trace: { label: "Stack trace", body: "The line that failed." },
+  file: { label: "Source files", body: "Only the files involved." },
+  commit: { label: "Recent commits", body: "What changed before it broke." },
+  chip: { label: "Your model", body: "Claude, GPT or a local model." },
 };
 
 const GRID: (IconName | null)[] = [
@@ -79,23 +79,8 @@ export function Crafting() {
             Fixes built from evidence, not guesses.
           </h2>
           <p className="mt-5 text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-            Hotfix collects the stack trace, the files it points to and your recent commits, then
-            asks your model for the smallest fix. If the patch doesn&apos;t apply cleanly, you get
-            the diagnosis instead of a broken PR.
+            Hotfix reads the trace, the code and your recent commits. No clean patch, no PR.
           </p>
-          <dl className="mt-9 grid gap-x-6 gap-y-5 sm:grid-cols-2">
-            {Object.entries(INGREDIENTS).map(([k, v]) => (
-              <div key={k} className="flex gap-3">
-                <PixelIcon name={k as IconName} className="mt-0.5 size-6 shrink-0" />
-                <div>
-                  <dt className="text-[14px] font-medium">{v.label}</dt>
-                  <dd className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
-                    {v.body}
-                  </dd>
-                </div>
-              </div>
-            ))}
-          </dl>
         </div>
 
         <div className="flex justify-center lg:justify-end">

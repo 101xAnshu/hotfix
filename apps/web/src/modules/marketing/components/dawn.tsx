@@ -36,7 +36,7 @@ function Sun() {
       aria-hidden
       viewBox={`0 0 ${R * 2 + 1} ${R + 1}`}
       shapeRendering="crispEdges"
-      className="absolute bottom-0 left-1/2 w-[260px] -translate-x-1/2 sm:w-[340px]"
+      className="absolute bottom-0 left-1/2 w-[180px] -translate-x-1/2 sm:w-[220px]"
     >
       {cells.map((c) => (
         <rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width="1.02" height="1.02" fill={c.c} />
@@ -130,8 +130,7 @@ export function Dawn() {
               One message with the fix. Not forty alerts.
             </h2>
             <p className="mt-5 text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-              Hotfix sends the root cause and the diff to Telegram, Slack or Discord. Read it, tap
-              Merge, and you&apos;re done.
+              The root cause and the diff, sent to the chat app you already use.
             </p>
             <ul className="mt-8 space-y-3">
               {POINTS.map((p) => (

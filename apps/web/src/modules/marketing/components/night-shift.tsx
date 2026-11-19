@@ -16,14 +16,14 @@ const STOPS: {
     icon: "vercel",
     brand: true,
     title: "Caught",
-    body: "A checkout error comes in from Vercel. Then 213 more.",
+    body: "214 errors from Vercel.",
     hot: true,
   },
   {
     t: "03:12:01",
     icon: "chest",
     title: "Grouped",
-    body: "Same fingerprint, so it's one incident, not 214 alerts.",
+    body: "One incident, not 214 alerts.",
     hot: true,
   },
   {
@@ -31,20 +31,20 @@ const STOPS: {
     icon: "claude",
     brand: true,
     title: "Diagnosed",
-    body: "reduce() has no starting value in cart.ts, line 18.",
+    body: "Root cause in cart.ts:18.",
   },
   {
     t: "03:14:05",
     icon: "file",
     title: "Patched",
-    body: "A one-line fix, checked against main before anything ships.",
+    body: "A one-line fix.",
   },
   {
     t: "03:14:30",
     icon: "github",
     brand: true,
     title: "PR opened",
-    body: "PR #318 is ready for review on a hotfix/ branch.",
+    body: "PR #318, ready for review.",
   },
 ];
 
@@ -115,8 +115,7 @@ export function NightShift() {
             </h2>
           </div>
           <p className="max-w-[340px] text-[15px] leading-relaxed text-muted-foreground">
-            Here&apos;s one checkout crash, from the first error to an open pull request. Every step
-            is logged, so you can check Hotfix&apos;s work.
+            One checkout crash, from the first error to an open pull request.
           </p>
         </div>
 

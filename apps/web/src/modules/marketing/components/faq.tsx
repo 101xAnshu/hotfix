@@ -38,6 +38,7 @@ export function Faq() {
     <section id="faq" className="bg-[#f4f4f2] py-24">
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <SectionHead
+          className="lg:sticky lg:top-24 lg:self-start"
           align="left"
           title="Questions you might have."
           body="Something else? Open an issue on GitHub and we'll answer it."

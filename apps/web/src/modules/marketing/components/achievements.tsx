@@ -5,32 +5,32 @@ const ACHIEVEMENTS: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "bed",
     title: "Slept through an outage",
-    body: "The fix PR was ready before anyone woke up.",
+    body: "Fixed before you woke up.",
   },
   {
     icon: "chest",
     title: "214 errors, one incident",
-    body: "Repeat errors are grouped, so a noisy bug is diagnosed once.",
+    body: "Repeat errors are diagnosed once.",
   },
   {
     icon: "shield",
     title: "Never pushed to main",
-    body: "Every fix goes to a hotfix/ branch and a pull request. Your checks decide.",
+    body: "Always a branch and a PR.",
   },
   {
     icon: "key",
     title: "Brought your own key",
-    body: "Claude, GPT, OpenRouter or Ollama. Keys are encrypted on your server.",
+    body: "Claude, GPT or a local model.",
   },
   {
     icon: "house",
     title: "Self-hosted it",
-    body: "MIT licensed. One docker compose up, and nothing is sent to us.",
+    body: "MIT licensed. Nothing is sent to us.",
   },
   {
     icon: "phone",
     title: "Merged from bed",
-    body: "Signed Merge buttons in Telegram, Slack and Discord.",
+    body: "Tap merge in your chat app.",
   },
 ];
 
@@ -52,17 +52,14 @@ export function Achievements() {
           {ACHIEVEMENTS.map((a) => (
             <li
               key={a.title}
-              className="px-card flex h-full items-start gap-4 p-5 transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
+              className="px-card flex h-full items-center gap-4 p-5 transition-transform duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5"
               style={{ transitionTimingFunction: "var(--ease-out)" }}
             >
               <span className="px-slot flex size-14 shrink-0 items-center justify-center">
                 <PixelIcon name={a.icon} className="size-9" />
               </span>
               <div className="min-w-0">
-                <div className="font-pixel text-[11px] tracking-wider text-[#b86e00] uppercase">
-                  Achievement unlocked
-                </div>
-                <div className="mt-1.5 text-[16px] leading-snug font-medium tracking-[-0.01em] text-foreground">
+                <div className="text-[16px] leading-snug font-medium tracking-[-0.01em] text-foreground">
                   {a.title}
                 </div>
                 <p className="mt-1 text-[14px] leading-relaxed text-muted-foreground">{a.body}</p>
