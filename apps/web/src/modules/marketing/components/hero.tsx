@@ -47,34 +47,36 @@ export function Hero() {
       }}
     >
       <PixelField seed={4} count={46} tones={["#f3ecd2", "#ffffff", "#8fd0ff"]} sizes={[4, 6]} />
-      <Moon className="absolute top-[52%] right-[6%] size-12 sm:top-20 sm:right-[9%] sm:size-20" />
-      <Container className="relative flex flex-col items-center pt-16 text-center sm:pt-20">
-        <div className="mb-7 inline-flex items-center gap-2 bg-white/[0.05] py-1 pr-3 pl-1 text-[12.5px] text-muted-foreground shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]">
-          <span className="bg-[#3eeba3] px-1.5 py-0.5 font-pixel text-[11px] text-[#03140c]">
-            03:12
-          </span>
-          Self-healing for production · open source · bring your own key
+      <Moon className="absolute top-12 right-[5%] hidden size-14 opacity-90 lg:block" />
+      <Container className="relative grid grid-cols-[minmax(0,1fr)] items-center gap-6 pt-16 pb-10 lg:min-h-[620px] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-4 lg:pt-12">
+        <div className="relative z-10 flex flex-col items-start">
+          <div className="mb-7 inline-flex items-center gap-2 bg-white/[0.05] py-1 pr-3 pl-1 text-[12.5px] text-muted-foreground shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]">
+            <span className="bg-[#3eeba3] px-1.5 py-0.5 font-pixel text-[11px] text-[#03140c]">
+              MIT
+            </span>
+            Open source · bring your own key
+          </div>
+          <h1 className="text-[44px] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[60px]">
+            Bugs that fix themselves.
+            <span className="mt-2 block font-pixel font-normal tracking-[-0.03em] text-[#3eeba3]">
+              You just tap merge.
+            </span>
+          </h1>
+          <p className="mt-6 max-w-[460px] text-[16.5px] leading-relaxed text-pretty text-muted-foreground">
+            Hotfix reads your production errors, finds the root cause in your code and opens a pull
+            request with the fix. You review it on your phone and merge with one tap.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-2.5">
+            <Cta href="/signup" arrow>
+              Start free
+            </Cta>
+            <CopyCommand command={INSTALL_CMD} className="max-w-full" />
+          </div>
         </div>
-        <h1 className="max-w-[860px] text-[42px] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[68px]">
-          Prod breaks at 3am.
-          <span className="mt-1 block font-pixel font-normal tracking-[-0.03em] text-[#3eeba3]">
-            A fix PR in minutes.
-          </span>
-        </h1>
-        <p className="mt-6 max-w-[560px] text-[16.5px] leading-relaxed text-pretty text-muted-foreground">
-          Hotfix reads the error, finds the root cause in your code and has a pull request ready in
-          minutes. You review it and merge with one tap from your phone.
-        </p>
-        <div className="mt-8 flex flex-wrap justify-center gap-2.5">
-          <Cta href="/signup" arrow>
-            Start free
-          </Cta>
-          <CopyCommand command={INSTALL_CMD} className="max-w-full" />
+        <div className="relative -mx-5 sm:-mx-8 lg:mx-0 lg:-mr-28">
+          <IslandScene />
         </div>
       </Container>
-      <div className="relative mx-auto mt-10 w-full max-w-[880px] px-2 pb-16">
-        <IslandScene />
-      </div>
     </section>
   );
 }

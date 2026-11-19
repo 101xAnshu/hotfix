@@ -213,10 +213,10 @@ function Tags({ s }: { s: number }) {
   };
   return (
     <g>
-      {tag(1, 0.2, TOP + 1.7, "1 ERRORS IN", "#ff5a47", "#2a1620", "a")}
-      {tag(8, 2.6, TOP + 3.4, "2 HOTFIX FIXES", "#3eeba3", "#03140c", "b")}
-      {tag(13, 3.8, TOP + 1.2, "3 YOU TAP MERGE", "#4aa3ff", "#04122a", "c")}
-      {tag(17.3, 3.5, TOP + 1.9, "4 MERGED", "#ffffff", "#0c0c0e", "d")}
+      {tag(1, 0.2, TOP + 1.7, "ERRORS IN", "#ff5a47", "#2a1620", "a")}
+      {tag(8, 2.6, TOP + 3.4, "HOTFIX FIXES IT", "#3eeba3", "#03140c", "b")}
+      {tag(13, 3.8, TOP + 1.2, "YOU TAP MERGE", "#4aa3ff", "#04122a", "c")}
+      {tag(17.3, 3.5, TOP + 1.9, "MERGED", "#ffffff", "#0c0c0e", "d")}
     </g>
   );
 }
