@@ -119,7 +119,7 @@ export function IncidentReplay() {
   }, [typed, typingDone, done, step, s]);
 
   return (
-    <div className="border border-border-strong bg-background shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)]">
+    <div className="border border-border-strong bg-background">
       {/* window bar */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-2 sm:h-11 sm:py-0">
         <LogoMark className="size-4" />

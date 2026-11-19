@@ -1,6 +1,6 @@
 import { DOCS_URL, GITHUB_URL, INSTALL_CMD } from "../constants";
 import { CopyCommand } from "./copy-command";
-import { PixelBurst, PixelEdge, PixelField } from "./iso/pixels";
+import { rng } from "./iso/iso";
 import { Wordmark } from "./site-header";
 import { Container, Cta } from "./ui";
 
@@ -11,35 +11,74 @@ const LINKS = [
   { href: "/login", label: "Sign in" },
 ];
 
-/** Closing call to action and footer, on one dark band. */
+const C = 12;
+const COLS = 168;
+const ROWS = 14;
+
+/** Cross-section of the ground: turf, earth, stone and the odd ore. */
+function Ground() {
+  const r = rng(77);
+  const cells: { x: number; y: number; c: string }[] = [];
+  const ores = ["#ff5a47", "#ffb53a", "#33e29a", "#8fd0ff"];
+  for (let x = 0; x < COLS; x++) {
+    // ragged surface: 0–1 cells of air above the turf
+    const lift = r() < 0.35 ? 1 : 0;
+    for (let y = lift; y < ROWS; y++) {
+      let c: string;
+      if (y < 2) c = r() < 0.18 ? "#7cf0c0" : "#33e29a";
+      else if (y < 3) c = r() < 0.55 ? "#1fbf7c" : "#183041";
+      else if (y < 7) c = r() < 0.12 ? "#1d3a4d" : r() < 0.08 ? "#0c1a24" : "#183041";
+      else c = r() < 0.12 ? "#16212c" : r() < 0.1 ? "#0a141c" : "#101b25";
+      cells.push({ x, y, c });
+    }
+  }
+  // ore veins
+  for (let i = 0; i < 26; i++) {
+    const ox = Math.floor(r() * COLS);
+    const oy = 5 + Math.floor(r() * (ROWS - 6));
+    const c = ores[Math.floor(r() * ores.length)]!;
+    for (let k = 0; k < 3; k++)
+      cells.push({ x: ox + Math.floor(r() * 2), y: oy + Math.floor(r() * 2), c });
+  }
+  return (
+    <div aria-hidden className="relative h-[168px] overflow-hidden">
+      <svg
+        aria-hidden
+        width={COLS * C}
+        height={ROWS * C}
+        className="absolute left-1/2 -translate-x-1/2"
+        shapeRendering="crispEdges"
+      >
+        {cells.map((c, i) => (
+          <rect key={i} x={c.x * C} y={c.y * C} width={C} height={C} fill={c.c} />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export function SiteFooter() {
   return (
     <footer className="bg-white">
-      <PixelEdge color="#09090a" seed={50} rows={4} />
-      <div className="ink relative overflow-hidden">
-        <PixelField seed={51} count={34} />
-        <PixelBurst className="absolute bottom-14 left-1/2 w-[1400px] max-w-none -translate-x-1/2" />
-        <div
-          aria-hidden
-          className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#09090a] to-transparent"
-        />
-        <Container className="relative flex flex-col items-center pt-24 pb-60 text-center sm:pt-28">
-          <h2 className="font-pixel text-[34px] leading-[1.05] tracking-[-0.02em] text-balance sm:text-[54px]">
-            Sleep through your
-            <br /> next incident.
-          </h2>
-          <p className="mt-5 max-w-[420px] text-[15.5px] leading-relaxed text-muted-foreground">
-            Free, open source and yours to run. Set it up once and let the next 3am page come with a
-            fix attached.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-2.5">
-            <Cta href="/signup" arrow>
-              Start free
-            </Cta>
-            <CopyCommand command={INSTALL_CMD} />
-          </div>
-        </Container>
-        <Container className="relative flex flex-col items-center justify-between gap-5 py-7 sm:flex-row">
+      <Container className="flex flex-col items-center pt-24 pb-20 text-center">
+        <h2 className="font-pixel text-[34px] leading-[1.05] tracking-[-0.02em] text-balance sm:text-[56px]">
+          Set it up tonight.
+          <br />
+          <span className="text-[#0a8a56]">Sleep in tomorrow.</span>
+        </h2>
+        <p className="mt-5 max-w-[440px] text-[15.5px] leading-relaxed text-muted-foreground">
+          Free, open source and yours to run. The first incident takes about a minute to wire up.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-2.5">
+          <Cta href="/signup" arrow className="px-shadow-sm">
+            Start free
+          </Cta>
+          <CopyCommand command={INSTALL_CMD} />
+        </div>
+      </Container>
+      <Ground />
+      <div className="ink" style={{ background: "#101b25" }}>
+        <Container className="flex flex-col items-center justify-between gap-5 pt-2 pb-10 sm:flex-row">
           <div className="flex items-center gap-4">
             <Wordmark />
             <span className="text-[12.5px] text-faint">© 2026 · MIT licensed</span>

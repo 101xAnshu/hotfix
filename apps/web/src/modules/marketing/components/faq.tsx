@@ -35,7 +35,7 @@ const FAQS = [
 
 export function Faq() {
   return (
-    <section id="faq" className="bg-white py-24">
+    <section id="faq" className="bg-[#f4f4f2] py-24">
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <SectionHead
           align="left"

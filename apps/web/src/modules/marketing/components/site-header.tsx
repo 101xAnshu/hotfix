@@ -5,9 +5,10 @@ import { GITHUB_URL } from "../constants";
 import { Container, Cta } from "./ui";
 
 const LINKS = [
+  { href: "#night-shift", label: "Night shift" },
   { href: "#how", label: "How it works" },
+  { href: "#integrations", label: "Integrations" },
   { href: "#features", label: "Features" },
-  { href: "#connect", label: "Integrations" },
   { href: "#faq", label: "FAQ" },
 ];
 
@@ -24,7 +25,10 @@ export function Wordmark({ className }: { className?: string }) {
 
 export function SiteHeader() {
   return (
-    <header className="ink sticky top-0 z-40 border-b border-white/[0.06] bg-[#09090a]/85 backdrop-blur-xl">
+    <header
+      className="night sticky top-0 z-40 border-b border-white/[0.06]"
+      style={{ background: "#04070f" }}
+    >
       <Container className="flex h-[60px] items-center gap-8">
         <Wordmark />
         <nav className="hidden items-center gap-6 md:flex">
