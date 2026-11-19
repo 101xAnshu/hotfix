@@ -7,6 +7,8 @@ import {
 } from "@hotfix/shared";
 import { randomToken } from "../../lib/crypto";
 import { badRequest, conflict, notFound } from "../../lib/errors";
+import { githubUserToken } from "../auth/better-auth";
+import { resolveInstallationForUser } from "../github/github.app";
 
 export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
   return {
@@ -16,6 +18,7 @@ export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
     repoOwner: p.repoOwner,
     repoName: p.repoName,
     defaultBranch: p.defaultBranch,
+    githubConnected: p.githubInstallationId !== null,
     ingestKey: p.ingestKey,
     autoAnalyze: p.autoAnalyze,
     autoOpenPr: p.autoOpenPr,
@@ -76,10 +79,20 @@ export async function getProjectDTO(workspaceId: string, id: string): Promise<Pr
   return toProjectDTO(project, counts.get(project.id) ?? 0);
 }
 
+/**
+ * Which installation of our GitHub App reaches owner/repo, checked with the signed-in user's own
+ * GitHub token. This is what stops one workspace from pointing a project at another's repo.
+ */
+async function verifyRepoAccess(userId: string, owner: string, repo: string) {
+  return resolveInstallationForUser(await githubUserToken(userId), owner, repo);
+}
+
 export async function createProject(
   workspaceId: string,
+  userId: string,
   input: CreateProjectInput,
 ): Promise<ProjectDTO> {
+  const access = await verifyRepoAccess(userId, input.repoOwner, input.repoName);
   const dup = await prisma.project.findFirst({
     where: { workspaceId, repoOwner: input.repoOwner, repoName: input.repoName },
   });
@@ -92,7 +105,8 @@ export async function createProject(
       slug: await uniqueSlug(workspaceId, input.name),
       repoOwner: input.repoOwner,
       repoName: input.repoName,
-      defaultBranch: input.defaultBranch ?? "main",
+      defaultBranch: input.defaultBranch ?? access.defaultBranch,
+      githubInstallationId: access.installationId,
       ingestKey: newIngestKey(),
     },
   });
@@ -101,10 +115,19 @@ export async function createProject(
 
 export async function updateProject(
   workspaceId: string,
+  userId: string,
   id: string,
   input: UpdateProjectInput,
 ): Promise<ProjectDTO> {
   const existing = await getProject(workspaceId, id);
+  const owner = input.repoOwner ?? existing.repoOwner;
+  const repo = input.repoName ?? existing.repoName;
+  const repoChanged = owner !== existing.repoOwner || repo !== existing.repoName;
+  // Re-check access whenever the repo changes (or wasn't connected yet).
+  const installationId =
+    repoChanged || existing.githubInstallationId === null
+      ? (await verifyRepoAccess(userId, owner, repo)).installationId
+      : existing.githubInstallationId;
   for (const pattern of input.ignorePatterns ?? []) {
     if (pattern.startsWith("/") && pattern.endsWith("/") && pattern.length > 2) {
       try {
@@ -118,6 +141,7 @@ export async function updateProject(
     where: { id: existing.id },
     data: {
       ...input,
+      githubInstallationId: installationId,
       slug:
         input.name && input.name !== existing.name
           ? await uniqueSlug(workspaceId, input.name, id)

@@ -1,7 +1,6 @@
 import { prisma, type WorkspaceSettings } from "@hotfix/db";
 import {
   type GithubSettingsDTO,
-  type GithubSettingsInput,
   type LlmProvider,
   type LlmSettingsDTO,
   type LlmSettingsInput,
@@ -9,7 +8,7 @@ import {
 } from "@hotfix/shared";
 import { decrypt, encrypt } from "../../lib/crypto";
 import { badRequest } from "../../lib/errors";
-import { GithubClient } from "../github/github.client";
+import { getGithubApp, installUrl } from "../github/github.app";
 import { createLlmClient } from "../llm";
 
 async function getRow(workspaceId: string): Promise<WorkspaceSettings> {
@@ -30,13 +29,15 @@ export function toLlmDTO(s: WorkspaceSettings): LlmSettingsDTO {
   };
 }
 
-export function toGithubDTO(s: WorkspaceSettings): GithubSettingsDTO {
-  return { hasToken: !!s.githubTokenEnc, tokenPreview: s.githubTokenHint, login: s.githubLogin };
-}
-
 export async function getSettings(workspaceId: string) {
   const row = await getRow(workspaceId);
-  return { llm: toLlmDTO(row), github: toGithubDTO(row) };
+  const app = await getGithubApp();
+  const github: GithubSettingsDTO = {
+    app: app
+      ? { slug: app.slug, name: app.name, htmlUrl: app.htmlUrl, installUrl: installUrl(app) }
+      : null,
+  };
+  return { llm: toLlmDTO(row), github };
 }
 
 export async function updateLlmSettings(
@@ -88,36 +89,6 @@ export async function clearLlmSettings(workspaceId: string): Promise<LlmSettings
   return toLlmDTO(row);
 }
 
-export async function updateGithubSettings(
-  workspaceId: string,
-  input: GithubSettingsInput,
-): Promise<GithubSettingsDTO> {
-  const token = input.token?.trim();
-  if (!token) throw badRequest("Paste a GitHub token");
-  const login = await new GithubClient(token).getLogin().catch(() => {
-    throw badRequest("GitHub rejected this token. Check that it is valid and not expired.");
-  });
-  await getRow(workspaceId);
-  const row = await prisma.workspaceSettings.update({
-    where: { workspaceId },
-    data: {
-      githubTokenEnc: encrypt(token),
-      githubTokenHint: maskSecret(token),
-      githubLogin: login,
-    },
-  });
-  return toGithubDTO(row);
-}
-
-export async function clearGithubSettings(workspaceId: string): Promise<GithubSettingsDTO> {
-  await getRow(workspaceId);
-  const row = await prisma.workspaceSettings.update({
-    where: { workspaceId },
-    data: { githubTokenEnc: null, githubTokenHint: null, githubLogin: null },
-  });
-  return toGithubDTO(row);
-}
-
 export interface ResolvedLlmConfig {
   provider: LlmProvider;
   model: string;
@@ -126,9 +97,7 @@ export interface ResolvedLlmConfig {
 }
 
 /** Decrypted credentials for internal use by the pipeline. Never return these over HTTP. */
-export async function getSecrets(
-  workspaceId: string,
-): Promise<{ llm: ResolvedLlmConfig | null; githubToken: string | null }> {
+export async function getSecrets(workspaceId: string): Promise<{ llm: ResolvedLlmConfig | null }> {
   const row = await getRow(workspaceId);
   const llm =
     row.llmProvider && row.llmModel && (row.llmApiKeyEnc || row.llmProvider === "openai_compatible")
@@ -139,7 +108,7 @@ export async function getSecrets(
           baseUrl: row.llmBaseUrl,
         }
       : null;
-  return { llm, githubToken: row.githubTokenEnc ? decrypt(row.githubTokenEnc) : null };
+  return { llm };
 }
 
 export async function testLlm(
@@ -154,20 +123,4 @@ export async function testLlm(
     throw badRequest(`Provider check failed: ${err instanceof Error ? err.message : String(err)}`);
   }
   return { ok: true, model: llm.model, latencyMs: Date.now() - started };
-}
-
-export async function testGithubRepo(workspaceId: string, owner: string, repo: string) {
-  const { githubToken } = await getSecrets(workspaceId);
-  if (!githubToken) throw badRequest("Connect GitHub first");
-  try {
-    const info = await new GithubClient(githubToken).getRepo(owner, repo);
-    return {
-      ok: true,
-      defaultBranch: info.defaultBranch,
-      canPush: info.canPush,
-      private: info.private,
-    };
-  } catch {
-    throw badRequest(`Can't access ${owner}/${repo} with this token`);
-  }
 }

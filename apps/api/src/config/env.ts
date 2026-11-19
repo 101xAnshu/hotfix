@@ -12,7 +12,8 @@ const schema = z.object({
   APP_URL: z.url().default("http://localhost:3000"),
   ENCRYPTION_KEY: z.string().min(32, "ENCRYPTION_KEY must be at least 32 characters"),
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
-  ALLOW_SIGNUP: bool.default(true),
+  /** Let people other than the first user create accounts (each gets their own workspace). */
+  ALLOW_SIGNUP: bool.default(false),
   RUN_WORKER_IN_PROCESS: bool.default(true),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -22,6 +23,12 @@ const schema = z.object({
    * proxy that sets X-Forwarded-For (Caddy, Nginx, Cloudflare) sits in front of the web app.
    */
   TRUST_PROXY: z.string().default("false"),
+  // Optional: provide the GitHub App via env instead of the one-click setup.
+  GITHUB_APP_ID: z.coerce.number().int().positive().optional(),
+  GITHUB_APP_SLUG: z.string().optional(),
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -30,7 +37,7 @@ function load(): Env {
   const parsed = schema.safeParse({
     ...process.env,
     // Treat unset booleans as their defaults rather than "false".
-    ALLOW_SIGNUP: process.env.ALLOW_SIGNUP ?? "true",
+    ALLOW_SIGNUP: process.env.ALLOW_SIGNUP ?? "false",
     RUN_WORKER_IN_PROCESS: process.env.RUN_WORKER_IN_PROCESS ?? "true",
   });
   if (!parsed.success) {

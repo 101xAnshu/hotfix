@@ -11,7 +11,7 @@ import {
 } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
-import { GithubClient } from "../github/github.client";
+import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient, type LlmClient, LlmError } from "../llm";
 import { getSecrets } from "../settings/settings.service";
@@ -139,7 +139,12 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   await logActivity(incidentId, "analysis.started", `Analyzing with ${secrets.llm.model}`);
 
   // 1. Repository context (optional — works with just the stack trace too).
-  const gh = secrets.githubToken ? new GithubClient(secrets.githubToken) : null;
+  const gh = project.githubInstallationId
+    ? await githubForProject(project).catch((err) => {
+        logger.warn("github access failed", { incidentId, err });
+        return null;
+      })
+    : null;
   let context: RepoContext | null = null;
   if (gh) {
     try {
@@ -209,7 +214,9 @@ export async function runAnalysis(incidentId: string): Promise<void> {
           `The suggested patch could not be applied automatically (${check.ok ? "" : check.errors.join("; ")}).`,
         );
     } else if (diagnosis.fix && !context) {
-      fixNotes.push("Connect GitHub so Hotfix can read your code and open pull requests.");
+      fixNotes.push(
+        "Install Hotfix's GitHub App on this repository so it can read your code and open pull requests.",
+      );
     }
   } catch (err) {
     const message = err instanceof LlmError || err instanceof Error ? err.message : String(err);

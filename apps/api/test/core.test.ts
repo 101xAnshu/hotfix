@@ -156,7 +156,9 @@ describe("telegram rendering", () => {
     });
     expect(text).toContain("&lt;script&gt;");
     expect(text).toContain("<code>user</code> is <b>null</b>");
-    expect(text).toContain("<pre><code class=\"language-diff\"># src/a.ts\n-a\n+&lt;b&gt;</code></pre>");
+    expect(text).toContain(
+      '<pre><code class="language-diff"># src/a.ts\n-a\n+&lt;b&gt;</code></pre>',
+    );
     expect(reply_markup).toEqual({
       inline_keyboard: [
         [{ text: "✅ Merge", callback_data: "m:fix1" }],

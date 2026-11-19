@@ -14,6 +14,7 @@ projectsRouter.get("/", async (req, res) => {
 projectsRouter.post("/", async (req, res) => {
   const project = await projects.createProject(
     workspaceId(req),
+    req.auth!.userId,
     parseBody(createProjectSchema, req),
   );
   res.status(201).json({ project });
@@ -26,6 +27,7 @@ projectsRouter.get("/:id", async (req, res) => {
 projectsRouter.patch("/:id", async (req, res) => {
   const project = await projects.updateProject(
     workspaceId(req),
+    req.auth!.userId,
     param(req, "id"),
     parseBody(updateProjectSchema, req),
   );

@@ -5,15 +5,8 @@ import { appUrl } from "../../config/env";
 import { badRequest, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
-import { GithubClient } from "../github/github.client";
+import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
-import { getSecrets } from "../settings/settings.service";
-
-async function githubFor(workspaceId: string): Promise<GithubClient> {
-  const { githubToken } = await getSecrets(workspaceId);
-  if (!githubToken) throw badRequest("Connect GitHub in Settings to open pull requests");
-  return new GithubClient(githubToken);
-}
 
 async function loadFix(fixId: string) {
   const fix = await prisma.fix.findUnique({
@@ -70,7 +63,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
   const { project } = incident;
   if (fix.status !== "ready" && fix.status !== "failed") return;
 
-  const gh = await githubFor(incident.workspaceId);
+  const gh = await githubForProject(project);
   const owner = project.repoOwner;
   const repo = project.repoName;
   const shortId = formatShortId(incident.seq);
@@ -174,7 +167,11 @@ export async function requestOpenPullRequest(
 ) {
   const fix = await latestFix(workspaceId, incidentId, ["ready", "failed"]);
   if (!fix) throw badRequest("There is no patch ready to open as a pull request");
-  await githubFor(workspaceId);
+  const incidentRow = await prisma.incident.findUniqueOrThrow({
+    where: { id: incidentId },
+    include: { project: true },
+  });
+  await githubForProject(incidentRow.project);
   if (fix.status === "failed")
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "ready", error: null } });
   await prisma.incident.update({ where: { id: incidentId }, data: { stage: "fixing" } });
@@ -191,7 +188,7 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
   if (fix.status !== "pr_open" || !fix.prNumber)
     throw badRequest("This fix doesn't have an open pull request");
 
-  const gh = await githubFor(incident.workspaceId);
+  const gh = await githubForProject(project);
   try {
     const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
     if (pr.merged) {
@@ -242,7 +239,7 @@ export async function dismissFix(fixId: string, actor: string) {
   const { incident } = fix;
   if (fix.status === "pr_open" && fix.prNumber) {
     try {
-      const gh = await githubFor(incident.workspaceId);
+      const gh = await githubForProject(incident.project);
       await gh.closePullRequest(
         incident.project.repoOwner,
         incident.project.repoName,
