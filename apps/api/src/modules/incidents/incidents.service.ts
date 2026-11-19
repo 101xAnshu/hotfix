@@ -138,6 +138,8 @@ export async function setIncidentStatus(
     await logActivity(id, `incident.${verb}` as "incident.resolved", `Marked as ${status}`, {
       actor,
     });
+    // Closes the matching PagerDuty incident (chat apps skip "resolved").
+    if (status !== "open") await enqueue("notify", { incidentId: id, kind: "resolved" });
   }
   return getIncidentDetail(workspaceId, id);
 }

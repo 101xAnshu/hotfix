@@ -45,6 +45,8 @@ export function createApp(): Express {
   app.use(
     express.text({ type: ["text/plain", "application/x-ndjson"], limit: "5mb", verify: keepRaw }),
   );
+  // Slack interactivity posts form-encoded payloads, signed over the raw body.
+  app.use(express.urlencoded({ extended: false, limit: "1mb", verify: keepRaw }));
 
   app.get("/health", (_req, res) => {
     res.json({ ok: true, service: "hotfix-api", time: new Date().toISOString() });

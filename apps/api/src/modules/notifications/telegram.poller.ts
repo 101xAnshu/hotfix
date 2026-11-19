@@ -1,8 +1,7 @@
 import { prisma } from "@hotfix/db";
 import { decryptJson } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
-import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
-import { setIncidentStatus } from "../incidents/incidents.service";
+import { parseChatAction, runChatAction } from "./chat-actions";
 import { canActInTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
 
 interface CallbackQuery {
@@ -65,27 +64,9 @@ export function startTelegramPoller(): () => void {
 
     let reply = "Done";
     try {
-      if (op === "m") {
-        const fix = await prisma.fix.findFirst({
-          where: { id, incident: { workspaceId: channel.workspaceId } },
-        });
-        if (!fix) throw new Error("Fix not found");
-        await mergeFix(fix.id, actor);
-        reply = "✅ Merged";
-      } else if (op === "d") {
-        const fix = await prisma.fix.findFirst({
-          where: { id, incident: { workspaceId: channel.workspaceId } },
-        });
-        if (!fix) throw new Error("Fix not found");
-        await dismissFix(fix.id, actor);
-        reply = "🙈 Dismissed";
-      } else if (op === "p") {
-        await requestOpenPullRequest(channel.workspaceId, id, actor);
-        reply = "🚀 Opening a pull request…";
-      } else if (op === "r") {
-        await setIncidentStatus(channel.workspaceId, id, "resolved", actor);
-        reply = "✔︎ Resolved";
-      }
+      const action = parseChatAction(query.data ?? "");
+      if (!action) throw new Error("Unknown action");
+      reply = await runChatAction(channel.workspaceId, action.op, action.id, actor);
       if (query.message && op !== "p") {
         // Remove the action buttons from the tapped message; keep link buttons.
         await telegramApi(botToken, "editMessageReplyMarkup", {

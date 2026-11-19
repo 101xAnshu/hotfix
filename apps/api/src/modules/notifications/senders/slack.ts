@@ -1,7 +1,18 @@
+import { createHmac } from "node:crypto";
+import { safeEqual } from "../../../lib/crypto";
 import type { NotificationMessage } from "../message";
 
+/** Slack app (bot token): real buttons that call back into Hotfix. */
+export interface SlackAppConfig {
+  botToken: string;
+  signingSecret: string;
+  channelId: string;
+  /** Slack user IDs allowed to press Merge / Dismiss / Open PR / Resolve. */
+  allowedUserIds?: string[];
+}
+
 /** Slack incoming webhook with Block Kit. Buttons are links (signed action URLs). */
-export function renderSlack(msg: NotificationMessage) {
+export function renderSlack(msg: NotificationMessage, interactive = false) {
   const blocks: unknown[] = [
     {
       type: "section",
@@ -28,13 +39,16 @@ export function renderSlack(msg: NotificationMessage) {
     });
   if (msg.footer)
     blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: `\`${msg.footer}\`` }] });
+  // Slack app: action buttons call back into Hotfix. Incoming webhook: everything is a link.
   const buttons = msg.buttons
-    .filter((b) => b.url)
+    .filter((b) => (interactive ? b.callback || b.url : b.url))
     .slice(0, 5)
     .map((b) => ({
       type: "button",
       text: { type: "plain_text", text: b.label, emoji: true },
-      url: b.url,
+      ...(interactive && b.callback
+        ? { action_id: `hotfix_${b.callback.split(":")[0]}`, value: b.callback }
+        : { url: b.url }),
       ...(b.style ? { style: b.style } : {}),
     }));
   if (buttons.length) blocks.push({ type: "actions", elements: buttons });
@@ -49,4 +63,59 @@ export async function sendSlack(webhookUrl: string, msg: NotificationMessage): P
   });
   if (!res.ok)
     throw new Error(`Slack responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+export async function slackApi<T = Record<string, unknown>>(
+  botToken: string,
+  method: string,
+  body: Record<string, unknown>,
+): Promise<T> {
+  const res = await fetch(`https://slack.com/api/${method}`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      authorization: `Bearer ${botToken}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string } & T;
+  if (!json.ok) throw new Error(`Slack ${method} failed: ${json.error ?? res.status}`);
+  return json;
+}
+
+/** Post with real buttons. Returns "channel:ts" so the message can be updated later. */
+export async function sendSlackApp(config: SlackAppConfig, msg: NotificationMessage) {
+  const r = await slackApi<{ channel: string; ts: string }>(config.botToken, "chat.postMessage", {
+    channel: config.channelId,
+    unfurl_links: false,
+    ...renderSlack(msg, true),
+  });
+  return `${r.channel}:${r.ts}`;
+}
+
+export async function updateSlackApp(
+  config: SlackAppConfig,
+  externalId: string,
+  msg: NotificationMessage,
+) {
+  const [channel, ts] = externalId.split(":");
+  await slackApi(config.botToken, "chat.update", { channel, ts, ...renderSlack(msg, true) });
+}
+
+/** Slack request signing: v0=HMAC_SHA256(secret, "v0:{timestamp}:{raw body}"), max 5 min old. */
+export function verifySlackSignature(
+  signingSecret: string,
+  timestamp: string,
+  rawBody: Buffer | string,
+  signature: string,
+  now = Date.now(),
+): boolean {
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || Math.abs(now / 1000 - ts) > 300) return false;
+  const expected = `v0=${createHmac("sha256", signingSecret).update(`v0:${timestamp}:${rawBody.toString()}`).digest("hex")}`;
+  return safeEqual(expected, signature);
+}
+
+export function canActInSlack(config: SlackAppConfig, userId: string): boolean {
+  return (config.allowedUserIds ?? []).includes(userId);
 }

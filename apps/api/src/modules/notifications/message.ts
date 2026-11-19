@@ -38,6 +38,9 @@ const HEADINGS: Record<NotifyKind, [string, string, number]> = {
   pr_opened: ["🩹", "Fix ready to merge", 0x3eeba3],
   merged: ["✅", "Fix merged", 0x22c55e],
   failed: ["⚠️", "Couldn't auto-fix", 0xf59e0b],
+  verified: ["🛡️", "Fix verified", 0x22c55e],
+  recurred: ["🔁", "The fix didn't hold", 0xef4444],
+  resolved: ["✔︎", "Resolved", 0x22c55e],
   test: ["👋", "Hotfix is connected", 0x3eeba3],
 };
 
@@ -81,6 +84,17 @@ export function buildMessage(input: {
     .join(" · ");
 
   const sections: NotificationMessage["sections"] = [];
+  const closed = kind === "merged" || kind === "verified" || kind === "resolved";
+  if (kind === "verified" && fix?.mergedAt)
+    sections.push({
+      label: "Verified",
+      text: `No new errors since PR #${fix.prNumber} was merged. The fix held.`,
+    });
+  if (kind === "recurred" && fix?.mergedAt)
+    sections.push({
+      label: "Came back",
+      text: `This error happened again ${minutesBetween(fix.mergedAt, new Date())} after PR #${fix.prNumber} was merged. Hotfix is diagnosing it again with that in mind.`,
+    });
   const buttons: NotificationButton[] = [];
   let footer: string | null = null;
 
@@ -101,12 +115,12 @@ export function buildMessage(input: {
     const conf =
       analysis?.confidence != null ? ` · ${Math.round(analysis.confidence * 100)}% confidence` : "";
     const stats = `+${s.additions} −${s.deletions} in ${s.files} file${s.files === 1 ? "" : "s"}${conf}`;
-    if (kind === "merged") footer = `Merged PR #${fix.prNumber} · ${stats}`;
+    if (closed) footer = `Merged PR #${fix.prNumber} · ${stats}`;
     else if (fix.prNumber) footer = `PR #${fix.prNumber} · ${stats}`;
     else footer = `Patch ready · ${stats}`;
-    if (fix.explanation && kind !== "merged")
+    if (fix.explanation && !closed)
       sections.push({ label: "Fix", text: truncate(fix.explanation, 400) });
-  } else if (analysis?.manualSteps.length && kind !== "merged") {
+  } else if (analysis?.manualSteps.length && !closed) {
     sections.push({
       label: "Next steps",
       text: analysis.manualSteps
@@ -129,14 +143,20 @@ export function buildMessage(input: {
       url: actionUrl("dismiss", incident.workspaceId, incident.id, fix.id),
       style: "danger",
     });
-  } else if (fix?.status === "ready" && kind !== "merged") {
+  } else if (fix?.status === "ready" && !closed) {
     buttons.push({
       label: "🚀 Open PR",
       callback: `p:${incident.id}`,
       url: actionUrl("open_pr", incident.workspaceId, incident.id),
       style: "primary",
     });
-  } else if (kind === "new" || kind === "regressed" || kind === "diagnosed" || kind === "failed") {
+  } else if (
+    kind === "new" ||
+    kind === "regressed" ||
+    kind === "recurred" ||
+    kind === "diagnosed" ||
+    kind === "failed"
+  ) {
     buttons.push({
       label: "✔︎ Resolve",
       callback: `r:${incident.id}`,
@@ -154,8 +174,7 @@ export function buildMessage(input: {
     subtitle,
     sections,
     footer,
-    diff:
-      fix && fix.status !== "dismissed" && kind !== "merged" ? compactDiff(fix.diff ?? "") : null,
+    diff: fix && fix.status !== "dismissed" && !closed ? compactDiff(fix.diff ?? "") : null,
     buttons,
     incidentUrl,
     prUrl,
@@ -177,4 +196,9 @@ export function compactDiff(diff: string, maxLines = 40): string | null {
   if (out.length > maxLines)
     return `${out.slice(0, maxLines).join("\n")}\n… ${out.length - maxLines} more lines, see the PR`;
   return out.join("\n");
+}
+
+function minutesBetween(a: Date, b: Date): string {
+  const m = Math.max(1, Math.round((b.getTime() - a.getTime()) / 60_000));
+  return m < 120 ? `${m} min` : `${Math.round(m / 60)} h`;
 }

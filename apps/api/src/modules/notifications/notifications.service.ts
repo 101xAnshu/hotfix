@@ -1,4 +1,4 @@
-import { type NotificationChannel, prisma } from "@hotfix/db";
+import { type Incident, type NotificationChannel, prisma } from "@hotfix/db";
 import {
   type ChannelDTO,
   type CreateChannelInput,
@@ -13,13 +13,32 @@ import { logActivity } from "../activity/activity.service";
 import type { NotifyKind } from "../jobs/queue";
 import { buildMessage, type NotificationMessage } from "./message";
 import { sendDiscord } from "./senders/discord";
-import { sendSlack } from "./senders/slack";
+import {
+  type PagerDutyConfig,
+  pagerDutyAction,
+  renderPagerDuty,
+  sendPagerDuty,
+} from "./senders/pagerduty";
+import {
+  type SlackAppConfig,
+  sendSlack,
+  sendSlackApp,
+  slackApi,
+  updateSlackApp,
+} from "./senders/slack";
 import { editTelegram, sendTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
 import { sendWebhook } from "./senders/webhook";
 
 type AnyConfig = Record<string, string | undefined> & { allowedUserIds?: string[] };
 
-const SECRET_KEYS = new Set(["botToken", "webhookUrl", "secret", "url"]);
+const SECRET_KEYS = new Set([
+  "botToken",
+  "webhookUrl",
+  "secret",
+  "url",
+  "signingSecret",
+  "routingKey",
+]);
 
 export function toChannelDTO(c: NotificationChannel): ChannelDTO {
   const config = decryptJson<AnyConfig>(c.configEnc);
@@ -85,6 +104,17 @@ export async function createChannel(
       );
     }
   }
+  if (input.type === "slack" && "botToken" in input.config) {
+    try {
+      await slackApi(input.config.botToken, "conversations.info", {
+        channel: input.config.channelId,
+      });
+    } catch (err) {
+      throw badRequest(
+        `Slack check failed: ${(err as Error).message}. Invite the app to the channel (/invite @Hotfix) and check the channel ID.`,
+      );
+    }
+  }
   const channel = await prisma.notificationChannel.create({
     data: {
       workspaceId,
@@ -117,14 +147,29 @@ async function deliver(
   channel: NotificationChannel,
   msg: NotificationMessage,
   extra: Record<string, unknown>,
+  incident: Incident | null = null,
 ) {
   const config = decryptJson<AnyConfig>(channel.configEnc);
   switch (channel.type) {
     case "telegram":
       return sendTelegram(config as unknown as TelegramConfig, msg);
     case "slack":
+      if (config.botToken) return sendSlackApp(config as unknown as SlackAppConfig, msg);
       await sendSlack(config.webhookUrl!, msg);
       return null;
+    case "pagerduty": {
+      const body = renderPagerDuty(config as unknown as PagerDutyConfig, msg.kind, msg, incident);
+      if (body) await sendPagerDuty(body);
+      if (msg.kind === "test" && body)
+        // Don't leave a test page open.
+        await sendPagerDuty({
+          ...body,
+          event_action: "resolve",
+          payload: undefined,
+          links: undefined,
+        });
+      return null;
+    }
     case "discord":
       await sendDiscord(config.webhookUrl!, msg);
       return null;
@@ -193,22 +238,33 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
     },
   };
 
-  // After a merge/dismiss, strip the buttons from earlier Telegram messages so nobody double-taps.
+  // After a merge, strip the buttons from earlier chat messages so nobody double-taps.
   if (kind === "merged") {
+    const stripped = { ...msg, buttons: msg.buttons.filter((b) => !b.callback) };
     for (const n of incident.notifications) {
-      if (n.channel.type !== "telegram" || !n.externalId) continue;
-      const config = decryptJson<TelegramConfig>(n.channel.configEnc);
-      await editTelegram(config, n.externalId, {
-        ...msg,
-        buttons: msg.buttons.filter((b) => !b.callback),
-      }).catch((err) => logger.debug("telegram edit failed", { err }));
+      if (!n.externalId) continue;
+      if (n.channel.type === "telegram") {
+        const config = decryptJson<TelegramConfig>(n.channel.configEnc);
+        await editTelegram(config, n.externalId, stripped).catch((err) =>
+          logger.debug("telegram edit failed", { err }),
+        );
+      } else if (n.channel.type === "slack") {
+        const config = decryptJson<SlackAppConfig>(n.channel.configEnc);
+        if (config.botToken)
+          await updateSlackApp(config, n.externalId, stripped).catch((err) =>
+            logger.debug("slack update failed", { err }),
+          );
+      }
     }
   }
 
   let delivered = 0;
   for (const channel of channels) {
+    // "resolved" exists to close PagerDuty incidents; chat apps already know from "merged".
+    if (kind === "resolved" && channel.type !== "pagerduty") continue;
+    if (channel.type === "pagerduty" && !pagerDutyAction(kind)) continue;
     try {
-      const externalId = await deliver(channel, msg, extra);
+      const externalId = await deliver(channel, msg, extra, incident);
       delivered++;
       await prisma.notification.create({
         data: { channelId: channel.id, incidentId, kind, externalId },

@@ -82,6 +82,27 @@ export const telegramConfigSchema = z.object({
 export const webhookUrlConfigSchema = z.object({
   webhookUrl: z.url("Enter a valid webhook URL"),
 });
+/** Slack app with a bot token: real buttons instead of links. */
+export const slackAppConfigSchema = z.object({
+  botToken: z.string().trim().startsWith("xoxb-", "Bot tokens start with xoxb-"),
+  signingSecret: z.string().trim().min(16, "Signing secret from Basic Information"),
+  channelId: z
+    .string()
+    .trim()
+    .regex(/^[CG][A-Z0-9]+$/, "Channel IDs look like C0123ABCD"),
+  allowedUserIds: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^[UW][A-Z0-9]+$/, "Slack member IDs look like U0123ABCD"),
+    )
+    .max(50)
+    .optional(),
+});
+export const pagerDutyConfigSchema = z.object({
+  routingKey: z.string().trim().length(32, "Integration keys are 32 characters"),
+});
 export const genericWebhookConfigSchema = z.object({
   url: z.url("Enter a valid URL"),
   secret: z.string().trim().max(200).optional(),
@@ -96,7 +117,12 @@ export const createChannelSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("slack"),
     name: z.string().trim().min(1).max(60),
-    config: webhookUrlConfigSchema,
+    config: z.union([slackAppConfigSchema, webhookUrlConfigSchema]),
+  }),
+  z.object({
+    type: z.literal("pagerduty"),
+    name: z.string().trim().min(1).max(60),
+    config: pagerDutyConfigSchema,
   }),
   z.object({
     type: z.literal("discord"),
