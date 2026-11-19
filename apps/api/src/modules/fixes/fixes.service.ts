@@ -1,6 +1,6 @@
 import { prisma } from "@hotfix/db";
 import { type FileEdit, formatShortId, slugify, truncate } from "@hotfix/shared";
-import { applyEdits, diffStats, PatchError } from "@hotfix/shared/patch";
+import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
 import { badRequest, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
@@ -78,6 +78,15 @@ export async function openPullRequest(fixId: string): Promise<void> {
 
   const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
   const edits = fix.edits as unknown as FileEdit[];
+  // Defense in depth: never commit to protected paths, whatever is stored in the database.
+  const blocked = edits.find((e) => e.path.includes("..") || protectedPathReason(e.path));
+  if (blocked) {
+    const message = `Refusing to commit to ${blocked.path}: it is a protected path.`;
+    await prisma.fix.update({ where: { id: fix.id }, data: { status: "failed", error: message } });
+    await prisma.incident.update({ where: { id: incident.id }, data: { stage: "failed" } });
+    await logActivity(incident.id, "pr.failed", message);
+    return;
+  }
   const files: Record<string, string | null> = {};
   for (const path of new Set(edits.map((e) => e.path)))
     files[path] = await gh.getFile(owner, repo, path, baseSha);

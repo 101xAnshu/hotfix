@@ -1,6 +1,14 @@
 import { type Prisma, prisma } from "@hotfix/db";
 import type { Diagnosis, FileEdit } from "@hotfix/shared";
-import { applyEdits, PatchError, toUnifiedDiff } from "@hotfix/shared/patch";
+import {
+  applyEdits,
+  changedLines,
+  editPolicyViolation,
+  MAX_CHANGED_LINES,
+  PatchError,
+  suspiciousAdditions,
+  toUnifiedDiff,
+} from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { GithubClient } from "../github/github.client";
@@ -36,6 +44,12 @@ export async function validateEdits(
     search: stripLineNumbers(e.search),
     replace: stripLineNumbers(e.replace),
   }));
+  // Only the files the model was shown may change (see packages/shared/src/patch/policy.ts).
+  const shown = context.files.map((f) => f.path);
+  const violations = [
+    ...new Set(cleaned.map((e) => editPolicyViolation(e.path, shown)).filter((v) => v !== null)),
+  ];
+  if (violations.length) return { ok: false, errors: violations };
   const files: Record<string, string | null> = {};
   for (const f of context.files) files[f.path] = f.content;
   for (const e of cleaned) {
@@ -45,7 +59,18 @@ export async function validateEdits(
   try {
     const patched = applyEdits(files, cleaned);
     if (patched.length === 0) return { ok: false, errors: ["The edits don't change anything"] };
-    return { ok: true, fix: { edits: cleaned, diff: toUnifiedDiff(patched) } };
+    if (patched.some((f) => f.before === null))
+      return { ok: false, errors: ["Creating new files is not allowed; edit the files shown"] };
+    const diff = toUnifiedDiff(patched);
+    const size = changedLines(diff);
+    if (size > MAX_CHANGED_LINES)
+      return {
+        ok: false,
+        errors: [
+          `The patch changes ${size} lines; keep it under ${MAX_CHANGED_LINES} and fix only the root cause`,
+        ],
+      };
+    return { ok: true, fix: { edits: cleaned, diff } };
   } catch (err) {
     if (err instanceof PatchError) return { ok: false, errors: [err.message] };
     throw err;
@@ -194,6 +219,13 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     return;
   }
 
+  // Patches that add network calls, process execution, env access etc. wait for a human.
+  const heldFor = fix ? suspiciousAdditions(fix.diff) : [];
+  if (heldFor.length)
+    fixNotes.push(
+      `Held for review: the patch ${heldFor.join(", ")}. Read the diff before opening a PR.`,
+    );
+
   // 4. Persist.
   await prisma.analysis.update({
     where: { id: analysis.id },
@@ -216,7 +248,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     },
   });
 
-  const willOpenPr = !!fix && project.autoOpenPr && !!gh;
+  const willOpenPr = !!fix && project.autoOpenPr && !!gh && heldFor.length === 0;
   await prisma.incident.update({
     where: { id: incidentId },
     data: {

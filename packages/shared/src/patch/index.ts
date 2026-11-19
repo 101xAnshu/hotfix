@@ -1,6 +1,8 @@
 import { createTwoFilesPatch } from "diff";
 import type { FileEdit } from "../schemas";
 
+export * from "./policy";
+
 export class PatchError extends Error {
   constructor(
     message: string,
