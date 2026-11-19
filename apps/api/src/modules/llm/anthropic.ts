@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { diagnosisSchema } from "@hotfix/shared";
 import {
+  CHAT_OUTPUT_TOKENS,
+  type ChatResult,
   creditError,
   type DiagnoseRequest,
   type DiagnoseResult,
@@ -82,6 +84,38 @@ export class AnthropicLlm implements LlmClient {
     return {
       diagnosis,
       rawText: JSON.stringify(diagnosis),
+      usage: {
+        inputTokens: response.usage.input_tokens,
+        outputTokens: response.usage.output_tokens,
+      },
+      model: response.model,
+    };
+  }
+
+  async chat(req: DiagnoseRequest): Promise<ChatResult> {
+    let response: Anthropic.Message;
+    try {
+      response = await this.client.messages.create({
+        model: this.model,
+        max_tokens: CHAT_OUTPUT_TOKENS,
+        system: req.system,
+        messages: req.messages,
+      });
+    } catch (err) {
+      if (err instanceof Anthropic.AuthenticationError)
+        throw new LlmError("Anthropic rejected the API key");
+      if (err instanceof Anthropic.BadRequestError && /credit balance/i.test(err.message))
+        throw creditError("Anthropic");
+      if (err instanceof Anthropic.RateLimitError)
+        throw new LlmError("Anthropic rate limit hit", true);
+      throw new LlmError(`Anthropic error: ${(err as Error).message}`);
+    }
+    const text = response.content
+      .map((b) => (b.type === "text" ? b.text : ""))
+      .join("")
+      .trim();
+    return {
+      text: text || "(no answer)",
       usage: {
         inputTokens: response.usage.input_tokens,
         outputTokens: response.usage.output_tokens,

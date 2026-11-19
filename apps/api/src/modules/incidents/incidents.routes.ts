@@ -1,9 +1,14 @@
 import { prisma } from "@hotfix/db";
 import { updateIncidentSchema } from "@hotfix/shared";
 import { Router } from "express";
+import { z } from "zod";
 import { param, parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
+import { rateLimit } from "../../middleware/rate-limit";
 import * as fixes from "../fixes/fixes.service";
+import { buildAgentPrompt } from "./agent-prompt";
+import { askAboutIncident, listIncidentMessages } from "./incident-chat";
+import { loadIncidentForContext } from "./incident-context";
 import * as incidents from "./incidents.service";
 
 export const incidentsRouter = Router();
@@ -82,4 +87,31 @@ incidentsRouter.post("/:id/fix/dismiss", async (req, res) => {
     await actorName(req.auth!.userId),
   );
   res.json({ incident: await incidents.getIncidentDetail(workspaceId(req), param(req, "id")) });
+});
+
+// ── Ask about this incident ─────────────────────────────────────────────────
+incidentsRouter.get("/:id/messages", async (req, res) => {
+  res.json({ messages: await listIncidentMessages(workspaceId(req), param(req, "id")) });
+});
+
+incidentsRouter.post(
+  "/:id/messages",
+  rateLimit({ limit: 20, windowMs: 60_000, key: (req) => `chat:${req.auth?.userId}` }),
+  async (req, res) => {
+    const { content } = parseBody(z.object({ content: z.string().trim().min(1).max(2000) }), req);
+    res.json({
+      messages: await askAboutIncident(
+        workspaceId(req),
+        req.auth!.userId,
+        param(req, "id"),
+        content,
+      ),
+    });
+  },
+);
+
+// ── Hand off to the user's own coding agent ────────────────────────────────
+incidentsRouter.get("/:id/agent-prompt", async (req, res) => {
+  const incident = await loadIncidentForContext(workspaceId(req), param(req, "id"));
+  res.json({ prompt: buildAgentPrompt(incident) });
 });

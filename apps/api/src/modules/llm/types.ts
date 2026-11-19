@@ -18,10 +18,18 @@ export interface DiagnoseResult {
   model: string;
 }
 
+export interface ChatResult {
+  text: string;
+  usage: { inputTokens: number; outputTokens: number };
+  model: string;
+}
+
 export interface LlmClient {
   readonly provider: LlmProvider;
   readonly model: string;
   diagnose(request: DiagnoseRequest): Promise<DiagnoseResult>;
+  /** Free-form answer (incident Q&A). */
+  chat(request: DiagnoseRequest): Promise<ChatResult>;
   /** Cheap call to verify credentials. */
   ping(): Promise<void>;
 }
@@ -43,6 +51,8 @@ export class LlmError extends Error {
 export const MAX_OUTPUT_TOKENS = 8192;
 /** Below this, a diagnosis with a patch won't fit, so we don't bother retrying smaller. */
 export const MIN_OUTPUT_TOKENS = 2048;
+/** Chat answers are short. */
+export const CHAT_OUTPUT_TOKENS = 2048;
 
 /** "…can only afford 2000" style messages from providers that pre-authorize max_tokens. */
 export function affordableTokens(message: string): number | null {

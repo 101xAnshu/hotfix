@@ -123,8 +123,18 @@ export interface FixDTO {
   prNumber: number | null;
   prUrl: string | null;
   error: string | null;
+  /** After merge: "verified" (no recurrence) or "recurred" (the error came back). */
+  outcome: "verified" | "recurred" | null;
+  outcomeAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface IncidentMessageDTO {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
 }
 
 export interface ActivityDTO {

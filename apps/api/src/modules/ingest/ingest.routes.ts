@@ -1,5 +1,5 @@
 import { prisma } from "@hotfix/db";
-import { genericIngestSchema, textIngestSchema } from "@hotfix/shared";
+import { formatShortId, genericIngestSchema, textIngestSchema } from "@hotfix/shared";
 import {
   normalizeGeneric,
   normalizeSentry,
@@ -11,6 +11,8 @@ import { hmac, safeEqual } from "../../lib/crypto";
 import { HttpError, notFound } from "../../lib/errors";
 import { param } from "../../lib/http";
 import { rateLimit } from "../../middleware/rate-limit";
+import { buildAgentPrompt } from "../incidents/agent-prompt";
+import { loadIncidentForContext } from "../incidents/incident-context";
 import { ingestEvents } from "./ingest.service";
 
 export const ingestRouter = Router({ mergeParams: true });
@@ -94,4 +96,29 @@ ingestRouter.post("/text", async (req, res) => {
     typeof req.body === "string" ? { text: req.body } : req.body,
   );
   res.json(await ingestEvents(project, normalizeText(input)));
+});
+
+// ── Agent hand-off for the CLI: `hotfix fix HF-012` ────────────────────────
+/** The ingest key already lives in the project's CLI config; it scopes this to one project. */
+ingestRouter.get("/incidents/:ref/prompt", async (req, res) => {
+  const project = await projectFor(req);
+  const ref = param(req, "ref");
+  const short = /^HF-([0-9A-Z]+)$/i.exec(ref);
+  const found =
+    ref === "latest"
+      ? await prisma.incident.findFirst({
+          where: { projectId: project.id, status: "open" },
+          orderBy: { lastSeenAt: "desc" },
+          select: { id: true },
+        })
+      : await prisma.incident.findFirst({
+          where: {
+            projectId: project.id,
+            ...(short ? { seq: Number.parseInt(short[1]!, 36) } : { id: ref }),
+          },
+          select: { id: true },
+        });
+  if (!found) throw notFound("Incident");
+  const incident = await loadIncidentForContext(project.workspaceId, found.id);
+  res.json({ shortId: formatShortId(incident.seq), prompt: buildAgentPrompt(incident) });
 });

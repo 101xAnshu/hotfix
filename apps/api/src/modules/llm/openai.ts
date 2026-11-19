@@ -5,6 +5,8 @@ import { z } from "zod";
 import { appUrl } from "../../config/env";
 import {
   affordableTokens,
+  CHAT_OUTPUT_TOKENS,
+  type ChatResult,
   creditError,
   type DiagnoseRequest,
   type DiagnoseResult,
@@ -152,6 +154,33 @@ export class OpenAiCompatibleLlm implements LlmClient {
     throw new LlmError(
       `Provider rejected the request: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
     );
+  }
+
+  async chat(req: DiagnoseRequest): Promise<ChatResult> {
+    let completion: OpenAI.Chat.Completions.ChatCompletion;
+    try {
+      completion = await this.client.chat.completions.create({
+        model: this.model,
+        messages: [{ role: "system", content: req.system }, ...req.messages],
+        ...(this.provider === "openai"
+          ? { max_completion_tokens: CHAT_OUTPUT_TOKENS }
+          : { max_tokens: CHAT_OUTPUT_TOKENS }),
+      });
+    } catch (err) {
+      if (err instanceof OpenAI.APIError && err.status === 402) throw creditError(this.provider);
+      if (err instanceof OpenAI.AuthenticationError)
+        throw new LlmError(`${this.provider} rejected the API key`);
+      if (err instanceof OpenAI.RateLimitError) throw new LlmError("Provider rate limit hit", true);
+      throw new LlmError(`Provider error: ${(err as Error).message}`);
+    }
+    return {
+      text: completion.choices[0]?.message.content?.trim() || "(no answer)",
+      usage: {
+        inputTokens: completion.usage?.prompt_tokens ?? 0,
+        outputTokens: completion.usage?.completion_tokens ?? 0,
+      },
+      model: completion.model || this.model,
+    };
   }
 
   async ping(): Promise<void> {

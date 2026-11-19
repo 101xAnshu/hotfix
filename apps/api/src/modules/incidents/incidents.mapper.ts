@@ -65,6 +65,8 @@ export function toFixDTO(f: Fix): FixDTO {
     prNumber: f.prNumber,
     prUrl: f.prUrl,
     error: f.error,
+    outcome: (f.outcome as FixDTO["outcome"]) ?? null,
+    outcomeAt: f.outcomeAt?.toISOString() ?? null,
     createdAt: f.createdAt.toISOString(),
     updatedAt: f.updatedAt.toISOString(),
   };
