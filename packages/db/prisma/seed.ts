@@ -9,8 +9,8 @@ import { applyEdits, toUnifiedDiff } from "@hotfix/shared/patch";
 import { createPrismaClient, type IncidentStage, type Prisma } from "../src/index";
 
 const prisma = createPrismaClient();
-const DEMO_EMAIL = "demo@hotfix.dev";
-const DEMO_PASSWORD = "hotfix-demo";
+// Set SEED_EMAIL to your GitHub email: signing in with GitHub then links to the demo user.
+const DEMO_EMAIL = process.env.SEED_EMAIL ?? "demo@hotfix.dev";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
@@ -271,7 +271,7 @@ async function main() {
     data: {
       email: DEMO_EMAIL,
       name: "Demo Dev",
-      passwordHash: await Bun.password.hash(DEMO_PASSWORD, { algorithm: "argon2id" }),
+      emailVerified: true,
     },
   });
   const workspace = await prisma.workspace.create({
@@ -509,7 +509,9 @@ async function main() {
   });
 
   await prisma.workspace.update({ where: { id: workspace.id }, data: { incidentSeq: seq } });
-  console.log(`✓ Seeded demo workspace — sign in with ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
+  console.log(
+    `✓ Seeded demo workspace — sign in with the GitHub account whose email is ${DEMO_EMAIL}`,
+  );
 }
 
 main()

@@ -95,28 +95,78 @@ enum JobStatus {
 
 // ── Identity ──────────────────────────────────────────────────────────────
 
+/// Better Auth tables (user / session / account / verification). Sign-in is GitHub only.
 model User {
-  id           String       @id @default(cuid())
-  email        String       @unique
-  name         String
-  passwordHash String
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  sessions     Session[]
-  memberships  Membership[]
+  id            String       @id @default(cuid())
+  email         String       @unique
+  name          String
+  emailVerified Boolean      @default(false)
+  image         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  memberships   Membership[]
 }
 
 model Session {
-  id         String   @id @default(cuid())
-  tokenHash  String   @unique
-  userId     String
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userAgent  String?
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  lastUsedAt DateTime @default(now())
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+/// The instance's GitHub App (created in one click via the manifest flow, or from env vars).
+/// It signs people in and gives Hotfix short-lived, per-repo tokens. One row, id "default".
+model GithubApp {
+  id               String   @id @default("default")
+  appId            Int
+  slug             String
+  name             String
+  htmlUrl          String
+  ownerLogin       String
+  clientId         String
+  clientSecretEnc  String
+  privateKeyEnc    String
+  webhookSecretEnc String?
+  createdAt        DateTime @default(now())
 }
 
 model Workspace {
@@ -146,82 +196,81 @@ model Membership {
 
 /// BYOK credentials. Secrets are AES-256-GCM encrypted with ENCRYPTION_KEY.
 model WorkspaceSettings {
-  workspaceId    String       @id
-  workspace      Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  llmProvider    LlmProvider?
-  llmModel       String?
-  llmApiKeyEnc   String?
-  llmApiKeyHint  String?
-  llmBaseUrl     String?
-  githubTokenEnc String?
-  githubTokenHint String?
-  githubLogin    String?
-  updatedAt      DateTime     @updatedAt
+  workspaceId   String       @id
+  workspace     Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  llmProvider   LlmProvider?
+  llmModel      String?
+  llmApiKeyEnc  String?
+  llmApiKeyHint String?
+  llmBaseUrl    String?
+  updatedAt     DateTime     @updatedAt
 }
 
 // ── Projects & incidents ──────────────────────────────────────────────────
 
 model Project {
-  id             String     @id @default(cuid())
-  workspaceId    String
-  workspace      Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  name           String
-  slug           String
-  repoOwner      String
-  repoName       String
-  defaultBranch  String     @default("main")
+  id                   String     @id @default(cuid())
+  workspaceId          String
+  workspace            Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name                 String
+  slug                 String
+  repoOwner            String
+  repoName             String
+  defaultBranch        String     @default("main")
+  /// GitHub App installation that grants access to this repo.
+  githubInstallationId Int?
   /// Secret embedded in ingest URLs.
-  ingestKey      String     @unique
-  autoAnalyze    Boolean    @default(true)
-  autoOpenPr     Boolean    @default(true)
-  draftPr        Boolean    @default(false)
+  ingestKey            String     @unique
+  autoAnalyze          Boolean    @default(true)
+  autoOpenPr           Boolean    @default(true)
+  draftPr              Boolean    @default(false)
   /// Only accept events from these environments (empty = all).
-  environments   String[]   @default([])
+  environments         String[]   @default([])
   /// Substrings/regexes; matching messages are dropped at ingest.
-  ignorePatterns String[]   @default([])
+  ignorePatterns       String[]   @default([])
   /// Monorepo sub-folder the deployed app lives in (e.g. "apps/web").
-  pathPrefix     String     @default("")
+  pathPrefix           String     @default("")
   /// Value Vercel asks the drain endpoint to echo in `x-vercel-verify`.
-  vercelVerifyToken String?
+  vercelVerifyToken    String?
   /// Optional secret to verify `x-vercel-signature` (HMAC-SHA1).
-  vercelSecret   String?
+  vercelSecret         String?
   /// Optional Sentry integration client secret to verify `sentry-hook-signature`.
-  sentrySecret   String?
-  lastEventAt    DateTime?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
-  incidents      Incident[]
-  events         Event[]
+  sentrySecret         String?
+  lastEventAt          DateTime?
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+  incidents            Incident[]
+  events               Event[]
 
   @@unique([workspaceId, slug])
 }
 
 model Incident {
-  id          String         @id @default(cuid())
-  workspaceId String
-  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  projectId   String
-  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  seq         Int
-  fingerprint String
-  title       String
-  errorType   String?
-  message     String
-  culprit     String?
-  status      IncidentStatus @default(open)
-  stage       IncidentStage  @default(queued)
-  severity    Severity       @default(medium)
-  environment String?
-  occurrences Int            @default(1)
-  firstSeenAt DateTime       @default(now())
-  lastSeenAt  DateTime       @default(now())
-  resolvedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  events      Event[]
-  analyses    Analysis[]
-  fixes       Fix[]
-  activities  Activity[]
+  id            String         @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId     String
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  seq           Int
+  fingerprint   String
+  title         String
+  errorType     String?
+  message       String
+  culprit       String?
+  status        IncidentStatus @default(open)
+  stage         IncidentStage  @default(queued)
+  severity      Severity       @default(medium)
+  environment   String?
+  occurrences   Int            @default(1)
+  firstSeenAt   DateTime       @default(now())
+  lastSeenAt    DateTime       @default(now())
+  resolvedAt    DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  events        Event[]
+  analyses      Analysis[]
+  fixes         Fix[]
+  activities    Activity[]
   notifications Notification[]
 
   @@unique([projectId, fingerprint])

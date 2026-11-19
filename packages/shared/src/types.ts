@@ -26,8 +26,30 @@ export interface UserDTO {
   id: string;
   name: string;
   email: string;
+  image: string | null;
   workspaceId: string;
   workspaceName: string;
+}
+
+export interface AuthConfigDTO {
+  /** False until the instance's GitHub App exists (first-run setup). */
+  githubReady: boolean;
+  signupAllowed: boolean;
+}
+
+export interface GithubRepoDTO {
+  owner: string;
+  name: string;
+  defaultBranch: string;
+  private: boolean;
+}
+
+export interface GithubInstallationDTO {
+  id: number;
+  account: string;
+  accountType: string;
+  avatarUrl: string | null;
+  repos: GithubRepoDTO[];
 }
 
 export interface ProjectDTO {
@@ -37,6 +59,8 @@ export interface ProjectDTO {
   repoOwner: string;
   repoName: string;
   defaultBranch: string;
+  /** False when the GitHub App can't reach this repo (fix: pick the repo again). */
+  githubConnected: boolean;
   ingestKey: string;
   autoAnalyze: boolean;
   autoOpenPr: boolean;
@@ -154,9 +178,8 @@ export interface LlmSettingsDTO {
 }
 
 export interface GithubSettingsDTO {
-  hasToken: boolean;
-  tokenPreview: string | null;
-  login: string | null;
+  /** The instance's GitHub App, or null before first-run setup. */
+  app: { slug: string; name: string; htmlUrl: string; installUrl: string } | null;
 }
 
 export interface ChannelDTO {

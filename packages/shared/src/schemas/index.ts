@@ -7,20 +7,6 @@ import {
   SEVERITIES,
 } from "../constants";
 
-// ── Auth ──────────────────────────────────────────────────────────────────
-export const signupSchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(80),
-  email: z.email("Enter a valid email").toLowerCase(),
-  password: z.string().min(8, "At least 8 characters").max(200),
-});
-export type SignupInput = z.infer<typeof signupSchema>;
-
-export const loginSchema = z.object({
-  email: z.email("Enter a valid email").toLowerCase(),
-  password: z.string().min(1, "Password is required"),
-});
-export type LoginInput = z.infer<typeof loginSchema>;
-
 // ── Projects ──────────────────────────────────────────────────────────────
 const repoPart = z
   .string()
@@ -79,12 +65,6 @@ export const llmSettingsSchema = z.object({
   baseUrl: z.url().max(500).optional().or(z.literal("")),
 });
 export type LlmSettingsInput = z.infer<typeof llmSettingsSchema>;
-
-export const githubSettingsSchema = z.object({
-  /** Fine-grained PAT with contents:write + pull_requests:write. Empty keeps the stored token. */
-  token: z.string().trim().max(500).optional(),
-});
-export type GithubSettingsInput = z.infer<typeof githubSettingsSchema>;
 
 // ── Notification channels ─────────────────────────────────────────────────
 export const telegramConfigSchema = z.object({
