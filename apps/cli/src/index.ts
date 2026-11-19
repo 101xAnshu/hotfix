@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import pkg from "../package.json" with { type: "json" };
 import { parseArgs } from "./args";
+import { fix } from "./commands/fix";
 import { init } from "./commands/init";
 import { pipe } from "./commands/pipe";
 import { run } from "./commands/run";
@@ -15,6 +16,8 @@ ${c.bold("Usage")}
   hotfix run [options] -- <command>                       wrap a command (dev server, worker, tests)
   <logs> | hotfix pipe [--service <name>] [--quiet]       report errors from any log stream
   hotfix test                                             send a sample error
+  hotfix fix [HF-012|latest] [--agent claude|codex]       hand an incident to your coding agent
+  hotfix fix HF-012 --print                               print the brief (paste into Cursor etc.)
 
 ${c.bold("Options")}
   --fix-with claude|codex   hand each new crash to Claude Code or Codex (uses your own subscription)
@@ -29,7 +32,7 @@ ${c.bold("Examples")}
 `;
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2), ["no-report", "quiet", "help", "version"]);
+  const args = parseArgs(process.argv.slice(2), ["no-report", "quiet", "help", "version", "print"]);
   if (args.flags.version || args.flags.v) return console.log(pkg.version);
   if (args.flags.help || args.flags.h || !args.command) return console.log(HELP);
 
@@ -42,6 +45,8 @@ async function main() {
       return pipe(args);
     case "test":
       return test(args);
+    case "fix":
+      return fix(args);
     default:
       fail(`Unknown command "${args.command}". Run hotfix --help`);
   }

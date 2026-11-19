@@ -45,6 +45,17 @@ export class HotfixClient {
     return (await res.json()) as IngestResultDTO;
   }
 
+  /** The coding-agent brief for an incident (`HF-012`, an id, or "latest"). */
+  async agentPrompt(ref: string): Promise<{ shortId: string; prompt: string }> {
+    const res = await fetch(this.endpoint(`/incidents/${encodeURIComponent(ref)}/prompt`), {
+      headers: { "user-agent": "hotfix-cli" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.status === 404) throw new Error(`No incident ${ref} in this project`);
+    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    return (await res.json()) as { shortId: string; prompt: string };
+  }
+
   async reportText(text: string, environment: string): Promise<IngestResultDTO> {
     const res = await fetch(this.endpoint("/text"), {
       method: "POST",
