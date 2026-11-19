@@ -39,8 +39,8 @@ export function Faq() {
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
         <SectionHead
           align="left"
-          title="Questions, answered."
-          body="Anything else? Open an issue on GitHub. Real people answer."
+          title="Questions you might have."
+          body="Something else? Open an issue on GitHub and we'll answer it."
         />
         <Accordion type="single" collapsible defaultValue={FAQS[0]!.q} className="flex flex-col">
           {FAQS.map((f) => (

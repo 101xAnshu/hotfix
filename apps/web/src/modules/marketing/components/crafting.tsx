@@ -4,10 +4,10 @@ import { type IconName, PixelIcon } from "./pixel-icons";
 import { Container } from "./ui";
 
 const INGREDIENTS: Record<string, { label: string; body: string }> = {
-  logs: { label: "Error events", body: "Every occurrence, grouped by fingerprint." },
-  trace: { label: "Stack trace", body: "Which line blew up, and how it got there." },
+  logs: { label: "Error events", body: "Every occurrence, grouped into one incident." },
+  trace: { label: "Stack trace", body: "Which line failed, and how it got there." },
   file: { label: "Source files", body: "Only the files the trace points at." },
-  commit: { label: "Recent commits", body: "What changed right before it broke." },
+  commit: { label: "Recent commits", body: "What changed just before it broke." },
   chip: { label: "Your model", body: "Claude, GPT, OpenRouter or local Ollama." },
 };
 
@@ -76,12 +76,12 @@ export function Crafting() {
       <Container className="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <div className="max-w-[460px]">
           <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
-            Every fix has a recipe.
+            Fixes built from evidence, not guesses.
           </h2>
           <p className="mt-5 text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-            Hotfix gathers the same evidence you would at 3am, hands it to your model, and only
-            opens a pull request if the patch applies cleanly. If it doesn&apos;t, you get the
-            diagnosis and manual steps instead.
+            Hotfix collects the stack trace, the files it points to and your recent commits, then
+            asks your model for the smallest fix. If the patch doesn&apos;t apply cleanly, you get
+            the diagnosis instead of a broken PR.
           </p>
           <dl className="mt-9 grid gap-x-6 gap-y-5 sm:grid-cols-2">
             {Object.entries(INGREDIENTS).map(([k, v]) => (
@@ -131,9 +131,9 @@ export function Crafting() {
 
       <Container className="mt-28">
         <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <h3 className="text-[24px] font-medium tracking-[-0.03em]">Watch one get crafted.</h3>
+          <h3 className="text-[24px] font-medium tracking-[-0.03em]">See a fix get built.</h3>
           <p className="text-[14px] text-muted-foreground">
-            An example run of the pipeline. Pick an incident.
+            Pick an example incident and watch each step.
           </p>
         </div>
         <div className="ink px-shadow">

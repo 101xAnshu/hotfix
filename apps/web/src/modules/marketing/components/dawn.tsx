@@ -114,9 +114,9 @@ function Phone() {
 }
 
 const POINTS = [
-  "The diagnosis, the diff and a confidence score in one message",
-  "Merge and Dismiss buttons that work from the lock screen",
-  "Branch protection and required checks still apply",
+  "Root cause, diff and confidence score in one message",
+  "Merge or dismiss without opening your laptop",
+  "Your branch protection and CI checks still apply",
 ];
 
 export function Dawn() {
@@ -127,11 +127,11 @@ export function Dawn() {
         <Container className="grid grid-cols-[minmax(0,1fr)] items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
           <div className="max-w-[500px]">
             <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
-              You wake up to one message, not forty.
+              One message with the fix. Not forty alerts.
             </h2>
             <p className="mt-5 text-[15.5px] leading-relaxed text-pretty text-muted-foreground">
-              Hotfix sends the fix to the chat you already check first thing. Read it, tap Merge, go
-              make coffee.
+              Hotfix sends the root cause and the diff to Telegram, Slack or Discord. Read it, tap
+              Merge, and you&apos;re done.
             </p>
             <ul className="mt-8 space-y-3">
               {POINTS.map((p) => (

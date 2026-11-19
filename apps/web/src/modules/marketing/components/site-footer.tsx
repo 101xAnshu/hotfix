@@ -62,13 +62,13 @@ export function SiteFooter() {
     <footer className="bg-white">
       <Container className="flex flex-col items-center pt-24 pb-20 text-center">
         <h2 className="font-pixel text-[34px] leading-[1.05] tracking-[-0.02em] text-balance sm:text-[56px]">
-          One command to set up.
+          Ready to stop
           <br />
-          <span className="text-[#0a8a56]">No more 3am debugging.</span>
+          <span className="text-[#0a8a56]">debugging at 3am?</span>
         </h2>
         <p className="mt-5 max-w-[440px] text-[15.5px] leading-relaxed text-muted-foreground">
-          Free and open source. Paste the command, connect a repo, and the next crash arrives with
-          its fix attached.
+          Free and open source. Install with one command, connect a repo, and let the next crash
+          come with its fix.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2.5">
           <Cta href="/signup" arrow>
