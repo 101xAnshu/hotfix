@@ -28,6 +28,7 @@ import {
 } from "./senders/slack";
 import { editTelegram, sendTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
 import { sendWebhook } from "./senders/webhook";
+import { knownTelegramChats, rememberTelegramChat, type TelegramChatInfo } from "./telegram-chats";
 
 type AnyConfig = Record<string, string | undefined> & { allowedUserIds?: string[] };
 
@@ -297,25 +298,15 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
 
 interface TelegramUpdate {
   update_id: number;
-  message?: {
-    chat: { id: number; type: string; title?: string; first_name?: string; username?: string };
-    from?: { id: number; first_name?: string; username?: string; is_bot?: boolean };
-  };
-  my_chat_member?: {
-    chat: { id: number; type: string; title?: string; first_name?: string; username?: string };
-    from: { id: number; first_name?: string; username?: string; is_bot?: boolean };
-  };
+  message?: TelegramChatInfo;
+  my_chat_member?: TelegramChatInfo;
 }
 
-export interface DetectedTelegramChat {
-  id: string;
-  type: "private" | "group";
-  name: string;
-  /** People seen in this chat, offered as the approvers for a group. */
-  members: { id: string; name: string }[];
-}
-
-/** Find chats that recently messaged the bot, so nobody has to look up chat IDs by hand. */
+/**
+ * Find chats that messaged the bot, so nobody has to look up chat IDs by hand.
+ * Reads Telegram directly for a new bot; for a bot Hotfix already polls, the poller has
+ * recorded the chats (Telegram allows only one reader of a bot's updates).
+ */
 export async function detectTelegramChats(botToken: string) {
   let bot: { username?: string };
   try {
@@ -323,37 +314,17 @@ export async function detectTelegramChats(botToken: string) {
   } catch (err) {
     throw badRequest(`Telegram rejected the bot token: ${(err as Error).message}`);
   }
-  let updates: TelegramUpdate[] = [];
   try {
-    updates = await telegramApi<TelegramUpdate[]>(botToken, "getUpdates", {
+    const updates = await telegramApi<TelegramUpdate[]>(botToken, "getUpdates", {
       allowed_updates: ["message", "my_chat_member"],
       timeout: 0,
     });
+    for (const u of updates) {
+      const m = u.message ?? u.my_chat_member;
+      if (m) await rememberTelegramChat(botToken, m);
+    }
   } catch (err) {
     if (!/conflict/i.test((err as Error).message)) throw badRequest((err as Error).message);
-    // This bot is already connected (Hotfix is polling it), so updates aren't visible here.
   }
-  const chats = new Map<string, DetectedTelegramChat>();
-  for (const u of updates) {
-    const m = u.message ?? u.my_chat_member;
-    if (!m) continue;
-    const id = String(m.chat.id);
-    const chat = chats.get(id) ?? {
-      id,
-      type: m.chat.type === "private" ? ("private" as const) : ("group" as const),
-      name:
-        m.chat.title ??
-        [m.chat.first_name, m.chat.username ? `@${m.chat.username}` : null]
-          .filter(Boolean)
-          .join(" "),
-      members: [],
-    };
-    if (m.from && !m.from.is_bot && !chat.members.some((x) => x.id === String(m.from!.id)))
-      chat.members.push({
-        id: String(m.from.id),
-        name: m.from.username ? `@${m.from.username}` : (m.from.first_name ?? String(m.from.id)),
-      });
-    chats.set(id, chat);
-  }
-  return { botUsername: bot.username ?? null, chats: [...chats.values()].reverse() };
+  return { botUsername: bot.username ?? null, chats: await knownTelegramChats(botToken) };
 }

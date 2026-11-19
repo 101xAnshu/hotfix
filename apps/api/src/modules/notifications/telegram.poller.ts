@@ -3,6 +3,7 @@ import { decryptJson } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
 import { parseChatAction, runChatAction } from "./chat-actions";
 import { canActInTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
+import { rememberTelegramChat, type TelegramChatInfo } from "./telegram-chats";
 
 interface CallbackQuery {
   id: string;
@@ -13,6 +14,8 @@ interface CallbackQuery {
 interface Update {
   update_id: number;
   callback_query?: CallbackQuery;
+  message?: TelegramChatInfo & { text?: string };
+  my_chat_member?: TelegramChatInfo;
 }
 
 /**
@@ -96,11 +99,28 @@ export function startTelegramPoller(): () => void {
         const updates = await telegramApi<Update[]>(
           botToken,
           "getUpdates",
-          { offset, timeout: 25, allowed_updates: ["callback_query"] },
+          {
+            offset,
+            timeout: 25,
+            allowed_updates: ["callback_query", "message", "my_chat_member"],
+          },
           controller.signal,
         );
         for (const u of updates) {
           offset = u.update_id + 1;
+          // Remember who talks to the bot, so "Find my chat" works while we poll.
+          const chat = u.message ?? u.my_chat_member;
+          if (chat) {
+            await rememberTelegramChat(botToken, chat).catch((err) =>
+              logger.debug("could not record telegram chat", { err }),
+            );
+            if (u.message?.text?.startsWith("/start"))
+              await telegramApi(botToken, "sendMessage", {
+                chat_id: u.message.chat.id,
+                text: "👋 Hotfix can reach you here. Go back to Hotfix and press “Find my chat”.",
+              }).catch(() => {});
+            continue;
+          }
           if (u.callback_query?.data && u.callback_query.data !== "noop") {
             await handle(botToken, u.callback_query).catch((err) =>
               logger.warn("telegram callback failed", { err }),

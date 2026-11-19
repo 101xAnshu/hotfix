@@ -435,3 +435,17 @@ model Job {
 
   @@index([status, runAt])
 }
+
+/// Chats that recently messaged a Telegram bot (seen by the poller), so "Find my chat" works
+/// even while Hotfix is already polling that bot. Keyed by a hash of the bot token.
+model TelegramChat {
+  id        String   @id
+  botHash   String
+  chatId    String
+  type      String
+  name      String
+  members   Json     @default("[]")
+  updatedAt DateTime @updatedAt
+
+  @@index([botHash, updatedAt])
+}
