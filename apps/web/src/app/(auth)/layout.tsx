@@ -11,8 +11,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
     <div
       className="marketing relative flex min-h-screen flex-col overflow-hidden"
       style={{
-        background:
-          "linear-gradient(#04070f 0 22%, #060a14 22% 44%, #080d1a 44% 66%, #0a1121 66% 100%)",
+        background: "linear-gradient(180deg, #04070f 0%, #0a1121 100%)",
       }}
     >
       <header className="night relative flex h-16 items-center justify-between bg-transparent! px-6 sm:px-10">

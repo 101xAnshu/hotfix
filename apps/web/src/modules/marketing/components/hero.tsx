@@ -11,9 +11,7 @@ export function Hero() {
     <section
       className="night relative overflow-hidden"
       style={{
-        // stepped, banded sky instead of a smooth gradient
-        background:
-          "linear-gradient(#04070f 0 18%, #060a14 18% 38%, #080d1a 38% 60%, #0a1121 60% 82%, #0c1428 82% 100%)",
+        background: "linear-gradient(180deg, #04070f 0%, #0c1428 100%)",
       }}
     >
       <Container className="relative grid grid-cols-[minmax(0,1fr)] items-center gap-4 pt-16 pb-14 lg:min-h-[600px] lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-0 lg:py-10">
