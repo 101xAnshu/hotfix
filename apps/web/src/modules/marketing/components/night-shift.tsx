@@ -16,7 +16,7 @@ const STOPS: {
     icon: "vercel",
     brand: true,
     title: "Caught",
-    body: "A checkout error streams in from Vercel. Then 213 more.",
+    body: "A checkout error comes in from Vercel. Then 213 more.",
     hot: true,
   },
   {
@@ -31,20 +31,20 @@ const STOPS: {
     icon: "claude",
     brand: true,
     title: "Diagnosed",
-    body: "reduce() has no initial value. cart.ts, line 18. 94% sure.",
+    body: "reduce() has no starting value in cart.ts, line 18.",
   },
   {
     t: "03:14:05",
     icon: "file",
     title: "Patched",
-    body: "A one-line fix, checked against main before it ships.",
+    body: "A one-line fix, checked against main before anything ships.",
   },
   {
     t: "03:14:30",
     icon: "github",
     brand: true,
     title: "PR opened",
-    body: "PR #318 waits on a hotfix/ branch. Nobody got paged.",
+    body: "PR #318 is ready for review on a hotfix/ branch.",
   },
 ];
 
@@ -73,20 +73,22 @@ export function NightShift() {
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-[560px]">
             <h2 className="text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
-              A few minutes you&apos;ll sleep through.
+              Stop debugging at 3am. Start merging fixes.
             </h2>
           </div>
           <p className="max-w-[340px] text-[15px] leading-relaxed text-muted-foreground">
-            An example incident, start to finish. Every step is logged, so you can read exactly what
-            happened over coffee.
+            Here&apos;s one checkout crash, from the first error to an open pull request. Every step
+            is logged, so you can check Hotfix&apos;s work.
           </p>
         </div>
 
         <ol className="relative mt-16 grid gap-10 md:grid-cols-5 md:gap-4">
-          {/* the track runs under the item slots on desktop */}
-          <Rail className="absolute top-[26px] right-0 left-0 hidden md:block" />
           {STOPS.map((s, i) => (
             <li key={s.t} className="relative flex gap-4 md:flex-col md:gap-0">
+              {/* track segment to the next stop (desktop); none after the last */}
+              {i < STOPS.length - 1 && (
+                <Rail className="absolute top-[26px] left-16 hidden w-[calc(100%-3rem)] md:block" />
+              )}
               <div
                 className={cn(
                   "px-slot relative z-10 flex size-16 shrink-0 items-center justify-center",
