@@ -232,7 +232,7 @@ function ciLine(fix: Pick<Fix, "ciStatus" | "ciSummary">): string | null {
     case "passed":
       return `✅ ${fix.ciSummary ?? "CI passed"}`;
     case "none":
-      return "⚪ No CI checks ran on this PR, so the fix is untested. Review the diff.";
+      return `⚪ Untested: ${fix.ciSummary ?? "no CI checks ran on this PR"}. Review the diff.`;
     case "failed":
       return `❌ ${truncate(fix.ciSummary ?? "CI failed", 600)}`;
     case "pending":

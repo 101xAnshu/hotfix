@@ -36,7 +36,11 @@ export function CiPanel({ fix }: { fix: FixDTO }) {
       <div className="flex items-center gap-2 text-sm">
         <StateIcon state={fix.ciStatus} />
         <span className={cn("font-medium", head.className)}>
-          {fix.ciStatus === "passed" && fix.ciSummary ? fix.ciSummary : head.text}
+          {fix.ciStatus === "passed" && fix.ciSummary
+            ? fix.ciSummary
+            : fix.ciStatus === "none" && fix.ciSummary
+              ? `Untested: ${fix.ciSummary}`
+              : head.text}
         </span>
         {fix.ciAttempts > 0 && (
           <span className="text-xs text-faint">

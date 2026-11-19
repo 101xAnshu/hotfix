@@ -133,7 +133,7 @@ async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summa
     "ci.passed",
     state === "passed"
       ? `CI passed on PR #${fix.prNumber}`
-      : `No CI checks ran on PR #${fix.prNumber}`,
+      : `PR #${fix.prNumber} is untested: ${summary}`,
   );
   await enqueue("notify", { incidentId, kind: "pr_opened" });
 }
@@ -154,7 +154,7 @@ export async function watchCi(fixId: string): Promise<void> {
       return finish(
         fix,
         "none",
-        "Hotfix can't read CI results yet. Accept the updated permissions of its GitHub App.",
+        "Hotfix can't read CI results yet (accept the updated permissions of its GitHub App)",
       );
     }
     throw err;
@@ -170,7 +170,7 @@ export async function watchCi(fixId: string): Promise<void> {
       await enqueue("watch_ci", { fixId }, { delayMs: CI_POLL_MS });
       return;
     }
-    return finish(fix, "none", "No CI checks ran on this PR");
+    return finish(fix, "none", "no CI checks ran on this PR");
   }
   if (state === "pending") {
     if (elapsed < CI_TIMEOUT_MS) {
@@ -233,6 +233,7 @@ async function repairFromCi(
     gh,
     { ...project, defaultBranch: fix.branch },
     (events[0]?.frames as never) ?? [],
+    incident.route,
   );
   const llm = createLlmClient(secrets.llm);
   const messages: ChatTurn[] = [
