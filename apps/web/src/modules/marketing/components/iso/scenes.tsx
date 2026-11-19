@@ -1,6 +1,9 @@
-import { MARK, MARK_COLORS } from "@/components/common/logo";
+import { MARK } from "@/components/common/logo";
 import { type BrandName, brandFragment } from "../brand-logo";
 import { type Box, IsoScene, M, type Material, project, rng } from "./iso";
+
+/* On a white face the pale plus would vanish, so use deeper shades there. */
+const ON_WHITE: Record<string, string> = { d: "#0a6b43", m: "#22c985", p: "#0c0c0e" };
 
 /** The Hotfix mark as a flat SVG fragment, for printing upright on a face. */
 function markFragment(x: number, y: number, size: number) {
@@ -17,7 +20,7 @@ function markFragment(x: number, y: number, size: number) {
       {MARK.flatMap((row, j) =>
         [...row].map((c, i) =>
           c === "." ? null : (
-            <rect key={`${i}-${j}`} x={i} y={j} width="1.02" height="1.02" fill={MARK_COLORS[c]} />
+            <rect key={`${i}-${j}`} x={i} y={j} width="1.02" height="1.02" fill={ON_WHITE[c]} />
           ),
         ),
       )}
@@ -139,11 +142,11 @@ export function IslandScene({ className }: { className?: string }) {
       d: 6.4,
       z: TOP,
       h: 2.4,
-      // clean dark sides so the logo reads; the status lights sit on top
+      // white face carries the logo like the other blocks; status lights on top
       m: {
         top: "#26262c",
         left: "#121215",
-        right: "#18181c",
+        right: "#f4f4f1",
         speck: ["#33e29a", "#33e29a", "#33e29a", "#ff5a47", "#34343c", "#34343c"],
       },
       speck: 0.05,
@@ -169,49 +172,7 @@ export function IslandScene({ className }: { className?: string }) {
       scale={26}
       pad={34}
       className={className}
-      over={(s) => <Tags s={s} />}
     />
-  );
-}
-
-/** Small pixel tags pinned above the scene so the flow reads at a glance. */
-function Tags({ s }: { s: number }) {
-  const tag = (
-    x: number,
-    y: number,
-    z: number,
-    text: string,
-    bg: string,
-    fg: string,
-    key: string,
-  ) => {
-    const [sx, sy] = project(x, y, z, s);
-    const w = text.length * 7.4 + 14;
-    return (
-      <g key={key} transform={`translate(${(sx - w / 2).toFixed(1)} ${(sy - 22).toFixed(1)})`}>
-        <rect width={w} height="19" fill={bg} />
-        <rect x={w / 2 - 3} y="19" width="6" height="5" fill={bg} />
-        <text
-          x={w / 2}
-          y="13.5"
-          textAnchor="middle"
-          fontSize="11"
-          fill={fg}
-          className="font-pixel"
-          style={{ letterSpacing: "0.04em" }}
-        >
-          {text}
-        </text>
-      </g>
-    );
-  };
-  return (
-    <g>
-      {tag(1, 0.2, TOP + 1.7, "ERRORS IN", "#ff5a47", "#2a1620", "a")}
-      {tag(8, 2.6, TOP + 3.4, "HOTFIX FIXES IT", "#3eeba3", "#03140c", "b")}
-      {tag(13, 3.8, TOP + 1.2, "YOU TAP MERGE", "#4aa3ff", "#04122a", "c")}
-      {tag(17.3, 3.5, TOP + 1.9, "MERGED", "#ffffff", "#0c0c0e", "d")}
-    </g>
   );
 }
 
