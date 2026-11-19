@@ -134,7 +134,7 @@ export function Crafting() {
         <div className="mb-8 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <h3 className="text-[24px] font-medium tracking-[-0.03em]">Watch one get crafted.</h3>
           <p className="text-[14px] text-muted-foreground">
-            A replay of the real pipeline. Pick an incident.
+            An example run of the pipeline. Pick an incident.
           </p>
         </div>
         <div className="ink px-shadow">

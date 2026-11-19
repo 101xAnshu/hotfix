@@ -27,20 +27,20 @@ const STOPS: {
     hot: true,
   },
   {
-    t: "03:12:18",
+    t: "03:13:40",
     icon: "claude",
     brand: true,
     title: "Diagnosed",
     body: "reduce() has no initial value. cart.ts, line 18. 94% sure.",
   },
   {
-    t: "03:12:22",
+    t: "03:14:05",
     icon: "file",
     title: "Patched",
     body: "A one-line fix, checked against main before it ships.",
   },
   {
-    t: "03:12:26",
+    t: "03:14:30",
     icon: "github",
     brand: true,
     title: "PR opened",
@@ -74,11 +74,11 @@ export function NightShift() {
           <div className="max-w-[560px]">
             <Eyebrow>The night shift</Eyebrow>
             <h2 className="mt-4 text-[34px] leading-[1.06] font-medium tracking-[-0.035em] text-balance sm:text-[44px]">
-              Twenty-six seconds you&apos;ll sleep through.
+              A few minutes you&apos;ll sleep through.
             </h2>
           </div>
           <p className="max-w-[340px] text-[15px] leading-relaxed text-muted-foreground">
-            One real incident, start to finish. Every step is logged, so you can read exactly what
+            An example incident, start to finish. Every step is logged, so you can read exactly what
             happened over coffee.
           </p>
         </div>

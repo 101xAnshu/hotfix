@@ -58,12 +58,12 @@ export function Hero() {
         <h1 className="max-w-[860px] text-[42px] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[68px]">
           Prod breaks at 3am.
           <span className="mt-1 block font-pixel font-normal tracking-[-0.03em] text-[#3eeba3]">
-            The fix PR lands at 3:01.
+            A fix PR in minutes.
           </span>
         </h1>
         <p className="mt-6 max-w-[560px] text-[16.5px] leading-relaxed text-pretty text-muted-foreground">
-          Hotfix reads the error, finds the root cause in your code and opens a pull request in
-          under a minute. You merge it with one tap from your phone, whenever you wake up.
+          Hotfix reads the error, finds the root cause in your code and has a pull request ready in
+          minutes. You review it and merge with one tap from your phone.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2.5">
           <Cta href="/signup" arrow>
