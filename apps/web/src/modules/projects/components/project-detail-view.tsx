@@ -31,7 +31,7 @@ function ProjectIncidents({ projectId }: { projectId: string }) {
     );
   }
   return (
-    <div className="border border-border bg-card">
+    <div className="surface-card">
       <IncidentListHeader />
       {items.map((i) => (
         <IncidentRow key={i.id} incident={i} showProject={false} />

@@ -42,7 +42,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <FieldSet className="grid gap-6 border-b border-border py-8 first:pt-0 md:grid-cols-[260px_1fr]">
+    <FieldSet className="grid gap-6 border-b border-border/60 py-8 first:pt-0 last:border-b-0 md:grid-cols-[260px_1fr]">
       <div>
         <FieldLegend className="text-[15px] font-medium tracking-tight">{title}</FieldLegend>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
@@ -66,7 +66,10 @@ function ToggleRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <Field orientation="horizontal" className="border border-border bg-surface p-4">
+    <Field
+      orientation="horizontal"
+      className="rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-4"
+    >
       <FieldContent>
         <FieldTitle>
           <label htmlFor={id}>{title}</label>

@@ -3,6 +3,7 @@
 import { FolderIcon, GitBranchIcon, GithubLogoIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Tag } from "@/components/app/primitives";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
 import {
   Empty,
@@ -14,7 +15,6 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { useProjects } from "../hooks/use-projects";
 import { CreateProjectDialog } from "./create-project-dialog";
 
@@ -40,7 +40,7 @@ export function ProjectsView() {
             ))}
           </div>
         ) : !projects.data?.length ? (
-          <Empty className="border border-dashed border-border py-20">
+          <Empty className="surface-card py-20">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <FolderIcon />
@@ -55,41 +55,32 @@ export function ProjectsView() {
             </EmptyContent>
           </Empty>
         ) : (
-          <div className="grid border-t border-l border-border md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {projects.data.map((p) => (
               <Link
                 key={p.id}
                 href={`/projects/${p.id}`}
-                className="group border-r border-b border-border bg-card p-5 transition-colors hover:bg-muted/40"
+                className="press surface-card group flex flex-col p-4 transition-[background-color,scale] hover:bg-[#19191b]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="truncate text-[17px] font-medium tracking-tight group-hover:text-mint">
-                      {p.name}
-                    </h3>
-                    <p className="mt-1 flex items-center gap-1.5 font-mono text-xs text-faint">
+                    <h3 className="t-14 truncate font-medium">{p.name}</h3>
+                    <p className="t-12 mt-1 flex items-center gap-1.5 text-faint">
                       <GithubLogoIcon className="size-3.5" /> {p.repoOwner}/{p.repoName}
                     </p>
                   </div>
-                  <span
-                    className={cn(
-                      "shrink-0 border px-1.5 py-0.5 text-xs",
-                      p.openIncidents
-                        ? "border-destructive/50 text-destructive"
-                        : "border-mint/40 text-mint",
-                    )}
-                  >
-                    {p.openIncidents ? `${p.openIncidents} open` : "healthy"}
-                  </span>
+                  <Tag tone={p.openIncidents ? "red" : "mint"}>
+                    {p.openIncidents ? `${p.openIncidents} open` : "Healthy"}
+                  </Tag>
                 </div>
-                <div className="mt-8 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-faint">
+                <div className="t-12 mt-6 flex flex-wrap gap-x-3 gap-y-1 text-faint">
                   <span className="flex items-center gap-1">
                     <GitBranchIcon className="size-3.5" /> {p.defaultBranch}
                   </span>
                   <span>
-                    {p.autoOpenPr ? "auto PRs" : p.autoAnalyze ? "diagnose only" : "manual"}
+                    {p.autoOpenPr ? "Auto PRs" : p.autoAnalyze ? "Diagnose only" : "Manual"}
                   </span>
-                  <span>last event {timeAgo(p.lastEventAt)}</span>
+                  <span>Last event {timeAgo(p.lastEventAt)}</span>
                 </div>
               </Link>
             ))}

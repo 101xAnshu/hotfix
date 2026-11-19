@@ -23,7 +23,7 @@ function Steps({ items }: { items: React.ReactNode[] }) {
     <ol className="space-y-2.5 text-sm text-muted-foreground">
       {items.map((item, i) => (
         <li key={i} className="flex gap-3">
-          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center border border-border-strong font-mono text-[10px] text-faint">
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-white/[0.06] font-mono text-[10px] text-muted-foreground">
             {i + 1}
           </span>
           <span className="leading-relaxed">{item}</span>
@@ -37,7 +37,7 @@ function UrlField({ label, url }: { label: string; url: string }) {
   return (
     <div>
       <div className="mb-1.5 text-xs text-faint">{label}</div>
-      <div className="flex items-center border border-border bg-surface">
+      <div className="flex items-center rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)]">
         <code className="min-w-0 flex-1 truncate px-3 py-2 font-mono text-[12.5px] text-foreground">
           {url}
         </code>
@@ -83,7 +83,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 surface-card p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-[15px] font-medium">Send a test error</div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -111,8 +111,8 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
         </p>
       )}
 
-      <Tabs defaultValue="vercel" className="border border-border bg-card">
-        <div className="border-b border-border px-3 pt-3">
+      <Tabs defaultValue="vercel" className="surface-card">
+        <div className="border-b border-border/70 px-3 pt-2">
           <TabsList variant="line">
             <TabsTrigger value="vercel">Vercel</TabsTrigger>
             <TabsTrigger value="sentry">Sentry</TabsTrigger>
