@@ -13,7 +13,7 @@ import { TimeCompare } from "@/modules/marketing/components/time-compare";
 
 export default function LandingPage() {
   return (
-    <>
+    <div className="marketing bg-background">
       <SiteHeader />
       <PageFrame>
         <main>
@@ -29,6 +29,6 @@ export default function LandingPage() {
         </main>
         <SiteFooter />
       </PageFrame>
-    </>
+    </div>
   );
 }
