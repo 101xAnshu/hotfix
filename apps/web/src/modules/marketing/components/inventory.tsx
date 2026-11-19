@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { BrandLogo, type BrandName } from "./brand-logo";
 import { type IconName, PixelIcon } from "./pixel-icons";
 import { Container, Eyebrow } from "./ui";
 
 type Item = {
-  icon: IconName;
+  icon: BrandName | Extract<IconName, "cli" | "http">;
   name: string;
   kind: "Source" | "Model" | "Channel" | "Code";
   body: string;
@@ -130,6 +131,11 @@ pr      #318 → main (squash)`,
   },
 ];
 
+function Glyph({ icon, className }: { icon: Item["icon"]; className?: string }) {
+  if (icon === "cli" || icon === "http") return <PixelIcon name={icon} className={className} />;
+  return <BrandLogo name={icon} className={className} />;
+}
+
 const KIND_TONE: Record<Item["kind"], string> = {
   Source: "bg-[#ffe1db] text-[#a3301f]",
   Model: "bg-[#ffecc9] text-[#8a5300]",
@@ -181,7 +187,7 @@ export function Inventory() {
                     )}
                     title={it.name}
                   >
-                    <PixelIcon name={it.icon} className="size-8 sm:size-9" />
+                    <Glyph icon={it.icon} className="size-6 sm:size-7" />
                     <span className="sr-only">{it.name}</span>
                   </button>
                 ) : (
@@ -194,7 +200,7 @@ export function Inventory() {
           <div className="ink px-shadow flex min-h-full flex-col">
             <div className="flex items-center gap-3 px-5 pt-5">
               <span className="flex size-11 shrink-0 items-center justify-center bg-[#ebebe6] shadow-[inset_2px_2px_0_0_#fff,inset_-2px_-2px_0_0_#b9b9b2]">
-                <PixelIcon name={item.icon} className="size-7" />
+                <Glyph icon={item.icon} className="size-6" />
               </span>
               <div className="min-w-0 flex-1">
                 <div className="font-pixel text-[18px] text-[#3eeba3]">{item.name}</div>

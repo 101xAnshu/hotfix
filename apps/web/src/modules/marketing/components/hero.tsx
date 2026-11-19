@@ -53,20 +53,20 @@ export function Hero() {
           <span className="bg-[#3eeba3] px-1.5 py-0.5 font-pixel text-[11px] text-[#03140c]">
             03:12
           </span>
-          Open source on-call engineer · bring your own key
+          Self-healing for production · open source · bring your own key
         </div>
         <h1 className="max-w-[860px] text-[42px] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[68px]">
           Prod breaks at 3am.
           <span className="mt-1 block font-pixel font-normal tracking-[-0.03em] text-[#3eeba3]">
-            The fix is waiting at 7.
+            The fix PR lands at 3:01.
           </span>
         </h1>
-        <p className="mt-6 max-w-[540px] text-[16.5px] leading-relaxed text-pretty text-muted-foreground">
-          Hotfix reads your production errors, finds the root cause in your code and opens a pull
-          request while you sleep. You merge it from bed.
+        <p className="mt-6 max-w-[560px] text-[16.5px] leading-relaxed text-pretty text-muted-foreground">
+          Hotfix reads the error, finds the root cause in your code and opens a pull request in
+          under a minute. You merge it with one tap from your phone, whenever you wake up.
         </p>
         <div className="mt-8 flex flex-wrap justify-center gap-2.5">
-          <Cta href="/signup" arrow className="px-shadow-sm">
+          <Cta href="/signup" arrow>
             Start free
           </Cta>
           <CopyCommand command={INSTALL_CMD} className="max-w-full" />
@@ -74,12 +74,6 @@ export function Hero() {
       </Container>
       <div className="relative mx-auto mt-10 w-full max-w-[880px] px-2 pb-16">
         <IslandScene />
-        {/* little labels floating over the island */}
-        <div className="pointer-events-none absolute inset-0 hidden font-pixel text-[11px] tracking-wider uppercase md:block">
-          <span className="absolute top-[17%] left-[17%] bg-[#ff5a47] px-1.5 py-0.5 text-[#2a1620]">
-            checkout · 500
-          </span>
-        </div>
       </div>
     </section>
   );

@@ -1,6 +1,6 @@
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr";
 import { LogoMark } from "@/components/common/logo";
-import { PixelIcon } from "./pixel-icons";
+import { BrandLogo } from "./brand-logo";
 import { Container, Eyebrow } from "./ui";
 
 const BANDS = [
@@ -147,7 +147,7 @@ export function Dawn() {
               <div className="flex gap-2">
                 {(["telegram", "slack", "discord"] as const).map((n) => (
                   <span key={n} className="px-slot flex size-11 items-center justify-center">
-                    <PixelIcon name={n} className="size-6" title={n} />
+                    <BrandLogo name={n} className="size-[22px]" title={n} />
                   </span>
                 ))}
               </div>

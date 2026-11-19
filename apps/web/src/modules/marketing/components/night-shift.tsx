@@ -1,11 +1,20 @@
 import { cn } from "@/lib/utils";
+import { BrandLogo, type BrandName } from "./brand-logo";
 import { type IconName, PixelIcon } from "./pixel-icons";
 import { Container, Eyebrow } from "./ui";
 
-const STOPS: { t: string; icon: IconName; title: string; body: string; hot?: boolean }[] = [
+const STOPS: {
+  t: string;
+  icon: IconName | BrandName;
+  brand?: boolean;
+  title: string;
+  body: string;
+  hot?: boolean;
+}[] = [
   {
     t: "03:12:00",
-    icon: "logs",
+    icon: "vercel",
+    brand: true,
     title: "Caught",
     body: "A checkout error streams in from Vercel. Then 213 more.",
     hot: true,
@@ -19,7 +28,8 @@ const STOPS: { t: string; icon: IconName; title: string; body: string; hot?: boo
   },
   {
     t: "03:12:18",
-    icon: "trace",
+    icon: "claude",
+    brand: true,
     title: "Diagnosed",
     body: "reduce() has no initial value. cart.ts, line 18. 94% sure.",
   },
@@ -31,7 +41,8 @@ const STOPS: { t: string; icon: IconName; title: string; body: string; hot?: boo
   },
   {
     t: "03:12:26",
-    icon: "pr",
+    icon: "github",
+    brand: true,
     title: "PR opened",
     body: "PR #318 waits on a hotfix/ branch. Nobody got paged.",
   },
@@ -84,7 +95,11 @@ export function NightShift() {
                     "ring-2 ring-[#3eeba3] ring-offset-2 ring-offset-[#0c1428]",
                 )}
               >
-                <PixelIcon name={s.icon} className="size-9" />
+                {s.brand ? (
+                  <BrandLogo name={s.icon as BrandName} className="size-7" />
+                ) : (
+                  <PixelIcon name={s.icon as IconName} className="size-8" />
+                )}
               </div>
               <div className="md:mt-6">
                 <div
