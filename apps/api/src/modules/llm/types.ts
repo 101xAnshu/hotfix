@@ -51,6 +51,8 @@ export class LlmError extends Error {
 export const MAX_OUTPUT_TOKENS = 8192;
 /** Below this, a diagnosis with a patch won't fit, so we don't bother retrying smaller. */
 export const MIN_OUTPUT_TOKENS = 2048;
+/** One retry budget when a (reasoning) model runs out of tokens. */
+export const LARGE_OUTPUT_TOKENS = 16384;
 /** Chat answers are short. */
 export const CHAT_OUTPUT_TOKENS = 2048;
 

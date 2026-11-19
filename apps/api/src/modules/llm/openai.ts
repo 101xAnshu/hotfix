@@ -10,6 +10,7 @@ import {
   creditError,
   type DiagnoseRequest,
   type DiagnoseResult,
+  LARGE_OUTPUT_TOKENS,
   type LlmClient,
   LlmError,
   MAX_OUTPUT_TOKENS,
@@ -126,8 +127,17 @@ export class OpenAiCompatibleLlm implements LlmClient {
       const choice = completion.choices[0];
       if (choice?.message.refusal)
         throw new LlmError("The model declined to analyze this incident");
-      if (choice?.finish_reason === "length")
+      if (choice?.finish_reason === "length") {
+        // Reasoning models can spend the budget thinking; give them one bigger try.
+        if (this.maxTokens < LARGE_OUTPUT_TOKENS) {
+          this.maxTokens = LARGE_OUTPUT_TOKENS;
+          // Retry the same response mode first (for-of picks up the inserted entry next).
+          modes.splice(modes.indexOf(mode) + 1, 0, mode);
+          lastError = new LlmError("The model ran out of output tokens", true);
+          continue;
+        }
         throw new LlmError("The model ran out of output tokens", true);
+      }
       const text = choice?.message.content ?? "";
       const parsed = diagnosisSchema.safeParse(
         mode === "schema" ? safeJson(text) : extractJson(text),
