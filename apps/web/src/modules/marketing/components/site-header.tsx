@@ -1,49 +1,63 @@
-import { ArrowRightIcon, GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
+import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
-import { Logo } from "@/components/common/logo";
-import { Button } from "@/components/ui/button";
+import { LogoMark } from "@/components/common/logo";
 import { GITHUB_URL } from "../constants";
+import { Container, Cta } from "./ui";
 
 const LINKS = [
-  { href: "#replay", label: "Product" },
   { href: "#how", label: "How it works" },
   { href: "#features", label: "Features" },
-  { href: "#open-source", label: "Open source" },
+  { href: "#connect", label: "Integrations" },
   { href: "#faq", label: "FAQ" },
 ];
 
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <Link href="/" className={className} aria-label="Hotfix home">
+      <span className="flex items-center gap-2">
+        <LogoMark className="size-[22px] text-[#3eeba3]" />
+        <span className="font-pixel text-[19px] leading-none tracking-tight">Hotfix</span>
+      </span>
+    </Link>
+  );
+}
+
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-14 max-w-[1180px] items-center gap-8 border-x border-border px-5">
-        <Logo />
-        <nav className="hidden items-center gap-7 md:flex">
+    <header className="ink sticky top-0 z-40 border-b border-white/[0.06] bg-[#09090a]/85 backdrop-blur-xl">
+      <Container className="flex h-[60px] items-center gap-8">
+        <Wordmark />
+        <nav className="hidden items-center gap-6 md:flex">
           {LINKS.map((l) => (
             <a
               key={l.href}
               href={l.href}
-              className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+              className="text-[13.5px] text-muted-foreground transition-colors hover:text-foreground"
             >
               {l.label}
             </a>
           ))}
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1.5 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <GithubLogoIcon className="size-4" /> GitHub
+          </a>
         </nav>
-        <div className="ml-auto flex items-center gap-1.5">
-          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-              <GithubLogoIcon /> GitHub
-            </a>
-          </Button>
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/signup">
-              Start free <ArrowRightIcon data-icon="inline-end" />
-            </Link>
-          </Button>
+        <div className="ml-auto flex items-center gap-2">
+          <Link
+            href="/login"
+            className="px-2 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Sign in
+          </Link>
+          <Cta href="/signup" className="h-8 px-3 text-[13px]">
+            Start free
+          </Cta>
         </div>
-      </div>
+      </Container>
     </header>
   );
 }

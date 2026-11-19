@@ -1,43 +1,51 @@
-import {
-  CpuIcon,
-  DeviceMobileIcon,
-  FingerprintIcon,
-  ShieldCheckIcon,
-  StackIcon,
-} from "@phosphor-icons/react/dist/ssr";
-import { SectionLabel } from "@/components/common/section-label";
 import { cn } from "@/lib/utils";
-import { Section, SectionIntro } from "./frame";
+import {
+  GroupScene,
+  ModelsScene,
+  PhoneScene,
+  RootCauseScene,
+  SelfHostScene,
+  SourcesScene,
+} from "./iso/scenes";
+import { Container, SectionHead } from "./ui";
 
-function Card({
-  icon: Icon,
+function Tile({
   title,
   body,
   children,
   className,
+  artClassName,
+  side = false,
 }: {
-  icon: typeof CpuIcon;
   title: string;
   body: string;
   children: React.ReactNode;
   className?: string;
+  artClassName?: string;
+  side?: boolean;
 }) {
   return (
     <div
       className={cn(
-        "group flex flex-col border border-border bg-card transition-colors hover:border-border-strong",
+        "group relative flex overflow-hidden bg-[#f4f4f2]",
+        side ? "flex-col sm:flex-row sm:items-center" : "flex-col",
         className,
       )}
     >
-      <div className="relative flex min-h-[200px] flex-1 items-center justify-center overflow-hidden border-b border-border bg-dots p-6">
-        {children}
+      <div className={cn("relative z-10 p-6", side && "sm:max-w-[300px] sm:self-start")}>
+        <h3 className="text-[15px] font-medium tracking-[-0.01em]">{title}</h3>
+        <p className="mt-1.5 text-[13.5px] leading-relaxed text-pretty text-muted-foreground">
+          {body}
+        </p>
       </div>
-      <div className="flex gap-3 p-5">
-        <Icon className="mt-0.5 size-4 shrink-0 text-mint" />
-        <div>
-          <h3 className="text-[15px] font-medium tracking-tight">{title}</h3>
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{body}</p>
-        </div>
+      <div
+        className={cn(
+          "flex flex-1 items-center justify-center px-6 pb-6",
+          side && "sm:py-6",
+          artClassName,
+        )}
+      >
+        {children}
       </div>
     </div>
   );
@@ -45,122 +53,84 @@ function Card({
 
 export function Bento() {
   return (
-    <Section id="features" index="04">
-      <div className="px-6 py-20 sm:px-12">
-        <SectionIntro
-          label={<SectionLabel>Features</SectionLabel>}
-          title="Everything on-call does."
-          muted="Minus the 3am wake-up."
+    <section id="features" className="bg-white py-24">
+      <Container>
+        <SectionHead
+          eyebrow="Features"
+          title={
+            <>
+              Everything between
+              <br className="hidden sm:block" /> the alert and the merge.
+            </>
+          }
+          body="Hotfix does the boring middle of an incident so you only show up for the decision."
         />
-        <div className="mt-12 grid gap-4 md:grid-cols-6">
-          <Card
-            className="md:col-span-4"
-            icon={ShieldCheckIcon}
-            title="Patches are checked before they ship"
-            body="Every edit is applied to your real files first. If one doesn't fit, the model gets one repair round. If it still doesn't, you get manual steps instead of a broken PR."
+        <div className="mt-14 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <Tile
+            side
+            className="lg:col-span-2"
+            title="Every source, one inbox"
+            body="Vercel log drains, Sentry webhooks, docker logs, the CLI or plain HTTP. If it prints a stack trace, Hotfix can read it."
           >
-            <div className="w-full max-w-[460px] border border-border bg-background font-mono text-[12px]">
-              <div className="flex items-center justify-between border-b border-border px-3 py-2 text-muted-foreground">
-                <span>src/lib/auth.ts</span>
-                <span className="text-mint">applies cleanly ✓</span>
-              </div>
-              <div className="px-3 py-1 leading-[1.8] text-faint">
-                export async function getUser() {"{"}
-              </div>
-              <div className="px-3 leading-[1.8] text-faint">
-                {"  "}const session = await getSession();
-              </div>
-              <div className="bg-mint/[0.08] px-3 leading-[1.8] text-mint">
-                + if (!session?.user) return null;
-              </div>
-              <div className="px-3 pb-1 leading-[1.8] text-faint">
-                {"  "}return db.user.find(session.user.id);
-              </div>
+            <div className="w-full max-w-[400px]">
+              <SourcesScene />
             </div>
-          </Card>
-          <Card
-            className="md:col-span-2"
-            icon={DeviceMobileIcon}
+          </Tile>
+          <Tile
+            title="Grouped, not spammed"
+            body="Events are fingerprinted, so 214 crashes are one incident and one diagnosis."
+          >
+            <div className="w-full max-w-[260px]">
+              <GroupScene />
+            </div>
+          </Tile>
+          <Tile
+            title="Root cause with receipts"
+            body="Files read, suspect commit and a confidence score on every diagnosis."
+          >
+            <div className="w-full max-w-[270px]">
+              <RootCauseScene />
+            </div>
+          </Tile>
+          <Tile
+            title="Bring your own model"
+            body="Claude, GPT, OpenRouter or a local Ollama. Your key, encrypted on your server."
+          >
+            <div className="w-full max-w-[200px]">
+              <ModelsScene />
+            </div>
+          </Tile>
+          <Tile
             title="Merge from your phone"
-            body="Telegram buttons work even when Hotfix runs on a laptop."
+            body="Telegram, Slack or Discord gets the diagnosis and a Merge button. No laptop at 3am."
           >
-            <div className="w-full max-w-[220px] border border-border bg-background p-3 text-xs">
-              <div className="text-muted-foreground">Hotfix · now</div>
-              <div className="mt-1 text-foreground">Fix ready: checkout crash</div>
-              <div className="mt-3 grid grid-cols-2 gap-1">
-                <span className="bg-mint py-1.5 text-center font-medium text-primary-foreground">
-                  Merge
-                </span>
-                <span className="border border-border py-1.5 text-center text-muted-foreground">
-                  Dismiss
-                </span>
+            <div className="w-full max-w-[220px]">
+              <PhoneScene />
+            </div>
+          </Tile>
+          <Tile
+            side
+            className="sm:col-span-2 lg:col-span-3"
+            title="Self-host in one command"
+            body="MIT licensed. API, worker and Postgres in one docker compose file, on a $5 VPS or your laptop. Nothing is sent to us."
+          >
+            <div className="flex w-full flex-col items-center gap-6 sm:flex-row sm:justify-end">
+              <pre className="ink order-2 w-full max-w-[340px] overflow-x-auto p-4 font-mono text-[12.5px] leading-[1.75] sm:order-1">
+                <span className="text-faint"># clone and start</span>
+                {"\n"}
+                <span className="text-[#3eeba3]">$</span> git clone …/hotfix
+                {"\n"}
+                <span className="text-[#3eeba3]">$</span> docker compose up -d
+                {"\n"}
+                <span className="text-faint">✓ api · worker · postgres</span>
+              </pre>
+              <div className="order-1 w-full max-w-[300px] sm:order-2">
+                <SelfHostScene />
               </div>
             </div>
-          </Card>
-          <Card
-            className="md:col-span-2"
-            icon={CpuIcon}
-            title="Any model, your key"
-            body="Claude, GPT, OpenRouter or a local model. Keys are encrypted at rest."
-          >
-            <div className="grid w-full max-w-[220px] grid-cols-2 gap-1.5 text-xs">
-              {["Claude", "GPT", "OpenRouter", "Ollama"].map((m, i) => (
-                <span
-                  key={m}
-                  className={cn(
-                    "border px-2 py-2 text-center",
-                    i === 0
-                      ? "border-mint/50 bg-mint/10 text-mint"
-                      : "border-border text-muted-foreground",
-                  )}
-                >
-                  {m}
-                </span>
-              ))}
-            </div>
-          </Card>
-          <Card
-            className="md:col-span-2"
-            icon={FingerprintIcon}
-            title="Noise becomes one incident"
-            body="Ids, numbers and URLs are stripped before fingerprinting, so 214 events stay one incident."
-          >
-            <div className="flex items-center gap-3 font-mono text-xs">
-              <div className="flex flex-col gap-1">
-                {[0, 1, 2, 3].map((i) => (
-                  <span
-                    key={i}
-                    className="border border-destructive/30 px-2 py-1 text-destructive/80"
-                    style={{ opacity: 1 - i * 0.2 }}
-                  >
-                    TypeError ×{[87, 64, 41, 22][i]}
-                  </span>
-                ))}
-              </div>
-              <span className="text-faint">→</span>
-              <span className="border border-mint/50 bg-mint/10 px-2.5 py-2 text-mint">
-                HF-03K · 214
-              </span>
-            </div>
-          </Card>
-          <Card
-            className="md:col-span-2"
-            icon={StackIcon}
-            title="Self-hosted in one command"
-            body="Postgres, API, worker and web. Your data never leaves your box."
-          >
-            <div className="w-full max-w-[240px] border border-border bg-background p-3 font-mono text-[11.5px] leading-[1.9]">
-              <div className="text-faint">$ docker compose up -d</div>
-              {["postgres", "api", "worker", "web"].map((s) => (
-                <div key={s} className="flex justify-between">
-                  <span className="text-muted-foreground">{s}</span>
-                  <span className="text-mint">healthy</span>
-                </div>
-              ))}
-            </div>
-          </Card>
+          </Tile>
         </div>
-      </div>
-    </Section>
+      </Container>
+    </section>
   );
 }

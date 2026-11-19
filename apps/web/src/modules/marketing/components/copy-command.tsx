@@ -1,9 +1,11 @@
 "use client";
 
-import { CheckIcon, CopyIcon, TerminalIcon } from "@phosphor-icons/react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { CTA, CTA_BASE } from "./ui";
 
+/** Secondary CTA that copies the install command. */
 export function CopyCommand({ command, className }: { command: string; className?: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -15,18 +17,19 @@ export function CopyCommand({ command, className }: { command: string; className
         setTimeout(() => setCopied(false), 1400);
       }}
       className={cn(
-        "group inline-flex h-10 min-w-0 max-w-full items-center gap-2.5 border border-border bg-card px-3.5 font-mono text-[12.5px] text-muted-foreground transition-colors hover:border-border-strong hover:text-foreground",
+        CTA_BASE,
+        CTA.secondary,
+        "min-w-0 font-mono text-[13px] font-normal",
         className,
       )}
       aria-label={`Copy command: ${command}`}
     >
-      <TerminalIcon className="size-4 text-mint" />
-      <span className="truncate">{command}</span>
       {copied ? (
-        <CheckIcon className="size-3.5 text-mint" />
+        <CheckIcon className="size-4 text-mint" weight="bold" />
       ) : (
-        <CopyIcon className="size-3.5 opacity-50 group-hover:opacity-100" />
+        <CopyIcon className="size-4 opacity-60" />
       )}
+      <span className="truncate">{command}</span>
     </button>
   );
 }

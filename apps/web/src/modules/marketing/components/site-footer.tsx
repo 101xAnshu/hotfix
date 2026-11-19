@@ -1,93 +1,62 @@
-import { ArrowRightIcon, GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
-import Link from "next/link";
-import { Logo } from "@/components/common/logo";
-import { Button } from "@/components/ui/button";
-import { DOCS_URL, GITHUB_URL } from "../constants";
-import { Hatch } from "./frame";
-import { PixelPulse } from "./heartbeat";
+import { DOCS_URL, GITHUB_URL, INSTALL_CMD } from "../constants";
+import { CopyCommand } from "./copy-command";
+import { PixelBurst, PixelEdge, PixelField } from "./iso/pixels";
+import { Wordmark } from "./site-header";
+import { Container, Cta } from "./ui";
 
-const COLUMNS = [
-  {
-    title: "Product",
-    links: [
-      ["Incident replay", "#replay"],
-      ["How it works", "#how"],
-      ["Features", "#features"],
-      ["Local mode", "#local"],
-    ],
-  },
-  {
-    title: "Resources",
-    links: [
-      ["Docs", DOCS_URL],
-      ["Self-hosting", `${GITHUB_URL}#quick-start-docker`],
-      ["CLI", `${GITHUB_URL}/tree/main/apps/cli`],
-      ["FAQ", "#faq"],
-    ],
-  },
-  {
-    title: "Project",
-    links: [
-      ["GitHub", GITHUB_URL],
-      ["Issues", `${GITHUB_URL}/issues`],
-      ["License (MIT)", `${GITHUB_URL}/blob/main/LICENSE`],
-    ],
-  },
+const LINKS = [
+  { href: GITHUB_URL, label: "GitHub", external: true },
+  { href: DOCS_URL, label: "Docs", external: true },
+  { href: `${GITHUB_URL}/blob/main/LICENSE`, label: "MIT License", external: true },
+  { href: "/login", label: "Sign in" },
 ];
 
+/** Closing call to action and footer, on one dark band. */
 export function SiteFooter() {
   return (
-    <footer>
-      <Hatch />
-      <div className="relative overflow-hidden">
-        <div className="grid gap-12 px-6 pt-16 pb-10 sm:px-12 lg:grid-cols-[1.2fr_1fr]">
-          <div>
-            <h2 className="heading-display text-[38px] sm:text-[50px]">
-              Stop babysitting prod.
-              <br />
-              <span className="text-muted-foreground/60">Let it page a PR.</span>
-            </h2>
-            <div className="mt-7 flex flex-wrap gap-2">
-              <Button asChild size="lg">
-                <Link href="/signup">
-                  Start free <ArrowRightIcon data-icon="inline-end" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-                  <GithubLogoIcon /> Star on GitHub
-                </a>
-              </Button>
-            </div>
+    <footer className="bg-white">
+      <PixelEdge color="#09090a" seed={50} rows={4} />
+      <div className="ink relative overflow-hidden">
+        <PixelField seed={51} count={34} />
+        <PixelBurst className="absolute bottom-14 left-1/2 w-[1400px] max-w-none -translate-x-1/2" />
+        <div
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#09090a] to-transparent"
+        />
+        <Container className="relative flex flex-col items-center pt-24 pb-60 text-center sm:pt-28">
+          <h2 className="font-pixel text-[34px] leading-[1.05] tracking-[-0.02em] text-balance sm:text-[54px]">
+            Sleep through your
+            <br /> next incident.
+          </h2>
+          <p className="mt-5 max-w-[420px] text-[15.5px] leading-relaxed text-muted-foreground">
+            Free, open source and yours to run. Set it up once and let the next 3am page come with a
+            fix attached.
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-2.5">
+            <Cta href="/signup" arrow>
+              Start free
+            </Cta>
+            <CopyCommand command={INSTALL_CMD} />
           </div>
-          <div className="grid grid-cols-3 gap-6">
-            {COLUMNS.map((col) => (
-              <div key={col.title}>
-                <div className="text-xs text-faint">{col.title}</div>
-                <ul className="mt-4 space-y-2.5">
-                  {col.links.map(([label, href]) => (
-                    <li key={label}>
-                      <a
-                        href={href}
-                        className="text-[13.5px] text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        {label}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        </Container>
+        <Container className="relative flex flex-col items-center justify-between gap-5 py-7 sm:flex-row">
+          <div className="flex items-center gap-4">
+            <Wordmark />
+            <span className="text-[12.5px] text-faint">© 2026 · MIT licensed</span>
+          </div>
+          <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2">
+            {LINKS.map((l) => (
+              <a
+                key={l.label}
+                href={l.href}
+                {...(l.external ? { target: "_blank", rel: "noreferrer" } : {})}
+                className="text-[12.5px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {l.label}
+              </a>
             ))}
-          </div>
-        </div>
-        <div className="flex items-center justify-between border-t border-border px-6 py-5 sm:px-12">
-          <Logo />
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-mint shadow-[0_0_6px_var(--mint)]" />
-            Open source, MIT licensed
-          </span>
-        </div>
-        <PixelPulse className="block opacity-80" />
+          </nav>
+        </Container>
       </div>
     </footer>
   );
