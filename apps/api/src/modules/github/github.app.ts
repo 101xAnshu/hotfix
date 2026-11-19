@@ -215,7 +215,7 @@ export function appManifest() {
     setup_url: `${appUrl}/api/v1/github/setup`,
     setup_on_update: true,
     request_oauth_on_install: false,
-    hook_attributes: { url: `${appUrl}/api/v1/github/webhook`, active: false },
+    // No webhook: Hotfix doesn't need GitHub events, and GitHub rejects non-public hook URLs.
     // No `workflows` permission: GitHub itself refuses any change to .github/workflows.
     default_permissions: {
       contents: "write",
