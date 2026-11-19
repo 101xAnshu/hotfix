@@ -67,6 +67,7 @@
         "zustand": "5.1.0",
       },
       "devDependencies": {
+        "@iconify-json/logos": "^1.2.20",
         "@tailwindcss/turbopack": "4.3.3",
         "@types/node": "22.20.5",
         "@types/react": "^19",
@@ -225,6 +226,10 @@
     "@hotfix/tsconfig": ["@hotfix/tsconfig@workspace:packages/tsconfig"],
 
     "@hotfix/web": ["@hotfix/web@workspace:apps/web"],
+
+    "@iconify-json/logos": ["@iconify-json/logos@1.2.20", "", { "dependencies": { "@iconify/types": "*" } }, "sha512-HDSte2/+sgGNn9i/eYMiIRDbdigWxZe6EFauQGtxfRG/4sUtUBFgLIdxotKQysKNsFJlLYDFzPILOs3mh9viRQ=="],
+
+    "@iconify/types": ["@iconify/types@2.0.0", "", {}, "sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
