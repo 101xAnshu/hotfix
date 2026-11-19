@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { compactNumber, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isWorking, useReanalyze } from "../hooks/use-incidents";
+import { EvidenceList, WhatHotfixChecked } from "./evidence-list";
 
 function Confidence({ value }: { value: number }) {
   const tone = value >= 0.8 ? "bg-mint" : value >= 0.5 ? "bg-warning" : "bg-destructive";
@@ -90,6 +91,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
         <div className="space-y-5 p-4">
           {a.summary && <p className="text-[15px] leading-relaxed text-foreground">{a.summary}</p>}
           {a.rootCause && <MarkdownText text={a.rootCause} />}
+          <EvidenceList analysis={a} repo={incident.repo} />
           {a.manualSteps.length > 0 && (
             <div className="rounded-lg bg-warning/[0.07] px-4 py-3">
               <div className="mb-2 text-xs text-warning">Manual steps</div>
@@ -136,6 +138,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
               </dd>
             </div>
           </dl>
+          <WhatHotfixChecked trace={a.trace} />
           <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-faint">
             {a.filesInspected.length > 0 && <span>read {a.filesInspected.join(", ")}</span>}
             {a.durationMs != null && <span>· {(a.durationMs / 1000).toFixed(1)}s</span>}
