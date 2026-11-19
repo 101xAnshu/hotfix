@@ -62,6 +62,44 @@ function Rail({ className }: { className?: string }) {
   );
 }
 
+type Stop = (typeof STOPS)[number];
+
+function Slot({ stop, last }: { stop: Stop; last: boolean }) {
+  return (
+    <div
+      className={cn(
+        "px-slot relative z-10 flex size-16 shrink-0 items-center justify-center",
+        last && "ring-2 ring-[#3eeba3] ring-offset-2 ring-offset-[#0c1428]",
+      )}
+    >
+      {stop.brand ? (
+        <BrandLogo name={stop.icon as BrandName} className="size-7" />
+      ) : (
+        <PixelIcon name={stop.icon as IconName} className="size-8" />
+      )}
+    </div>
+  );
+}
+
+function StopText({ stop }: { stop: Stop }) {
+  return (
+    <div>
+      <div
+        className={cn(
+          "font-pixel text-[13px] tracking-wider",
+          stop.hot ? "text-[#ff8a6e]" : "text-[#3eeba3]",
+        )}
+      >
+        {stop.t}
+      </div>
+      <h3 className="mt-2 text-[16px] font-medium tracking-[-0.01em]">{stop.title}</h3>
+      <p className="mt-1.5 text-[13.5px] leading-relaxed text-pretty text-muted-foreground">
+        {stop.body}
+      </p>
+    </div>
+  );
+}
+
 export function NightShift() {
   return (
     <section
@@ -82,39 +120,47 @@ export function NightShift() {
           </p>
         </div>
 
-        <ol className="relative mt-16 grid gap-10 md:grid-cols-5 md:gap-4">
+        {/* Mobile: a simple vertical list. */}
+        <ol className="mt-14 grid gap-9 md:hidden">
           {STOPS.map((s, i) => (
-            <li key={s.t} className="relative flex gap-4 md:flex-col md:gap-0">
-              {/* track segment to the next stop (desktop); none after the last */}
+            <li key={s.t} className="flex gap-4">
+              <Slot stop={s} last={i === STOPS.length - 1} />
+              <StopText stop={s} />
+            </li>
+          ))}
+        </ol>
+
+        {/* Desktop: slots spread edge to edge with rails between them; first stop
+            hugs the left edge, last stop hugs the right edge. */}
+        <ol
+          className="mt-16 hidden md:grid"
+          style={{
+            gridTemplateColumns: "64px 1fr 64px 1fr 64px 1fr 64px 1fr 64px",
+            rowGap: "24px",
+          }}
+        >
+          {STOPS.map((s, i) => (
+            <li key={s.t} className="contents">
+              <div style={{ gridColumn: i * 2 + 1, gridRow: 1 }}>
+                <Slot stop={s} last={i === STOPS.length - 1} />
+              </div>
               {i < STOPS.length - 1 && (
-                <Rail className="absolute top-[26px] left-16 hidden w-[calc(100%-3rem)] md:block" />
+                <div className="flex items-center" style={{ gridColumn: i * 2 + 2, gridRow: 1 }}>
+                  <Rail className="w-full" />
+                </div>
               )}
               <div
                 className={cn(
-                  "px-slot relative z-10 flex size-16 shrink-0 items-center justify-center",
-                  i === STOPS.length - 1 &&
-                    "ring-2 ring-[#3eeba3] ring-offset-2 ring-offset-[#0c1428]",
+                  "w-[176px]",
+                  i === 0
+                    ? "justify-self-start text-left"
+                    : i === STOPS.length - 1
+                      ? "justify-self-end text-right"
+                      : "justify-self-center text-center",
                 )}
+                style={{ gridColumn: i * 2 + 1, gridRow: 2 }}
               >
-                {s.brand ? (
-                  <BrandLogo name={s.icon as BrandName} className="size-7" />
-                ) : (
-                  <PixelIcon name={s.icon as IconName} className="size-8" />
-                )}
-              </div>
-              <div className="md:mt-6">
-                <div
-                  className={cn(
-                    "font-pixel text-[13px] tracking-wider",
-                    s.hot ? "text-[#ff8a6e]" : "text-[#3eeba3]",
-                  )}
-                >
-                  {s.t}
-                </div>
-                <h3 className="mt-2 text-[16px] font-medium tracking-[-0.01em]">{s.title}</h3>
-                <p className="mt-1.5 max-w-[220px] text-[13.5px] leading-relaxed text-pretty text-muted-foreground">
-                  {s.body}
-                </p>
+                <StopText stop={s} />
               </div>
             </li>
           ))}
