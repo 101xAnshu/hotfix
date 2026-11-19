@@ -26,6 +26,9 @@ function inline(text: string) {
   );
 }
 
+const BULLET = /^\s*[-*•]\s+/;
+const NUMBERED = /^\s*\d+[.)]\s+/;
+
 export function MarkdownText({ text, className }: { text: string; className?: string }) {
   const blocks: React.ReactNode[] = [];
   const chunks = text.split(/```[\w-]*\n?([\s\S]*?)```/g);
@@ -43,18 +46,35 @@ export function MarkdownText({ text, className }: { text: string; className?: st
     }
     for (const [pIdx, para] of chunk.split(/\n{2,}/).entries()) {
       const lines = para.split("\n").filter((l) => l.trim());
-      if (lines.length === 0) continue;
-      const key = `${idx}-${pIdx}`;
-      if (lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
+      // Group consecutive lines: list items become a list, other lines a paragraph.
+      // ("**Why:**\n- a\n- b" is a paragraph followed by a list, not one run-on line.)
+      const groups: { kind: "p" | "ul" | "ol"; lines: string[] }[] = [];
+      for (const line of lines) {
+        const kind = BULLET.test(line) ? "ul" : NUMBERED.test(line) ? "ol" : "p";
+        const last = groups.at(-1);
+        if (last && last.kind === kind) last.lines.push(line);
+        else groups.push({ kind, lines: [line] });
+      }
+      for (const [gIdx, g] of groups.entries()) {
+        const key = `${idx}-${pIdx}-${gIdx}`;
+        if (g.kind === "p") {
+          blocks.push(<p key={key}>{inline(g.lines.join(" "))}</p>);
+          continue;
+        }
+        const List = g.kind;
         blocks.push(
-          <ul key={key} className="list-disc space-y-1 pl-5 marker:text-faint">
-            {lines.map((l, i) => (
-              <li key={i}>{inline(l.replace(/^\s*([-*•]|\d+\.)\s+/, ""))}</li>
+          <List
+            key={key}
+            className={cn(
+              "space-y-1 pl-5 marker:text-faint",
+              List === "ul" ? "list-disc" : "list-decimal",
+            )}
+          >
+            {g.lines.map((l, i) => (
+              <li key={i}>{inline(l.replace(List === "ul" ? BULLET : NUMBERED, ""))}</li>
             ))}
-          </ul>,
+          </List>,
         );
-      } else {
-        blocks.push(<p key={key}>{inline(lines.join(" "))}</p>);
       }
     }
   });
