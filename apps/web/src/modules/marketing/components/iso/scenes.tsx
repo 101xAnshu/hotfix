@@ -1,41 +1,28 @@
+import { MARK, MARK_COLORS } from "@/components/common/logo";
 import { type BrandName, brandFragment } from "../brand-logo";
 import { type Box, IsoScene, M, type Material, project, rng } from "./iso";
 
-/* Pixel "+" from the logo, in a 6×6 grid. */
-const PLUS = [
-  [2, 0],
-  [3, 0],
-  [2, 1],
-  [3, 1],
-  [0, 2],
-  [1, 2],
-  [2, 2],
-  [3, 2],
-  [4, 2],
-  [5, 2],
-  [0, 3],
-  [1, 3],
-  [2, 3],
-  [3, 3],
-  [4, 3],
-  [5, 3],
-  [2, 4],
-  [3, 4],
-  [2, 5],
-  [3, 5],
-] as const;
-
-function plusMark(cx: number, cy: number, z: number, cell: number, m: Material, h = 0.3): Box[] {
-  const o = (6 * cell) / 2;
-  return PLUS.map(([i, j]) => ({
-    x: cx - o + i * cell,
-    y: cy - o + j * cell,
-    z,
-    w: cell,
-    d: cell,
-    h,
-    m,
-  }));
+/** The Hotfix mark as a flat SVG fragment, for printing upright on a face. */
+function markFragment(x: number, y: number, size: number) {
+  return (
+    <svg
+      x={x}
+      y={y}
+      width={size}
+      height={size}
+      viewBox="0 0 10 10"
+      shapeRendering="crispEdges"
+      aria-hidden
+    >
+      {MARK.flatMap((row, j) =>
+        [...row].map((c, i) =>
+          c === "." ? null : (
+            <rect key={`${i}-${j}`} x={i} y={j} width="1.02" height="1.02" fill={MARK_COLORS[c]} />
+          ),
+        ),
+      )}
+    </svg>
+  );
 }
 
 /** A service block: a white right face carrying the official logo, brand-coloured top and side. */
@@ -156,8 +143,9 @@ export function IslandScene({ className }: { className?: string }) {
       speck: 0.06,
       grain: 0.14,
       seed: 31,
+      // the logo, upright on the face that points at the outputs
+      front: markFragment((6.4 - 2.1) / 2, (2.4 - 2.1) / 2, 2.1),
     },
-    ...plusMark(8, 4.6, TOP + 2.4, 0.42, M.fix, 0.22),
 
     // output, in order: Hotfix pings you on Telegram, you tap Merge, GitHub merges
     ...railX(9.8, 12.2, ROWS[1]),
