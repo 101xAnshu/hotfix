@@ -22,7 +22,7 @@ export function DeltaPill({
     return (
       <span
         className={cn(
-          "h-6 border border-border px-2 text-[11.5px] leading-6 text-faint",
+          "inline-flex h-[22px] items-center rounded-md bg-white/[0.06] px-1.5 text-[11.5px] text-faint",
           className,
         )}
       >
@@ -37,10 +37,10 @@ export function DeltaPill({
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1 border px-2 text-[11.5px] font-medium tabular-nums",
-        good === null && "border-border text-muted-foreground",
-        good === true && "border-mint/30 bg-mint/10 text-mint",
-        good === false && "border-destructive/30 bg-destructive/10 text-destructive",
+        "inline-flex h-[22px] items-center gap-0.5 rounded-md px-1.5 text-[11.5px] font-medium tabular-nums",
+        good === null && "bg-white/[0.06] text-muted-foreground",
+        good === true && "bg-mint/10 text-mint",
+        good === false && "bg-destructive/10 text-destructive",
         className,
       )}
     >
@@ -68,9 +68,9 @@ export function StripedBar({
 }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <div className={cn("flex h-3 gap-1", className)}>
+    <div className={cn("flex h-2.5 gap-1", className)}>
       <div
-        className="h-full transition-[width] duration-700"
+        className="h-full rounded-l-full transition-[width] duration-700"
         style={{
           width: `${pct}%`,
           backgroundColor: color,
@@ -78,7 +78,7 @@ export function StripedBar({
             "repeating-linear-gradient(115deg, rgb(0 0 0 / 0.28) 0 2px, transparent 2px 6px)",
         }}
       />
-      <div className="h-full flex-1 bg-muted" />
+      <div className="h-full flex-1 rounded-r-full bg-white/[0.05]" />
     </div>
   );
 }
@@ -135,9 +135,9 @@ export interface PixelSeries {
   values: number[];
 }
 
-const CELL = 10;
+const CELL = 8;
 const GAP = 3;
-const BUCKET_GAP = 8;
+const BUCKET_GAP = 10;
 
 /**
  * Dot-matrix chart: each time bucket is a block of small squares filled from the

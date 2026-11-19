@@ -72,7 +72,10 @@ export function DiffViewer({
   return (
     <div className={cn("space-y-3", className)}>
       {files.map((file) => (
-        <div key={file.path} className="border border-border bg-surface">
+        <div
+          key={file.path}
+          className="rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)]"
+        >
           <div className="flex h-9 items-center justify-between gap-2 border-b border-border px-3">
             <div className="flex min-w-0 items-center gap-2 font-mono text-xs">
               <FileCodeIcon className="size-4 shrink-0 text-faint" />

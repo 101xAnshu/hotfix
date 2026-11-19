@@ -12,7 +12,7 @@ function inline(text: string) {
     p.startsWith("`") && p.endsWith("`") ? (
       <code
         key={i}
-        className="border border-border bg-muted px-1 py-px font-mono text-[0.88em] text-foreground"
+        className="rounded-md bg-white/[0.06] px-1 py-px font-mono text-[0.88em] text-foreground"
       >
         {p.slice(1, -1)}
       </code>
@@ -34,7 +34,7 @@ export function MarkdownText({ text, className }: { text: string; className?: st
       blocks.push(
         <pre
           key={`c${idx}`}
-          className="scrollbar-thin overflow-x-auto border border-border bg-surface p-3 font-mono text-[12px]"
+          className="scrollbar-thin overflow-x-auto rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-3 font-mono text-[12px]"
         >
           {chunk.trimEnd()}
         </pre>,

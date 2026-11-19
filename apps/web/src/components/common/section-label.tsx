@@ -13,7 +13,7 @@ export function SectionLabel({
   return (
     <div
       className={cn(
-        "inline-flex h-7 items-center gap-2 border border-border bg-card/60 px-2.5 text-xs text-muted-foreground",
+        "inline-flex h-7 items-center gap-2 surface-card/60 px-2.5 text-xs text-muted-foreground",
         className,
       )}
     >

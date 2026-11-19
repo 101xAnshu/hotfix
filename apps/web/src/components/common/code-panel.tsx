@@ -170,7 +170,12 @@ export function CodePanel({
   const crumbs = file.path.split("/");
 
   return (
-    <div className={cn("flex flex-col border border-border bg-surface", className)}>
+    <div
+      className={cn(
+        "flex flex-col rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)]",
+        className,
+      )}
+    >
       {(showModes || toolbar) && (
         <div className="flex h-11 items-center gap-2 border-b border-border px-2.5">
           {showTree && (
@@ -178,8 +183,8 @@ export function CodePanel({
               type="button"
               onClick={() => setTreeOpen((v) => !v)}
               className={cn(
-                "flex size-7 items-center justify-center border border-border text-muted-foreground hover:text-foreground",
-                treeOpen && "bg-muted text-foreground",
+                "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+                treeOpen && "bg-white/[0.06] text-foreground",
               )}
               aria-label="Toggle file tree"
             >
@@ -187,16 +192,16 @@ export function CodePanel({
             </button>
           )}
           {showModes && (
-            <div className="flex border border-border">
+            <div className="flex rounded-lg bg-white/[0.04] p-0.5">
               {(["code", "diff"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setMode(m)}
                   className={cn(
-                    "h-7 px-3 text-xs capitalize transition-colors",
+                    "h-6 rounded-md px-2.5 text-xs capitalize transition-colors",
                     mode === m
-                      ? "bg-muted text-foreground"
+                      ? "bg-selected text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.3)]"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >

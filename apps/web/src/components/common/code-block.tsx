@@ -18,7 +18,12 @@ export function CodeBlock({
   wrap?: boolean;
 }) {
   return (
-    <div className={cn("group/code border border-border bg-surface", className)}>
+    <div
+      className={cn(
+        "group/code rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)]",
+        className,
+      )}
+    >
       {(title || copy) && (
         <div className="flex h-9 items-center justify-between border-b border-border pl-3 pr-1">
           <span className="text-xs text-faint">{title ?? language ?? ""}</span>
