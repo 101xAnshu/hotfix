@@ -25,6 +25,7 @@ import {
   type Tone,
 } from "@/components/app/primitives";
 import { CodePanel, filesFromDiff } from "@/components/common/code-panel";
+import { InlineMarkdown } from "@/components/common/markdown-text";
 import { DeltaPill, PixelChart } from "@/components/common/metrics";
 import { StatusPill } from "@/components/common/status-pill";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -187,7 +188,9 @@ function Preview({ id }: { id: string }) {
     return (
       <div className="space-y-3">
         {incident.analysis?.summary && (
-          <p className="t-13 text-pretty text-muted-foreground">{incident.analysis.summary}</p>
+          <p className="t-13 text-pretty text-muted-foreground">
+            <InlineMarkdown text={incident.analysis.summary} />
+          </p>
         )}
         <CodePanel
           files={filesFromDiff(incident.fix.diff)}
@@ -199,7 +202,11 @@ function Preview({ id }: { id: string }) {
     );
   }
   if (incident.analysis?.status === "completed") {
-    return <p className="t-13 text-pretty text-muted-foreground">{incident.analysis.summary}</p>;
+    return (
+      <p className="t-13 text-pretty text-muted-foreground">
+        <InlineMarkdown text={incident.analysis.summary ?? ""} />
+      </p>
+    );
   }
   return (
     <p className="t-13 flex items-center gap-2 text-muted-foreground">

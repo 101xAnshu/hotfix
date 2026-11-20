@@ -4,7 +4,7 @@ import type { IncidentDetailDTO } from "@hotfix/shared";
 import { ArrowClockwiseIcon, GitCommitIcon, RobotIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { IconTile } from "@/components/app/primitives";
-import { MarkdownText } from "@/components/common/markdown-text";
+import { InlineMarkdown, MarkdownText } from "@/components/common/markdown-text";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -90,7 +90,11 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
         </div>
       ) : (
         <div className="space-y-5 p-4">
-          {a.summary && <p className="text-[15px] leading-relaxed text-foreground">{a.summary}</p>}
+          {a.summary && (
+            <p className="text-[15px] leading-relaxed text-foreground">
+              <InlineMarkdown text={a.summary} />
+            </p>
+          )}
           {a.rootCause && <MarkdownText text={a.rootCause} />}
           <EvidenceList analysis={a} repo={incident.repo} />
           {a.manualSteps.length > 0 && (

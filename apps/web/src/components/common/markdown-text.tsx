@@ -26,6 +26,11 @@ function inline(text: string) {
   );
 }
 
+/** One line of model text with `code` and **bold**, for summaries and other single-line spots. */
+export function InlineMarkdown({ text }: { text: string }) {
+  return <>{inline(text)}</>;
+}
+
 const BULLET = /^\s*[-*•]\s+/;
 const NUMBERED = /^\s*\d+[.)]\s+/;
 
