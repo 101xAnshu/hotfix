@@ -14,11 +14,11 @@
     "test": "turbo run test",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "db:generate": "bun --cwd packages/db run generate",
-    "db:migrate": "bun --cwd packages/db run migrate:dev",
-    "db:deploy": "bun --cwd packages/db run migrate:deploy",
-    "db:seed": "bun --cwd packages/db run seed",
-    "db:studio": "bun --cwd packages/db run studio"
+    "db:generate": "bun run --cwd packages/db generate",
+    "db:migrate": "bun run --cwd packages/db migrate:dev",
+    "db:deploy": "bun run --cwd packages/db migrate:deploy",
+    "db:seed": "bun run --cwd packages/db seed",
+    "db:studio": "bun run --cwd packages/db studio"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
