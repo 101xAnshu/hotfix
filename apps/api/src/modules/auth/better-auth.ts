@@ -3,7 +3,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { appUrl, env, isProd, trustProxy } from "../../config/env";
-import { unauthorized } from "../../lib/errors";
+import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { type GithubAppCredentials, getGithubApp } from "../github/github.app";
 
@@ -83,10 +83,13 @@ export async function getAuth(): Promise<Auth | null> {
 export async function githubUserToken(userId: string): Promise<string> {
   const auth = await getAuth();
   const account = await prisma.account.findFirst({ where: { userId, providerId: "github" } });
-  if (!auth || !account) throw unauthorized("Sign in with GitHub");
+  // "github_reauth", not a plain 401: the Hotfix session is fine, only the GitHub token isn't.
+  // The web app logs people out on a plain 401, which would loop straight back here.
+  if (!auth || !account) throw new HttpError(401, "github_reauth", "Sign in with GitHub");
   const tokens = await auth.api
     .getAccessToken({ body: { accountId: account.id, userId } })
     .catch(() => null);
-  if (!tokens?.accessToken) throw unauthorized("Your GitHub sign-in expired. Sign in again.");
+  if (!tokens?.accessToken)
+    throw new HttpError(401, "github_reauth", "Your GitHub sign-in expired. Sign in again.");
   return tokens.accessToken;
 }

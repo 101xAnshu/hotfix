@@ -9,16 +9,21 @@ function redirectToLogin() {
   window.location.href = `/login?next=${encodeURIComponent(pathname + search)}`;
 }
 
+/** A 401 that means "your Hotfix session is gone", not "your GitHub token expired". */
+function isSessionExpired(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401 && err.code !== "github_reauth";
+}
+
 export function createQueryClient() {
   return new QueryClient({
     queryCache: new QueryCache({
       onError: (err) => {
-        if (err instanceof ApiError && err.status === 401) redirectToLogin();
+        if (isSessionExpired(err)) redirectToLogin();
       },
     }),
     mutationCache: new MutationCache({
       onError: (err, _vars, _ctx, mutation) => {
-        if (err instanceof ApiError && err.status === 401) return redirectToLogin();
+        if (isSessionExpired(err)) return redirectToLogin();
         // Mutations can opt out of the global toast with `meta: { silent: true }`.
         if (!mutation.meta?.silent) toast.error(errorMessage(err));
       },
