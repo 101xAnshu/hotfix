@@ -1,22 +1,58 @@
 <div align="center">
 
-# 🩹 Hotfix
+<h1>Hotfix</h1>
 
-**Prod breaks. A fix PR shows up.**
+<p><b>Prod breaks. A fix PR shows up.</b><br><br>
+A self-hosted on-call engineer for your production errors.<br>
+It finds the cause in your code, opens a pull request, waits for CI,<br>
+and pings your phone with a Merge button.</p>
 
-Hotfix is a self-hosted on-call engineer for your production errors. It finds the root cause in
-your code, shows the evidence, opens a pull request with the fix, waits for your CI, and pings
-your phone with a **Merge** button.
+<p>
+<a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
+<a href="#how-a-fix-happens">How a fix happens</a> &nbsp;·&nbsp;
+<a href="#security">Security</a> &nbsp;·&nbsp;
+<a href="#faq">FAQ</a>
+</p>
 
-Bring your own key · Any model · MIT licensed
+<sub>MIT licensed · runs on your server · bring your own model key</sub>
 
 </div>
 
----
+<br>
+
+<img src="docs/readme/incident.webp" alt="A Hotfix incident page: a TypeError in taxFor, its root cause, four pieces of evidence each checked against the repo, and the progress from Caught to CI, with Merged still to do" width="100%">
+
+## What it is
+
+Hotfix watches your production errors and traffic. When something breaks, it reads the stack trace, opens the files involved, looks at recent commits and the deploy that went out before the problem, and works out why it happened. Every claim in the diagnosis comes with evidence: a quote from your code, a commit or the error itself, checked against the real source before you see it.
+
+When the fix is a code change, Hotfix writes a small patch, opens a pull request, waits for your CI and sends you the result on Telegram, Slack or Discord. You read it and tap **Merge**. Nothing merges without a person.
+
+It runs on your own server with the model you choose. Your code goes to that model and nowhere else.
+
+## Contents
+
+- [What it does](#what-it-does) · [How a fix happens](#how-a-fix-happens)
+- **Set up:** [Quick start](#quick-start) · [Send it your errors](#send-it-your-errors) · [Notifications](#notifications)
+- **Reference:** [How it fits together](#how-it-fits-together) · [What leaves your server](#what-leaves-your-server) · [Security](#security) · [Configuration](#configuration) · [Run from source](#run-from-source) · [FAQ](#faq)
 
 ## What it does
 
-```
+|                                |                                                                                                                                                                                                            |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Catches every error**        | Vercel log drains, Sentry webhooks, a CLI wrapper, piped Docker logs or plain JSON. Stack traces from Node, Next.js, Bun, Python and Go. A 500 with nothing logged still counts.                           |
+| **Groups the noise**           | 10,000 copies of one bug make one incident. A fixed bug that comes back reopens as a regression.                                                                                                           |
+| **Watches every route**        | Counts all requests, not only failures, and flags a route when its error rate or p95 latency jumps compared with the same hour last week. _"5xx on /api/cart went from 1.4% to 24% after deploy abc1234."_ |
+| **Shows its work**             | Each diagnosis lists its evidence, and Hotfix checks each piece against your repo. Unverified diagnoses are capped at 50% confidence and never open a PR on their own.                                     |
+| **Writes small, safe patches** | Edits are applied to your real files and parsed before anything is pushed. Only files from the stack trace may change. Lockfiles, CI, build config and `.env` files are off-limits.                        |
+| **Waits for CI**               | No Merge button until your checks pass. If CI fails, Hotfix reads the failure and pushes one corrected patch. If that fails too, it hands the incident to a person.                                        |
+| **Merges from your phone**     | Telegram and Slack messages have real buttons. Discord gets signed links. PagerDuty incidents open and close on their own.                                                                                 |
+| **Checks the fix held**        | After a merge it watches for the error. Quiet for an hour means verified. If it comes back, Hotfix says so and tries again, knowing what didn't work.                                                      |
+| **Links problems to deploys**  | Send a `release` with your events and anything that starts within 30 minutes of a deploy is tied to that deploy's commits.                                                                                 |
+
+## How a fix happens
+
+```text
  Vercel drain ┐                                       ┌─ errors (with or without a stack trace)
  Sentry hook  ├─▶  group by fingerprint or route  ────┤
  CLI / Docker ┤                                       └─ error-rate spikes and slowdowns per route
@@ -25,156 +61,222 @@ Bring your own key · Any model · MIT licensed
         root cause + checked evidence  ◀──  your code, recent commits, the deploy before it
                        │
                        ▼
-        validated patch ─▶ PR on hotfix/* ─▶ your CI ─▶ Telegram / Slack / Discord
+        checked patch ─▶ PR on hotfix/* ─▶ your CI ─▶ Telegram / Slack / Discord
                                                          [✅ Merge] [🙈 Dismiss]
 ```
 
-1. **Catch.** Errors arrive from Vercel log drains, Sentry webhooks, the CLI wrapper, piped Docker logs, or plain JSON over HTTP. Stack traces from Node, Next.js, Bun, Python and Go are parsed natively. A 5xx with nothing logged still counts.
-2. **Group.** Events are fingerprinted (error type + normalized message + top in-app frame, or the route when there's no stack trace), so 10,000 copies of one bug make one incident. A resolved incident that shows up again reopens as a regression.
-3. **Watch every route.** Hotfix counts every request, not only the errors, and opens an incident when a route's error rate or p95 latency jumps compared with the same hour over the last week. Titles explain themselves: _"5xx on /api/checkout went from 0.4% to 6% after deploy abc1234"_. Sensitivity is Low / Normal / High per project, and any route can be muted.
-4. **Diagnose.** Hotfix maps stack frames (or the route) to files in your repo and pulls the failing files, recent commits, the last change to each file and the commits of the deploy that preceded the problem. Your model returns a root cause with **evidence**: quotes from files, commits and events, each checked against the real source. A diagnosis with no verified evidence is capped at 50% confidence and never opens a PR on its own.
-5. **Fix.** Proposed edits are applied to your real files and every changed file is parsed before anything is pushed. Only files from the stack trace may change, patches stay small, dependency manifests, CI and build configs are off-limits, and patches that add network calls, process execution or env access are held for review. Environmental problems (missing env vars, outages) get manual steps instead of a code change.
-6. **Wait for CI.** The patch goes to a `hotfix/*` branch and a PR is opened. Hotfix waits for your CI before it asks anyone to merge. If CI fails, it reads the failing checks and pushes **one** corrected patch; a second failure goes to a human, with no Merge button. Repos without CI can optionally run their checks in an [E2B](https://e2b.dev) sandbox.
-7. **Merge from anywhere.** Telegram and Slack messages have real buttons, Discord gets signed action links, and PagerDuty incidents trigger and resolve automatically. Merging squash-merges the PR and resolves the incident.
-8. **Verify.** After the merge Hotfix watches for the error. No recurrence → the fix is marked verified. If it comes back, Hotfix says so and diagnoses it again with the failed fix in mind.
+1. **An error arrives** and joins its incident (or starts a new one).
+2. **Hotfix gathers context:** the files from the stack trace (or the route's files when there's no stack), recent commits, the last change to each file and the deploy that came just before.
+3. **Your model diagnoses it** and returns a root cause with evidence. Hotfix checks every quote and commit against the repo.
+4. **If it's a code bug,** the model proposes edits. Hotfix applies them, parses every changed file and rejects anything outside the rules. If it's not a code bug (a missing env var, a provider outage), you get steps to follow instead.
+5. **A PR opens** on a `hotfix/*` branch and Hotfix waits for CI.
+6. **You get a message** with the cause, the evidence count, the CI result and a Merge button.
 
-## Features
+<p align="center"><img src="docs/readme/fix.webp" alt="The proposed fix for the tax bug: a three-line diff in src/lib/tax.ts that restores the safe lookup, with View on GitHub, Dismiss and Merge PR buttons" width="80%"><br><sub>The fix, as a PR. Merge here, on GitHub, or from your phone.</sub></p>
 
-- **BYOK, any model.** Anthropic (structured outputs), OpenAI, OpenRouter, or anything OpenAI-compatible: Ollama, LM Studio, vLLM. Keys are AES-256-GCM encrypted at rest.
-- **Ask about an incident.** Chat with the incident: answers are grounded in its stack trace, evidence, diff and timeline.
-- **Hand off to your coding agent.** Copy a ready prompt, or run `npx hotfix fix HF-012 --agent claude` to let Claude Code or Codex take it from your terminal.
-- **Local mode.** `npx hotfix run -- npm run dev` wraps your dev server and catches crashes. Add `--fix-with claude` or `--fix-with codex` to hand each crash to the coding agent you already pay for.
-- **Dashboard.** Overview stats, a filterable incident list, incident pages with the evidence, "What Hotfix checked", the diff, CI status, stack frames linked to GitHub, route charts for spikes, event samples and an activity timeline. ⌘K search.
-- **Noise control.** Per-project environment filters, ignore patterns (substring or `/regex/`), alert sensitivity and muted routes.
-- **Self-hosted.** Postgres plus three containers. No telemetry, no SaaS. Your code goes only to the model provider you choose.
+Repos without CI can run their own install, build and test commands in a throwaway [E2B](https://e2b.dev) sandbox before the Merge button appears. This is optional and uses your E2B key.
 
-## Quick start (Docker)
+## Quick start
+
+You need Docker and a GitHub account. Hotfix runs as Postgres plus three containers.
 
 ```bash
 git clone https://github.com/101xAnshu/hotfix && cd hotfix
 cp .env.example .env
-# set the two secrets:
 sed -i "s/^ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
 sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
 
 docker compose up -d --build
-open http://localhost:3000
 ```
 
-Then:
+Open <http://localhost:3000>, then:
 
-1. **Create the GitHub App.** The first visit offers **Create GitHub App**: GitHub opens a pre-filled page, you click Create, and Hotfix stores the app's credentials encrypted. It signs people in and opens pull requests, using short-lived tokens limited to the repos you pick. (Already have an app? Set the `GITHUB_APP_*` variables instead.)
-2. **Sign in with GitHub.** The first person to sign in owns the instance. Sign-ups stay closed unless you set `ALLOW_SIGNUP=true`.
-3. **Install the app** on the repositories you want fixed (Settings → GitHub).
-4. **Settings → AI provider.** Paste a key and pick a model (defaults: `claude-opus-5-5` for Anthropic, any model on OpenRouter, or `qwen3-coder` on Ollama).
-5. **Projects → New project.** Pick the repo, then open **Connect** for ingest URLs and send a test error.
-6. **Settings → Notifications.** Add a Telegram bot, a Slack app, Discord or PagerDuty.
+1. **Create the GitHub App.** Click **Create GitHub App**, then **Create** on the pre-filled GitHub page. Hotfix stores its credentials encrypted. The app signs you in and opens PRs with short-lived tokens, only on the repos you pick.
+2. **Sign in with GitHub.** The first person to sign in owns the instance. Nobody else can sign up unless you set `ALLOW_SIGNUP=true`.
+3. **Install the app** on the repos you want fixed (**Settings → GitHub**).
+4. **Pick a model** in **Settings → AI provider**: an Anthropic, OpenAI or OpenRouter key, or a local model through Ollama or LM Studio.
+5. **Add a project** for a repo, open **Connect**, and send the test error.
 
-> **Upgrading an existing instance?** Hotfix now reads your CI results, so its GitHub App asks for two read-only permissions: _Checks_ and _Commit statuses_. Accept it under GitHub → Settings → Applications → Installed GitHub Apps → your Hotfix app → **Review request**. Until you do, PRs are marked "Untested" and Merge is still offered.
+That's it: the next real error gets a diagnosis. About five minutes.
 
-## Connecting sources
+> Vercel and Sentry have to reach your instance, so for those put it on a small VPS, Railway or Fly, or use a tunnel such as `cloudflared`. The CLI, the Docker pipe and Telegram buttons all work on localhost.
 
-Each project has a secret ingest key. Every URL below is available, ready to copy, in **Project → Connect**.
+## Send it your errors
 
-| Source           | Endpoint                           | Notes                                                                                                    |
-| ---------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Vercel log drain | `POST /api/v1/ingest/<key>/vercel` | Optional `x-vercel-verify` token and HMAC-SHA1 signature check                                           |
-| Sentry           | `POST /api/v1/ingest/<key>/sentry` | Internal integration webhook; optional `sentry-hook-signature` check                                     |
-| JSON events      | `POST /api/v1/ingest/<key>/events` | `{ message, stack?, errorType?, level?, environment?, release?, service?, url?, context? }`, or an array. Add `route`, `method`, `status` and `durationMs` to track error rates and latency; successful requests with `level: "info"` are counted, not stored |
-| Raw text logs    | `POST /api/v1/ingest/<key>/text`   | Any log blob; Hotfix extracts the stack traces                                                           |
-| CLI              | `npx hotfix run -- <cmd>`          | See below                                                                                                |
+Every project has its own ingest key. **Project → Connect** shows each URL ready to copy.
 
-### CLI
+| Source           | Endpoint                           | Notes                                                                                        |
+| ---------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| Vercel log drain | `POST /api/v1/ingest/<key>/vercel` | Optional `x-vercel-verify` token and signature check. Also feeds request counts and latency. |
+| Sentry           | `POST /api/v1/ingest/<key>/sentry` | Internal integration webhook, optional signature check                                       |
+| JSON             | `POST /api/v1/ingest/<key>/events` | One event or an array (fields below)                                                         |
+| Raw logs         | `POST /api/v1/ingest/<key>/text`   | Any log text. Hotfix finds the stack traces.                                                 |
+| CLI              | `npx hotfix run -- <cmd>`          | Wraps a command and reports its crashes                                                      |
+
+A JSON event needs only `message`. Add `stack`, `errorType`, `level`, `environment`, `release`, `service`, `url` or `context` when you have them. To track error rates and latency per route, also send `route`, `method`, `status` and `durationMs`. Requests that succeed are counted, not stored.
+
+**The CLI**
 
 ```bash
 npx hotfix init --url https://hotfix.example.com --key hf_xxx   # writes a git-ignored .hotfixrc
-npx hotfix run -- npm run dev                                    # report crashes
-npx hotfix run --fix-with claude -- npm run dev                  # …and let Claude Code fix them
+npx hotfix run -- npm run dev                                    # report crashes from any command
+npx hotfix run --fix-with claude -- npm run dev                  # and hand each one to Claude Code
 docker logs -f api 2>&1 | npx hotfix pipe --service api          # any log stream
-npx hotfix test                                                  # send a sample error
+npx hotfix fix HF-012 --agent codex                              # hand an incident to Codex
 ```
 
-**Deploys.** Send `release` (a git SHA works best) with your events. The first time a new release shows up counts as a deploy, and problems that start within 30 minutes of it are linked to its commits.
+## Notifications
 
-> Vercel and Sentry need to reach your instance, so deploy it somewhere public (a small VPS, Railway or Fly) or use a tunnel. The CLI, Docker pipe and Telegram buttons all work on localhost.
+| Channel       | What you get                                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Telegram**  | A message per incident with Merge, Dismiss and Resolve buttons. Works on localhost: Hotfix polls Telegram, so no public URL is needed. |
+| **Slack**     | The same buttons, through your own Slack app. Clicks are checked against your signing secret and a user allowlist.                     |
+| **Discord**   | The message plus signed links that open a confirm page.                                                                                |
+| **PagerDuty** | Incidents open and resolve with the Hotfix incident.                                                                                   |
+| **Webhook**   | A signed JSON POST to any URL.                                                                                                         |
+
+## How it fits together
+
+```text
+your app      Vercel · Sentry · CLI · Docker logs · any HTTP
+                │
+                ▼  POST /api/v1/ingest/<key>/...
+web  :3000    Next.js dashboard. Proxies /api/* to the API, so there's no CORS setup.
+api  :4000    Express on Bun: ingest, incidents, settings, Slack and action endpoints
+worker        jobs from a Postgres queue: diagnose, patch, open PR, watch CI,
+              detect spikes, notify, verify fixes
+postgres      everything Hotfix stores
+                │
+                ▼
+              GitHub (your repos) · your model provider · your chat apps
+```
+
+- **The web app** (Next.js 16, shadcn/ui, TanStack Query) is the dashboard: incidents, evidence, diffs, CI status, route charts, a chat about each incident, and settings.
+- **The API** (Bun and Express 5) takes in events, groups them, and serves the dashboard. It never runs code from your repo.
+- **The worker** runs jobs from a Postgres queue (`FOR UPDATE SKIP LOCKED`, with retries). By default it runs inside the API process; `docker compose` runs it as its own container.
+- **The CLI** is a single Node file for `npx`.
+
+## What leaves your server
+
+| What                                                                  | Where it goes                                                                             |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The files involved in an incident, its stack trace and recent commits | The model provider you chose, and nothing else. A local model keeps them on your machine. |
+| Patches                                                               | Your repo, as a branch and a PR, through the GitHub App                                   |
+| Incident summaries and buttons                                        | The chat apps you connected                                                               |
+| The repo at the PR's commit                                           | Your E2B sandbox, only if you turned sandbox checks on                                    |
+| Anything else                                                         | Nowhere. There's no telemetry and no Hotfix cloud.                                        |
+
+Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256-GCM) with your `ENCRYPTION_KEY`.
+
+## Security
+
+- **GitHub access is narrow.** The GitHub App sees only the repos you install it on, uses 1-hour tokens, writes only to `hotfix/*` branches, and has no permission to change GitHub Actions workflows. CI access is read-only. Branch protection still applies to every merge.
+- **Patches are checked before they're pushed.** Every changed file is parsed. Edits to manifests, lockfiles, CI, Dockerfiles, build config and `.env*` are rejected. Patches that add network calls, process execution, env access or file writes wait for a person.
+- **The model is not trusted.** Log lines, CI output and commit messages go into prompts marked as untrusted data, and the model's evidence is checked in code before it's shown.
+- **People merge, not Hotfix.** Merge always takes a click. Signed action links expire after 7 days and open a confirm page, so loading a link never changes anything.
+- **Sign-in is GitHub only.** No passwords. The first user owns the instance, and sign-ups are closed by default.
+- **Ingest is per project.** Each project has its own key, which you can rotate. Vercel and Sentry signatures can be required.
+- **Sandboxes get nothing secret.** The optional E2B sandbox receives only the repo archive. Its network is cut after install, and it is destroyed afterwards.
+
+Keep `ENCRYPTION_KEY` safe: without it the stored keys can't be read.
 
 ## Configuration
 
-| Variable                 | Default                 | Description                                                                       |
-| ------------------------ | ----------------------- | --------------------------------------------------------------------------------- |
-| `DATABASE_URL`           | –                       | Postgres connection string                                                        |
-| `ENCRYPTION_KEY`         | –                       | **Required.** 32+ chars; encrypts BYOK keys, the GitHub App and channel configs  |
-| `SESSION_SECRET`         | –                       | **Required.** 32+ chars; signs sessions and action links                          |
-| `APP_URL`                | `http://localhost:3000` | Public URL of the web app (links in PRs and notifications, GitHub callbacks)      |
-| `ALLOW_SIGNUP`           | `false`                 | Let other GitHub users create workspaces. The first sign-in always works          |
-| `GITHUB_APP_*`           | –                       | `_ID`, `_SLUG`, `_PRIVATE_KEY` plus `GITHUB_CLIENT_ID`/`_SECRET` for an existing app |
-| `TRUST_PROXY`            | `false`                 | Set when a reverse proxy sets `X-Forwarded-For`; otherwise clients could fake IPs |
-| `RUN_WORKER_IN_PROCESS`  | `true`                  | Run the job worker inside the API process (compose runs it separately)            |
-| `WORKER_CONCURRENCY`     | `2`                     | Parallel jobs per worker                                                          |
-| `FIX_GRACE_MINUTES`      | `10`                    | Errors this soon after a merge are ignored (the deploy may still be rolling out)  |
-| `FIX_VERIFY_MINUTES`     | `60`                    | No errors for this long after a merge → the fix is verified                       |
-| `API_INTERNAL_URL`       | `http://localhost:4000` | Where the web server proxies `/api/*`. Baked in at build time                     |
-| `LOG_LEVEL`              | `info`                  | `debug` · `info` · `warn` · `error`                                               |
+Most settings live in the app. These are for the server:
 
-## Local development
+| Variable                | Default                 | What it does                                                                                                   |
+| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`          |                         | Postgres connection string                                                                                     |
+| `ENCRYPTION_KEY`        |                         | **Required.** 32+ characters. Encrypts stored keys and tokens.                                                 |
+| `SESSION_SECRET`        |                         | **Required.** 32+ characters. Signs sessions and action links.                                                 |
+| `APP_URL`               | `http://localhost:3000` | Public address, used in PRs, messages and GitHub callbacks                                                     |
+| `ALLOW_SIGNUP`          | `false`                 | Let other GitHub users create their own workspaces                                                             |
+| `GITHUB_APP_*`          |                         | Use an existing GitHub App: `_ID`, `_SLUG`, `_PRIVATE_KEY`, plus `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` |
+| `TRUST_PROXY`           | `false`                 | Set when a reverse proxy sets `X-Forwarded-For`                                                                |
+| `RUN_WORKER_IN_PROCESS` | `true`                  | Run jobs inside the API process                                                                                |
+| `WORKER_CONCURRENCY`    | `2`                     | Jobs at once per worker                                                                                        |
+| `FIX_GRACE_MINUTES`     | `10`                    | Errors this soon after a merge are ignored while the deploy rolls out                                          |
+| `FIX_VERIFY_MINUTES`    | `60`                    | Quiet for this long after a merge means the fix is verified                                                    |
+| `API_INTERNAL_URL`      | `http://localhost:4000` | Where the web app sends `/api/*`. Set at build time.                                                           |
+| `LOG_LEVEL`             | `info`                  | `debug`, `info`, `warn` or `error`                                                                             |
 
-Requires [Bun](https://bun.sh) 1.4+ and Docker (for Postgres).
+## Run from source
+
+You need [Bun](https://bun.sh) 1.4+ and Docker for Postgres.
 
 ```bash
 bun install
-cp .env.example .env            # then set ENCRYPTION_KEY and SESSION_SECRET
-docker compose -f docker-compose.dev.yml up -d    # Postgres on :5434
-bun run db:migrate              # apply migrations + generate the Prisma client
-SEED_EMAIL=you@example.com bun run db:seed   # optional demo data for your GitHub email
-bun run dev                     # web on :3000, api on :4000 (worker runs in-process)
+cp .env.example .env                               # then set ENCRYPTION_KEY and SESSION_SECRET
+docker compose -f docker-compose.dev.yml up -d     # Postgres on :5434
+bun run db:migrate                                 # migrations and the Prisma client
+bun run dev                                        # web on :3000, API on :4000
 ```
 
-| Command                           | What it does                           |
-| --------------------------------- | -------------------------------------- |
-| `bun run dev`                     | Run all apps in watch mode (Turborepo) |
-| `bun run typecheck`               | Type-check every workspace             |
-| `bun run test`                    | Run the unit tests (Bun test runner)   |
-| `bun run lint` / `bun run format` | Biome                                  |
-| `bun run build`                   | Production builds                      |
-
-## Architecture
-
+```bash
+bun run typecheck      # every workspace
+bun run test           # unit tests
+bun run lint           # Biome (bun run format to fix)
+bun run build          # production builds
+SEED_EMAIL=you@example.com bun run db:seed   # demo data for your GitHub email
 ```
+
+```text
 apps/
-  web/        Next.js 16 (App Router, Cache Components) · shadcn/ui · TanStack Query · zustand
-              src/modules/<feature>/{components,hooks}   ← module-driven UI
-  api/        Bun + Express 5 · module-driven REST API + Postgres-backed job worker
-              src/modules/<feature>/{*.routes,*.service,*.jobs}.ts
-  cli/        `hotfix` CLI, bundled to one Node-compatible file for npx
+  web/        the dashboard (Next.js 16), one folder per feature in src/modules
+  api/        the API and the worker (Bun, Express 5), one folder per feature in src/modules:
+              ingest, incidents, analysis, fixes, metrics, deploys, sandbox, notifications, ...
+  cli/        the hotfix CLI
 packages/
-  db/         Prisma 7 schema, migrations, pg driver adapter client, demo seed
-  shared/     zod schemas, DTO types, log parsing, fingerprinting, path mapping, patching
-  tsconfig/   shared TypeScript configs
+  db/         Prisma 7 schema, migrations and the demo seed
+  shared/     schemas, types, log parsing, fingerprints, route and patch helpers
+  tsconfig/   shared TypeScript config
 ```
 
-**API modules:** `auth` (Better Auth, GitHub sign-in) · `github` (GitHub App, installation tokens) · `projects` · `ingest` · `incidents` (incl. chat and agent hand-off) · `analysis` (context builder, prompt, evidence checks, syntax check, validate-and-repair loop) · `llm` (Anthropic + OpenAI-compatible providers) · `fixes` (branch/commit/PR, CI watch and repair, merge, post-merge verification) · `metrics` (per-route request counts, spike and slowdown detector) · `deploys` · `sandbox` (optional E2B checks) · `notifications` (Telegram poller, Slack app, Discord, PagerDuty, webhooks) · `actions` (signed one-click links) · `settings` (BYOK) · `stats` · `jobs` (`FOR UPDATE SKIP LOCKED` queue with retries).
+## FAQ
 
-**Request flow:** the browser talks only to Next.js. `/api/*` is rewritten to the Express API, so cookies are first-party and there's no CORS setup.
+<details>
+<summary><b>Will it merge things on its own?</b></summary>
+<br>
+No. Hotfix opens pull requests and waits for CI. A person always presses Merge, and your branch protection rules still apply.
+</details>
 
-## Security notes
+<details>
+<summary><b>What if the diagnosis is wrong?</b></summary>
+<br>
+You'll usually see it: each claim shows its evidence, and anything Hotfix couldn't check against your code is marked. Diagnoses without verified evidence are capped at 50% confidence and don't open a PR on their own. Press <b>Re-analyze</b>, ask a question in the incident chat, or hand it to your coding agent with <b>Hand off</b>.
+</details>
 
-- Sign-in is GitHub only (no passwords). The first user owns the instance; sign-ups are closed by default.
-- Hotfix works through a GitHub App installed on the repos you pick. It uses 1-hour installation tokens, can only write to `hotfix/*` branches, and has no permission to touch GitHub Actions workflows. CI access is read-only. Branch protection and required checks on your base branch still apply to merges.
-- Patches are applied and parsed by Hotfix before anything is pushed; edits to manifests, lockfiles, CI, Dockerfiles, build configs and `.env*` are rejected, and patches that add network calls, process execution, env access or file writes wait for a human. Nothing from your repo is executed on the Hotfix server.
-- Log lines, CI output and commit messages are treated as untrusted data in prompts, and the model's evidence is checked in code, not taken on trust.
-- BYOK keys, the GitHub App credentials and channel configs are encrypted with AES-256-GCM. Keep `ENCRYPTION_KEY` safe; losing it makes the stored secrets unreadable.
-- Ingest keys are per project and can be rotated. Vercel and Sentry signatures can be enforced per project; Slack button clicks are verified with your signing secret and limited to an allowlist, as are Telegram group taps.
-- Action links are HMAC-signed, expire after 7 days, and open a confirmation page (no state change on GET).
-- The optional E2B sandbox gets only the repo archive at the PR's commit: no Hotfix secrets or tokens. The network is cut after install and the VM is destroyed afterwards.
-- Code is sent only to the model provider you configure, and only the files involved in the incident.
+<details>
+<summary><b>Which models work?</b></summary>
+<br>
+Anthropic, OpenAI, OpenRouter, and anything with an OpenAI-compatible API, including Ollama, LM Studio and vLLM. Strong coding models give the best fixes. With a local model your code never leaves your machine.
+</details>
+
+<details>
+<summary><b>What does it cost?</b></summary>
+<br>
+Hotfix is free. You pay your model provider for the tokens it uses, and the dashboard shows how many each month. One diagnosis and patch is usually a few thousand tokens.
+</details>
+
+<details>
+<summary><b>Do I need Vercel or Sentry?</b></summary>
+<br>
+No. Anything that can POST JSON works, and the CLI wraps any command or log stream. Vercel log drains also give Hotfix request counts and latency, which it needs for spike and slowdown alerts. Other sources can send the same numbers as JSON.
+</details>
+
+<details>
+<summary><b>My repo has no CI. Can I still use it?</b></summary>
+<br>
+Yes. PRs are marked untested, and Merge is still offered. To test them first, add your own install, build and test commands under the project's sandbox settings, and Hotfix runs them in E2B before it asks you to merge.
+</details>
 
 ## Roadmap
 
-- [ ] Vercel deployment webhooks (exact deploy times and commits)
-- [ ] Per-project model overrides and monthly token budgets
-- [ ] Source map support for minified browser stacks
+- [ ] Vercel deploy webhooks, for exact deploy times and commits
+- [ ] Model choice and a monthly token budget per project
+- [ ] Source maps for minified browser stack traces
 - [ ] GitLab and Bitbucket
 
 ## License
 
-[MIT](./LICENSE)
+MIT. See [LICENSE](LICENSE).
