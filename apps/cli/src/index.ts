@@ -9,7 +9,7 @@ import { test } from "./commands/test";
 import { c, fail } from "./ui";
 
 const HELP = `
-${c.mint("hotfix")} — catch crashes, report them, let your coding agent fix them
+${c.mint("hotfix")}: catch crashes, report them, let your coding agent fix them
 
 ${c.bold("Usage")}
   hotfix init [--url <hotfix-url>] [--key <ingest-key>]   save config to .hotfixrc

@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDashes } from "@hotfix/shared";
 import { CheckCircleIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -13,11 +14,11 @@ import { SeverityBadge, StageBadge } from "@/modules/incidents/components/badges
 import { useActionLink, useExecuteAction } from "../hooks/use-action";
 
 const COPY = {
-  merge: { verb: "Merge pull request", done: "Merged — incident resolved." },
+  merge: { verb: "Merge pull request", done: "Merged. The incident is resolved." },
   dismiss: { verb: "Dismiss patch", done: "Patch dismissed." },
   open_pr: {
     verb: "Open pull request",
-    done: "Opening the pull request — check back in a few seconds.",
+    done: "Opening the pull request. Check back in a few seconds.",
   },
   resolve: { verb: "Mark resolved", done: "Incident resolved." },
 } as const;
@@ -55,7 +56,7 @@ export function ActionConfirm() {
               <SeverityBadge severity={action.incident.severity} />
               <StageBadge stage={action.incident.stage} />
             </div>
-            <h1 className="t-20 mt-3 font-medium">{action.incident.title}</h1>
+            <h1 className="t-20 mt-3 font-medium">{plainDashes(action.incident.title)}</h1>
             <p className="mt-1 font-mono text-xs text-faint">
               {action.incident.projectName} · {action.incident.occurrences} events
             </p>

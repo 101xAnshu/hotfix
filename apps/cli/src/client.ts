@@ -14,7 +14,7 @@ export class HotfixClient {
   async verify(): Promise<{ name: string; repo: string }> {
     const res = await fetch(this.endpoint(), { signal: AbortSignal.timeout(10_000) });
     if (res.status === 404)
-      throw new Error("Unknown ingest key — copy it from the project's Connect tab");
+      throw new Error("Unknown ingest key. Copy it from the project's Connect tab.");
     if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
     const body = (await res.json()) as { project: { name: string; repo: string } };
     return body.project;

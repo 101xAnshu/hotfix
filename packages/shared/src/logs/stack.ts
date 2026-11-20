@@ -81,7 +81,7 @@ export function parseStack(stack: string): StackFrame[] {
   return isPython ? frames.reverse() : frames;
 }
 
-/** The frame most likely to be "your code" — first in-app frame, else first frame. */
+/** The frame most likely to be "your code": first in-app frame, else first frame. */
 export function topFrame(frames: StackFrame[]): StackFrame | undefined {
   return frames.find((f) => f.inApp) ?? frames[0];
 }

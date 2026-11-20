@@ -48,7 +48,7 @@ export function resolveConfig(
 export function writeRc(dir: string, config: HotfixConfig): string {
   const path = join(dir, RC_FILE);
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  // The ingest key is a secret — keep it out of git.
+  // The ingest key is a secret: keep it out of git.
   const gitignore = join(dir, ".gitignore");
   if (existsSync(gitignore)) {
     const content = readFileSync(gitignore, "utf8");

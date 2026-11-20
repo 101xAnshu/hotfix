@@ -4,7 +4,7 @@ import { resolveConfig } from "../config";
 import { c, fail, say, warn } from "../ui";
 import { LogWatcher, lineSplitter } from "../watcher";
 
-/** `docker logs -f api | hotfix pipe` — passes input through and reports errors it sees. */
+/** `docker logs -f api | hotfix pipe`: passes input through and reports errors it sees. */
 export async function pipe(args: ParsedArgs) {
   const cfg = resolveConfig({
     url: str(args.flags, "url"),
@@ -12,7 +12,7 @@ export async function pipe(args: ParsedArgs) {
     env: str(args.flags, "env"),
   });
   if (!cfg.url || !cfg.key)
-    fail(`Missing config — run ${c.cyan("npx hotfix-cli init")} or pass --url and --key`);
+    fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} or pass --url and --key.`);
   if (process.stdin.isTTY)
     fail("Pipe logs into this command, e.g. docker logs -f api 2>&1 | npx hotfix-cli pipe");
 

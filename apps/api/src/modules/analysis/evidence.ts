@@ -43,7 +43,7 @@ function quoted(excerpt: string, haystack: string): boolean {
 
 /** "src/a.ts:9-11", "src/a.ts:9", "src/a.ts#L9-L11" → { path, start, end }. */
 export function parseFileRef(ref: string): { path: string; start: number; end: number } | null {
-  const m = /^(.+?)(?::|#L)(\d+)(?:\s*[-–]\s*L?(\d+))?$/.exec(ref.trim());
+  const m = /^(.+?)(?::|#L)(\d+)(?:\s*[-\u2013]\s*L?(\d+))?$/.exec(ref.trim());
   if (!m?.[1] || !m[2]) return null;
   const start = Number(m[2]);
   const end = m[3] ? Number(m[3]) : start;

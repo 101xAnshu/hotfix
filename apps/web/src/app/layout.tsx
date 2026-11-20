@@ -10,13 +10,13 @@ const geistPixel = Geist_Pixel({ variable: "--font-geist-pixel", subsets: ["lati
 
 export const metadata: Metadata = {
   title: {
-    default: "Hotfix — self-healing production, open source",
+    default: "Hotfix: self-healing production, open source",
     template: "%s · Hotfix",
   },
   description:
     "Hotfix watches your production errors, finds the root cause in your code, and opens a pull request with the fix. You tap merge from your phone. Open source, bring your own key.",
   openGraph: {
-    title: "Hotfix — your prod breaks, a PR shows up",
+    title: "Hotfix: your prod breaks, a PR shows up",
     description:
       "Open-source AI on-call engineer. Logs → root cause → fix PR → one-tap merge. BYOK.",
     type: "website",

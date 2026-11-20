@@ -31,3 +31,31 @@ export function slugify(text: string): string {
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+// Built from code points so the source itself stays free of the characters it removes.
+const EM_DASH = String.fromCodePoint(0x2014);
+const EN_DASH = String.fromCodePoint(0x2013);
+const D = `[${EN_DASH}${EM_DASH}]`;
+const RANGE = new RegExp(`(\\d)\\s*${D}\\s*(\\d)`, "g");
+const LINE_START = new RegExp(`^[ \\t]*${D}[ \\t]*`, "gm");
+const LINE_END = new RegExp(`[ \\t]*${D}[ \\t]*$`, "gm");
+const INNER = new RegExp(`[ \\t]*${D}+[ \\t]*`, "g");
+
+/**
+ * House style: no em or en dashes in anything Hotfix shows, including model output.
+ * Number ranges ("3 to 5" written with a dash) become "3-5"; every other dash becomes a
+ * comma, or nothing at the start or end of a line. Only for prose: never run this over code.
+ */
+export function plainDashes(text: string): string {
+  if (!text.includes(EM_DASH) && !text.includes(EN_DASH)) return text;
+  return (
+    text
+      .replace(RANGE, "$1-$2")
+      .replace(LINE_START, "")
+      .replace(LINE_END, "")
+      .replace(INNER, ", ")
+      // tidy what that can leave behind: ", ," / ", ." / "(, "
+      .replace(/,\s*([,.;:!?)])/g, "$1")
+      .replace(/\(\s*,\s*/g, "(")
+  );
+}

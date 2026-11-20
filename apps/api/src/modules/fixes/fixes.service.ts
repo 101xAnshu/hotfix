@@ -210,7 +210,7 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
   try {
     const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
     if (pr.merged) {
-      // Merged on GitHub already — just sync state.
+      // Merged on GitHub already: just sync state.
     } else if (pr.state === "closed") {
       throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
     } else {

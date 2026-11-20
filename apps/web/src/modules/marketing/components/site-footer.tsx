@@ -42,7 +42,7 @@ export function Ground() {
   const cells: { x: number; y: number; c: string }[] = [];
   const ores = ["#ff5a47", "#ffb53a", "#33e29a", "#8fd0ff"];
   for (let x = 0; x < COLS; x++) {
-    // ragged surface: 0–1 cells of air above the turf
+    // ragged surface: zero or one cell of air above the turf
     const lift = r() < 0.35 ? 1 : 0;
     for (let y = lift; y < ROWS; y++) {
       let c: string;

@@ -12,7 +12,7 @@ import { c, fail, say } from "../ui";
 export async function fix(args: ParsedArgs) {
   const ref = args.positionals[0] ?? "latest";
   const cfg = resolveConfig({ url: str(args.flags, "url"), key: str(args.flags, "key") });
-  if (!cfg.url || !cfg.key) fail(`Missing config — run ${c.cyan("npx hotfix-cli init")} first`);
+  if (!cfg.url || !cfg.key) fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} first.`);
 
   const { shortId, prompt } = await new HotfixClient(cfg.url, cfg.key)
     .agentPrompt(ref)

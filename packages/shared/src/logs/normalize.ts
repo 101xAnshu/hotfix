@@ -173,7 +173,7 @@ function statusOf(log: VercelLog): number | null {
 
 export function normalizeVercel(body: unknown): NormalizedEvent[] {
   const logs = parseVercelBody(body).filter((l) => l && typeof l === "object" && isErrorish(l));
-  // A single request's stack trace may be split across log lines — stitch them per request.
+  // A single request's stack trace may be split across log lines, so stitch them per request.
   const groups = new Map<string, VercelLog[]>();
   for (const log of logs) {
     const key = log.requestId ?? log.deploymentId ?? log.id ?? "_";

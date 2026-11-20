@@ -183,7 +183,7 @@ export const genericIngestSchema = z.union([
   z.object({ events: z.array(genericEventSchema).max(500) }),
 ]);
 
-/** Raw text logs (e.g. `docker logs`, `vercel logs`) — Hotfix extracts the errors. */
+/** Raw text logs (e.g. `docker logs`, `vercel logs`); Hotfix extracts the errors. */
 export const textIngestSchema = z.object({
   text: z.string().min(1).max(1_000_000),
   environment: z.string().max(60).optional(),

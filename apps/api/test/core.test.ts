@@ -829,3 +829,51 @@ describe("sandbox checks (optional E2B)", () => {
     expect(await runSandboxChecks(fix("bun test"), gh)).toBeNull();
   });
 });
+
+describe("house style: no em or en dashes", async () => {
+  const { plainDashes } = await import("@hotfix/shared");
+  const { cleanAnswer, cleanDiagnosis, STYLE_RULE } = await import("../src/modules/llm");
+  const EM = String.fromCodePoint(0x2014);
+  const EN = String.fromCodePoint(0x2013);
+
+  test("prose dashes become commas, number ranges become hyphens", () => {
+    expect(plainDashes(`Merged ${EM} incident resolved.`)).toBe("Merged, incident resolved.");
+    expect(plainDashes(`word${EM}word`)).toBe("word, word");
+    expect(plainDashes(`X ${EM} a thing ${EM} Y.`)).toBe("X, a thing, Y.");
+    expect(plainDashes(`retry in 3${EN}5 minutes`)).toBe("retry in 3-5 minutes");
+    expect(plainDashes(`${EM} leading and trailing ${EM}`)).toBe("leading and trailing");
+    expect(plainDashes("untouched")).toBe("untouched");
+  });
+
+  test("answers keep code verbatim", () => {
+    const text = `It fails ${EM} see \`a ${EM} b\`:\n\`\`\`ts\nconst s = "x ${EM} y";\n\`\`\``;
+    const out = cleanAnswer(text);
+    expect(out.startsWith("It fails, see")).toBe(true);
+    expect(out).toContain(`\`a ${EM} b\``);
+    expect(out).toContain(`const s = "x ${EM} y";`);
+  });
+
+  test("diagnoses clean prose but never patches or verbatim excerpts", () => {
+    const d = cleanDiagnosis({
+      title: `Crash ${EM} cart`,
+      summary: `A ${EM} B`,
+      rootCause: "ok",
+      severity: "high",
+      confidence: 0.9,
+      category: "logic",
+      suspectCommit: null,
+      fix: {
+        explanation: `Guard ${EM} return 0`,
+        edits: [{ path: "a.ts", search: `"${EM}"`, replace: `"${EM}!"` }],
+      },
+      manualSteps: [`Restart ${EM} then check`],
+      evidence: [{ claim: `C ${EM} D`, kind: "file", ref: "a.ts:1-2", excerpt: `x ${EM} y` }],
+    } as never);
+    expect(
+      JSON.stringify([d.title, d.summary, d.fix?.explanation, d.manualSteps, d.evidence[0]?.claim]),
+    ).not.toContain(EM);
+    expect(JSON.stringify(d.fix?.edits)).toContain(EM);
+    expect(d.evidence[0]?.excerpt).toBe(`x ${EM} y`);
+    expect(STYLE_RULE).not.toContain(EM);
+  });
+});

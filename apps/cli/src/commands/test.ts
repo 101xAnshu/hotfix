@@ -8,14 +8,14 @@ const SAMPLE = `TypeError: Cannot read properties of undefined (reading 'email')
     at getUser (/app/src/lib/auth.ts:42:18)
     at async DashboardPage (/app/src/app/dashboard/page.tsx:12:16)`;
 
-/** `hotfix test` — sends a sample error so you can watch the pipeline end to end. */
+/** `hotfix test`: sends a sample error so you can watch the pipeline end to end. */
 export async function test(args: ParsedArgs) {
   const cfg = resolveConfig({
     url: str(args.flags, "url"),
     key: str(args.flags, "key"),
     env: str(args.flags, "env"),
   });
-  if (!cfg.url || !cfg.key) fail(`Missing config — run ${c.cyan("npx hotfix-cli init")} first`);
+  if (!cfg.url || !cfg.key) fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} first.`);
   const [err] = extractErrors(SAMPLE);
   const res = await new HotfixClient(cfg.url, cfg.key)
     .report(err!, { environment: "test", command: "hotfix test" })

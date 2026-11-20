@@ -189,7 +189,7 @@ export class GithubClient {
         sha: commit.data.sha,
       });
     } catch (err) {
-      // Branch exists from a previous attempt — move it.
+      // Branch exists from a previous attempt: move it.
       if ((err as { status?: number }).status !== 422) throw err;
       await this.octokit.git.updateRef({
         owner,

@@ -20,7 +20,7 @@ interface Update {
 
 /**
  * Long-polls Telegram for button presses (Merge / Dismiss / Open PR / Resolve).
- * Polling instead of webhooks means it works on localhost and behind NAT — no tunnel needed.
+ * Polling instead of webhooks means it works on localhost and behind NAT, with no tunnel needed.
  */
 export function startTelegramPoller(): () => void {
   const pollers = new Map<string, AbortController>(); // botToken → controller

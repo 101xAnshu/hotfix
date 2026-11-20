@@ -99,7 +99,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
   }
 
   async diagnose(req: DiagnoseRequest): Promise<DiagnoseResult> {
-    // Not every OpenAI-compatible server supports strict JSON schema — degrade gracefully.
+    // Not every OpenAI-compatible server supports strict JSON schema, so degrade gracefully.
     const modes: ("schema" | "json" | "text")[] = ["schema", "json", "text"];
     let lastError: unknown;
     for (const mode of modes) {
@@ -120,7 +120,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
           err instanceof OpenAI.UnprocessableEntityError
         ) {
           lastError = err;
-          continue; // response_format probably unsupported — try the next mode
+          continue; // response_format probably unsupported; try the next mode
         }
         throw err;
       }

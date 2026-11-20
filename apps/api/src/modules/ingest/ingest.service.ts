@@ -123,7 +123,7 @@ async function upsertIncident(
     });
     return { incident, isNew: true, regressed: false };
   } catch (err) {
-    // Two requests raced to create the same incident — fall back to the update path.
+    // Two requests raced to create the same incident; fall back to the update path.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       return upsertIncident(project, event, fp);
     }

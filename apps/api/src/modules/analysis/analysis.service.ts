@@ -139,7 +139,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     await failAnalysis(
       analysis.id,
       incidentId,
-      "No AI provider configured — add your API key in Settings → AI provider.",
+      "No AI provider configured. Add your API key in Settings → AI provider.",
       started,
     );
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "idle" } });
@@ -150,7 +150,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   await prisma.incident.update({ where: { id: incidentId }, data: { stage: "analyzing" } });
   await logActivity(incidentId, "analysis.started", `Analyzing with ${secrets.llm.model}`);
 
-  // 1. Repository context (optional — works with just the stack trace too).
+  // 1. Repository context (optional: works with just the stack trace too).
   const gh = project.githubInstallationId
     ? await githubForProject(project).catch((err) => {
         logger.warn("github access failed", { incidentId, err });

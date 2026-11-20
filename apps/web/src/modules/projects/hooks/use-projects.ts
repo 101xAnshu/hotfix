@@ -54,7 +54,7 @@ export function useRotateIngestKey(id: string) {
       api.post<{ project: ProjectDTO }>(`/projects/${id}/rotate-key`).then((r) => r.project),
     onSuccess: (project) => {
       qc.setQueryData(qk.project(id), project);
-      toast.success("Ingest key rotated — update your log drains");
+      toast.success("Ingest key rotated. Update your log drains.");
     },
   });
 }

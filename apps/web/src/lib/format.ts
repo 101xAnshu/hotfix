@@ -8,7 +8,7 @@ export function timeAgo(iso: string | null | undefined): string {
 }
 
 export function formatDuration(minutes: number | null | undefined): string {
-  if (minutes == null) return "—";
+  if (minutes == null) return "n/a";
   if (minutes < 60) return `${minutes}m`;
   const h = Math.floor(minutes / 60);
   if (h < 48) return `${h}h ${minutes % 60}m`;
@@ -20,5 +20,5 @@ export function compactNumber(n: number): string {
 }
 
 export function percent(value: number | null | undefined): string {
-  return value == null ? "—" : `${Math.round(value * 100)}%`;
+  return value == null ? "n/a" : `${Math.round(value * 100)}%`;
 }

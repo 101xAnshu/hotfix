@@ -103,11 +103,11 @@ export type Box = {
   d: number;
   h: number;
   m: Material;
-  /** 0–1: how far the drip pixels reach down the sides. */
+  /** 0 to 1: how far the drip pixels reach down the sides. */
   drip?: number;
-  /** 0–1: density of top-face specks. */
+  /** 0 to 1: density of top-face specks. */
   speck?: number;
-  /** 0–1: density of side-face texture pixels. Defaults to a light grain when the material has one. */
+  /** 0 to 1: density of side-face texture pixels. Defaults to a light grain when the material has one. */
   grain?: number;
   /** Optional label printed flat on the top face, along the x axis. */
   label?: string;

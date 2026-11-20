@@ -204,7 +204,7 @@ const SCENARIOS: Scenario[] = [
       summary:
         "The API can't reach Redis, so rate limiting and sessions are failing for every request.",
       rootCause:
-        "This is environmental: nothing in the repo changed recently around Redis. The host `10.0.3.12` refuses connections — the instance is down or was replaced with a new IP.",
+        "This is environmental: nothing in the repo changed recently around Redis. The host `10.0.3.12` refuses connections: the instance is down or was replaced with a new IP.",
       category: "infrastructure",
       confidence: 0.78,
       manualSteps: [
@@ -239,7 +239,7 @@ const SCENARIOS: Scenario[] = [
       rootCause: "",
       category: "",
       confidence: 0,
-      failed: "Anthropic rate limit hit — retried 3 times. Click Re-analyze to try again.",
+      failed: "Anthropic rate limit hit after 3 retries. Click Re-analyze to try again.",
     },
   },
   {
@@ -510,7 +510,7 @@ async function main() {
 
   await prisma.workspace.update({ where: { id: workspace.id }, data: { incidentSeq: seq } });
   console.log(
-    `✓ Seeded demo workspace — sign in with the GitHub account whose email is ${DEMO_EMAIL}`,
+    `✓ Seeded demo workspace. Sign in with the GitHub account whose email is ${DEMO_EMAIL}`,
   );
 }
 

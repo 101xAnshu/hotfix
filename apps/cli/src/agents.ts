@@ -31,7 +31,7 @@ export function buildFixPrompt(err: DetectedError, command: string, incidentUrl?
     "Find the root cause and apply the smallest correct fix directly in the code.",
     "- Fix it where the bad state originates; don't just swallow the error.",
     "- No refactors, renames or formatting changes. Don't add dependencies.",
-    "- If the cause is environmental (missing env var, service down), don't change code — explain what to do instead.",
+    "- If the cause is environmental (missing env var, service down), don't change code; explain what to do instead.",
     "Finish with a one-sentence summary of what you changed.",
   ].join("\n");
 }
@@ -74,8 +74,7 @@ export function runAgentFix(agent: AgentName, prompt: string): Promise<number> {
       resolve(1);
     });
     child.on("close", (code) => {
-      if (code === 0)
-        say(c.green(`${agent} finished — your dev server should pick up the change.`));
+      if (code === 0) say(c.green(`${agent} finished. Your dev server should pick up the change.`));
       else warn(`${agent} exited with code ${code}`);
       resolve(code ?? 1);
     });

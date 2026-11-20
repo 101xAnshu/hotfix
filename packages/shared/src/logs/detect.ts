@@ -74,7 +74,7 @@ export class ErrorDetector {
         s.head.push(line);
         return;
       }
-      // Node prints `{ code: 'X', ... }` / "[cause]: ..." after frames — swallow indented continuation.
+      // Node prints `{ code: 'X', ... }` / "[cause]: ..." after frames; swallow indented continuation.
       if (s.frames.length > 0 && /^\s+(\[cause\]|\w+:|}|\{)/.test(line)) {
         s.frames.push(line);
         return;
