@@ -15,7 +15,7 @@ export async function test(args: ParsedArgs) {
     key: str(args.flags, "key"),
     env: str(args.flags, "env"),
   });
-  if (!cfg.url || !cfg.key) fail(`Missing config — run ${c.cyan("npx hotfix init")} first`);
+  if (!cfg.url || !cfg.key) fail(`Missing config — run ${c.cyan("npx hotfix-cli init")} first`);
   const [err] = extractErrors(SAMPLE);
   const res = await new HotfixClient(cfg.url, cfg.key)
     .report(err!, { environment: "test", command: "hotfix test" })

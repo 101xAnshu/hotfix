@@ -67,16 +67,16 @@ export function AgentHandoff({ incident }: { incident: IncidentDetailDTO }) {
           </TabsList>
           <TabsContent value="claude" className="grid gap-2 pt-3 text-sm text-muted-foreground">
             Run in the repository:
-            <Command value={`npx hotfix fix ${ref} --agent claude`} />
+            <Command value={`npx hotfix-cli fix ${ref} --agent claude`} />
           </TabsContent>
           <TabsContent value="codex" className="grid gap-2 pt-3 text-sm text-muted-foreground">
             Run in the repository:
-            <Command value={`npx hotfix fix ${ref} --agent codex`} />
+            <Command value={`npx hotfix-cli fix ${ref} --agent codex`} />
           </TabsContent>
           <TabsContent value="cursor" className="grid gap-2 pt-3 text-sm text-muted-foreground">
             Copy the brief below and paste it into Cursor's agent, Windsurf, Copilot or any other
             assistant. Or print it from the CLI:
-            <Command value={`npx hotfix fix ${ref} --print`} />
+            <Command value={`npx hotfix-cli fix ${ref} --print`} />
           </TabsContent>
         </Tabs>
         <div className="mt-2">

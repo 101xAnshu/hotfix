@@ -189,7 +189,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
           </p>
           <CodeBlock
             title="terminal"
-            code={`npx hotfix init --url ${origin} --key ${project.ingestKey}\n\n# then, in your app\nnpx hotfix run -- npm run dev\nnpx hotfix run --fix-with claude -- npm run dev`}
+            code={`npx hotfix-cli init --url ${origin} --key ${project.ingestKey}\n\n# then, in your app\nnpx hotfix-cli run -- npm run dev\nnpx hotfix-cli run --fix-with claude -- npm run dev`}
           />
         </TabsContent>
 
@@ -199,7 +199,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
           </p>
           <CodeBlock
             title="terminal"
-            code={`docker logs -f my-api 2>&1 | npx hotfix pipe --url ${origin} --key ${project.ingestKey}\nkubectl logs -f deploy/api | npx hotfix pipe\njournalctl -fu api | npx hotfix pipe`}
+            code={`docker logs -f my-api 2>&1 | npx hotfix-cli pipe --url ${origin} --key ${project.ingestKey}\nkubectl logs -f deploy/api | npx hotfix-cli pipe\njournalctl -fu api | npx hotfix-cli pipe`}
           />
         </TabsContent>
 

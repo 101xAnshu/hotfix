@@ -12,9 +12,9 @@ export async function pipe(args: ParsedArgs) {
     env: str(args.flags, "env"),
   });
   if (!cfg.url || !cfg.key)
-    fail(`Missing config — run ${c.cyan("npx hotfix init")} or pass --url and --key`);
+    fail(`Missing config — run ${c.cyan("npx hotfix-cli init")} or pass --url and --key`);
   if (process.stdin.isTTY)
-    fail("Pipe logs into this command, e.g. docker logs -f api 2>&1 | npx hotfix pipe");
+    fail("Pipe logs into this command, e.g. docker logs -f api 2>&1 | npx hotfix-cli pipe");
 
   const client = new HotfixClient(cfg.url, cfg.key);
   const quiet = args.flags.quiet === true;

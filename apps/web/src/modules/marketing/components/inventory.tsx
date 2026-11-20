@@ -40,22 +40,22 @@ alert     "a new issue is created"`,
     name: "Docker",
     kind: "Source",
     body: "Pipe any container's logs. Stack traces are picked out for you.",
-    code: "docker logs -f api 2>&1 | npx hotfix pipe",
+    code: "docker logs -f api 2>&1 | npx hotfix-cli pipe",
   },
   {
     icon: "kubernetes",
     name: "Kubernetes",
     kind: "Source",
     body: "Same pipe, any pod.",
-    code: "kubectl logs -f deploy/api | npx hotfix pipe",
+    code: "kubectl logs -f deploy/api | npx hotfix-cli pipe",
   },
   {
     icon: "cli",
     name: "Local CLI",
     kind: "Source",
     body: "Wrap your dev server. Crashes on localhost become patches as you code.",
-    code: `npx hotfix run -- npm run dev
-npx hotfix run --fix-with claude -- bun dev`,
+    code: `npx hotfix-cli run -- npm run dev
+npx hotfix-cli run --fix-with claude -- bun dev`,
   },
   {
     icon: "http",

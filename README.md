@@ -111,18 +111,18 @@ Every project has its own ingest key. **Project → Connect** shows each URL rea
 | Sentry           | `POST /api/v1/ingest/<key>/sentry` | Internal integration webhook, optional signature check                                       |
 | JSON             | `POST /api/v1/ingest/<key>/events` | One event or an array (fields below)                                                         |
 | Raw logs         | `POST /api/v1/ingest/<key>/text`   | Any log text. Hotfix finds the stack traces.                                                 |
-| CLI              | `npx hotfix run -- <cmd>`          | Wraps a command and reports its crashes                                                      |
+| CLI              | `npx hotfix-cli run -- <cmd>`      | Wraps a command and reports its crashes                                                      |
 
 A JSON event needs only `message`. Add `stack`, `errorType`, `level`, `environment`, `release`, `service`, `url` or `context` when you have them. To track error rates and latency per route, also send `route`, `method`, `status` and `durationMs`. Requests that succeed are counted, not stored.
 
 **The CLI**
 
 ```bash
-npx hotfix init --url https://hotfix.example.com --key hf_xxx   # writes a git-ignored .hotfixrc
-npx hotfix run -- npm run dev                                    # report crashes from any command
-npx hotfix run --fix-with claude -- npm run dev                  # and hand each one to Claude Code
-docker logs -f api 2>&1 | npx hotfix pipe --service api          # any log stream
-npx hotfix fix HF-012 --agent codex                              # hand an incident to Codex
+npx hotfix-cli init --url https://hotfix.example.com --key hf_xxx   # writes a git-ignored .hotfixrc
+npx hotfix-cli run -- npm run dev                                    # report crashes from any command
+npx hotfix-cli run --fix-with claude -- npm run dev                  # and hand each one to Claude Code
+docker logs -f api 2>&1 | npx hotfix-cli pipe --service api          # any log stream
+npx hotfix-cli fix HF-012 --agent codex                              # hand an incident to Codex
 ```
 
 ## Notifications

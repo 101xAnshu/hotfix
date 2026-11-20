@@ -26,9 +26,9 @@ ${c.bold("Options")}
   --url, --key              override .hotfixrc / HOTFIX_URL / HOTFIX_KEY
 
 ${c.bold("Examples")}
-  npx hotfix run -- npm run dev
-  npx hotfix run --fix-with claude -- bun --watch src/index.ts
-  docker logs -f api 2>&1 | npx hotfix pipe --service api
+  npx hotfix-cli run -- npm run dev
+  npx hotfix-cli run --fix-with claude -- bun --watch src/index.ts
+  docker logs -f api 2>&1 | npx hotfix-cli pipe --service api
 `;
 
 async function main() {

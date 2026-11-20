@@ -28,7 +28,7 @@ export async function run(args: ParsedArgs) {
   }
   if (!report && args.flags.report !== false) {
     warn(
-      `not reporting to Hotfix (run ${c.cyan("npx hotfix init")} or pass --url/--key). Crashes are still detected locally.`,
+      `not reporting to Hotfix (run ${c.cyan("npx hotfix-cli init")} or pass --url/--key). Crashes are still detected locally.`,
     );
   }
 

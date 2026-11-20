@@ -1,14 +1,30 @@
 {
-  "name": "hotfix",
+  "name": "hotfix-cli",
   "version": "0.1.0",
   "description": "Catch crashes from any command, report them to Hotfix and let your coding agent fix them.",
   "license": "MIT",
   "type": "module",
   "bin": {
+    "hotfix-cli": "./dist/hotfix.js",
     "hotfix": "./dist/hotfix.js"
   },
   "files": [
     "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/101xAnshu/hotfix.git",
+    "directory": "apps/cli"
+  },
+  "homepage": "https://github.com/101xAnshu/hotfix#readme",
+  "keywords": [
+    "errors",
+    "crash",
+    "debugging",
+    "ai",
+    "claude",
+    "codex",
+    "hotfix"
   ],
   "engines": {
     "node": ">=20"

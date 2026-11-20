@@ -1,12 +1,14 @@
-# hotfix (CLI)
+# hotfix-cli
 
 Catch crashes from any command, report them to your [Hotfix](https://github.com/101xAnshu/hotfix)
 instance, and optionally let your own coding agent fix them on the spot.
 
 ```bash
-npx hotfix init --url https://hotfix.example.com --key hf_xxx
-npx hotfix run -- npm run dev
+npx hotfix-cli init --url https://hotfix.example.com --key hf_xxx
+npx hotfix-cli run -- npm run dev
 ```
+
+Use it often? `npm i -g hotfix-cli` and the commands below work as plain `hotfix …`.
 
 ## Commands
 

@@ -37,5 +37,5 @@ export async function init(args: ParsedArgs) {
   const path = writeRc(process.cwd(), { url, key, environment });
   say(`connected to ${c.bold(project.name)} ${c.dim(`(${project.repo})`)}`);
   say(`saved ${c.dim(path)} ${c.dim(`— ${RC_FILE} is git-ignored`)}`);
-  say(`next: ${c.cyan("npx hotfix run -- npm run dev")}`);
+  say(`next: ${c.cyan("npx hotfix-cli run -- npm run dev")}`);
 }
