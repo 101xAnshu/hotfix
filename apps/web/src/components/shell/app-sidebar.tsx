@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  BellIcon,
+  ArrowRightIcon,
+  ArrowUpRightIcon,
   BookOpenIcon,
   CaretUpDownIcon,
-  CpuIcon,
   FolderIcon,
   GearIcon,
   GithubLogoIcon,
@@ -14,7 +14,7 @@ import {
   SirenIcon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/common/logo";
 import {
   DropdownMenu,
@@ -81,37 +81,42 @@ function WorkspaceHeader() {
   );
 }
 
-/** This month's BYOK token spend, split input/output. */
+/** Tokens spent on your own key over the last 7 days. */
 function UsageMeter() {
   const { data } = useAnalytics("7d");
   const settings = useSettings();
-  if (!data) return null;
+  if (!data || !settings.data) return null;
+  const model = settings.data.llm.model;
+  if (!settings.data.llm.provider) {
+    return (
+      <Link
+        href="/settings?tab=ai"
+        className="mx-1 flex items-center gap-2.5 rounded-lg p-2.5 text-[12.5px] text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)] transition-colors duration-150 hover:bg-white/[0.04] hover:text-foreground group-data-[collapsible=icon]:hidden"
+      >
+        <span className="size-1.5 shrink-0 rounded-full bg-warning" />
+        <span className="flex-1">Connect an AI model</span>
+        <ArrowRightIcon className="size-3.5" />
+      </Link>
+    );
+  }
   const { inputTokens, outputTokens, analyses } = data.usage;
-  const total = inputTokens + outputTokens;
   return (
     <Link
       href="/overview?tab=analytics"
-      className="mx-1 block rounded-lg bg-white/[0.03] p-3 shadow-[0_0_0_1px_rgb(255_255_255/0.05)] transition-colors duration-150 hover:bg-white/[0.05] group-data-[collapsible=icon]:hidden"
+      className="mx-1 block rounded-lg px-2.5 py-2 transition-colors duration-150 hover:bg-white/[0.04] group-data-[collapsible=icon]:hidden"
     >
-      <div className="flex items-center justify-between text-[12px]">
-        <span className="text-muted-foreground">AI usage this month</span>
-        <span className="tabular-nums text-faint">{analyses} runs</span>
+      <div className="flex items-baseline justify-between gap-2 text-[12px] text-faint">
+        <span>AI usage, 7 days</span>
+        <span className="tabular-nums">
+          {analyses} {analyses === 1 ? "run" : "runs"}
+        </span>
       </div>
-      <div className="mt-1.5 text-[15px] font-medium tabular-nums text-foreground">
-        {compactNumber(total)} <span className="text-[12px] font-normal text-faint">tokens</span>
+      <div className="mt-1 text-[14px] font-medium tabular-nums text-foreground">
+        {compactNumber(inputTokens + outputTokens)}{" "}
+        <span className="text-[12px] font-normal text-faint">tokens</span>
       </div>
-      <div className="mt-2 flex h-1 overflow-hidden rounded-full bg-white/[0.06]">
-        <div
-          className="h-full bg-mint"
-          style={{ width: `${total ? (inputTokens / total) * 100 : 0}%` }}
-        />
-        <div
-          className="h-full bg-info"
-          style={{ width: `${total ? (outputTokens / total) * 100 : 0}%` }}
-        />
-      </div>
-      <div className="mt-2 truncate text-[11.5px] text-faint">
-        {settings.data?.llm.model ?? "Connect a model to start diagnosing"}
+      <div className="mt-0.5 truncate font-mono text-[11px] text-faint" title={model ?? ""}>
+        {model}
       </div>
     </Link>
   );
@@ -119,13 +124,13 @@ function UsageMeter() {
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const params = useSearchParams();
   const me = useMe();
   const logout = useLogout();
   const overview = useOverview();
   const projects = useProjects();
-  const settingsTab = pathname === "/settings" ? (params.get("tab") ?? "ai") : null;
   const is = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // Inside a project, the project row is the highlight; "Projects" is only the list itself.
+  const active = (href: string) => (href === "/projects" ? pathname === href : is(href));
 
   const main = [
     { href: "/overview", label: "Overview", icon: HouseIcon, badge: null },
@@ -136,12 +141,6 @@ export function AppSidebar() {
       badge: overview.data?.openIncidents ? String(overview.data.openIncidents) : null,
     },
     { href: "/projects", label: "Projects", icon: FolderIcon, badge: null },
-  ];
-  const configure = [
-    { tab: "ai", label: "AI provider", icon: CpuIcon },
-    { tab: "github", label: "GitHub", icon: GithubLogoIcon },
-    { tab: "notifications", label: "Notifications", icon: BellIcon },
-    { tab: "account", label: "Settings", icon: GearIcon },
   ];
 
   return (
@@ -156,9 +155,9 @@ export function AppSidebar() {
             <SidebarMenu className="gap-0.5">
               {main.map((item) => (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton asChild isActive={is(item.href)} tooltip={item.label}>
+                  <SidebarMenuButton asChild isActive={active(item.href)} tooltip={item.label}>
                     <Link href={item.href}>
-                      <item.icon weight={is(item.href) ? "fill" : "regular"} />
+                      <item.icon weight={active(item.href) ? "fill" : "regular"} />
                       <span>{item.label}</span>
                     </Link>
                   </SidebarMenuButton>
@@ -216,29 +215,24 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <SidebarGroup>
-          <SidebarGroupLabel className={groupLabel}>Configure</SidebarGroupLabel>
+        {/* Settings has its own tabs, so the sidebar links to it once instead of repeating them. */}
+        <SidebarGroup className="mt-auto">
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
-              {configure.map((item) => (
-                <SidebarMenuItem key={item.tab}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={settingsTab === item.tab}
-                    tooltip={item.label}
-                  >
-                    <Link href={`/settings?tab=${item.tab}`}>
-                      <item.icon weight={settingsTab === item.tab ? "fill" : "regular"} />
-                      <span>{item.label}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname === "/settings"} tooltip="Settings">
+                  <Link href="/settings">
+                    <GearIcon weight={pathname === "/settings" ? "fill" : "regular"} />
+                    <span>Settings</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild tooltip="Docs">
                   <a href={DOCS_URL} target="_blank" rel="noreferrer">
                     <BookOpenIcon />
                     <span>Docs</span>
+                    <ArrowUpRightIcon className="ml-auto size-3 text-faint" />
                   </a>
                 </SidebarMenuButton>
               </SidebarMenuItem>

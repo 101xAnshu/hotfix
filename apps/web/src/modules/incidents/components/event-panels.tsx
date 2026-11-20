@@ -27,27 +27,26 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
   const visible = showAll ? frames : frames.filter((f) => f.inApp).slice(0, 12);
   const hidden = frames.length - visible.length;
   return (
-    <div className="rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)] font-mono text-[12px]">
+    <div className="overflow-hidden rounded-lg bg-card font-mono text-[12px] shadow-[0_0_0_1px_rgb(255_255_255/0.06)]">
       {visible.map((f, i) => {
         const url = githubBlobUrl(incident, f);
         return (
           <div
             key={i}
-            className={cn(
-              "flex gap-3 border-b border-white/[0.04] px-3 py-2 last:border-b-0",
-              !f.inApp && "opacity-50",
-            )}
+            className={cn("flex gap-3 border-b border-white/[0.05] px-3 py-2.5 last:border-b-0")}
           >
-            <span className="w-5 shrink-0 text-right text-faint">{i}</span>
+            <span className="w-5 shrink-0 text-right text-faint/70 tabular-nums">{i}</span>
             <div className="min-w-0">
-              <div className="text-foreground">{f.fn ?? "<anonymous>"}</div>
+              <div className={f.inApp ? "text-foreground" : "text-faint"}>
+                {f.fn ?? "<anonymous>"}
+              </div>
               <div className="truncate text-faint">
                 {url ? (
                   <a
                     href={url}
                     target="_blank"
                     rel="noreferrer"
-                    className="hover:text-mint hover:underline"
+                    className="transition-colors duration-150 hover:text-foreground"
                   >
                     {f.file}
                     {f.line ? `:${f.line}` : ""}
@@ -60,7 +59,11 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
                 )}
               </div>
             </div>
-            {f.inApp && <span className="ml-auto shrink-0 text-[11px] text-mint">your code</span>}
+            {f.inApp && (
+              <span className="ml-auto shrink-0 self-start rounded-md bg-white/[0.05] px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground">
+                Your code
+              </span>
+            )}
           </div>
         );
       })}
@@ -68,9 +71,9 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="w-full px-3 py-2 text-left text-xs text-faint hover:text-foreground"
+          className="w-full px-3 py-2.5 text-left font-sans text-xs text-faint transition-colors duration-150 hover:bg-white/[0.02] hover:text-foreground"
         >
-          + {hidden} framework frames
+          Show {hidden} framework frame{hidden === 1 ? "" : "s"}
         </button>
       )}
     </div>
@@ -98,7 +101,9 @@ function EventItem({ event }: { event: EventDTO }) {
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-faint">{k}</dt>
-              <dd className="truncate text-muted-foreground">{v || "—"}</dd>
+              <dd className="truncate text-muted-foreground">
+                {v || <span className="text-faint">Not set</span>}
+              </dd>
             </div>
           ))}
         </dl>
@@ -119,23 +124,21 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
   const latest = incident.latestEvent;
 
   return (
-    <section className="surface-card">
+    <section>
       <Tabs value={tab} onValueChange={setTab}>
-        <div className="border-b border-border/70 px-3 pt-2">
-          <TabsList variant="line">
-            <TabsTrigger value="stack">Stack trace</TabsTrigger>
-            <TabsTrigger value="raw">Raw</TabsTrigger>
-            <TabsTrigger value="events">Events ({incident.occurrences})</TabsTrigger>
-          </TabsList>
-        </div>
-        <TabsContent value="stack" className="p-4">
+        <TabsList variant="line">
+          <TabsTrigger value="stack">Stack trace</TabsTrigger>
+          <TabsTrigger value="raw">Raw</TabsTrigger>
+          <TabsTrigger value="events">Events ({incident.occurrences})</TabsTrigger>
+        </TabsList>
+        <TabsContent value="stack" className="py-4">
           {latest?.frames.length ? (
             <Frames incident={incident} frames={latest.frames} />
           ) : (
             <p className="text-sm text-muted-foreground">This error came without a stack trace.</p>
           )}
         </TabsContent>
-        <TabsContent value="raw" className="p-4">
+        <TabsContent value="raw" className="py-4">
           <CodeBlock
             code={latest?.stack ?? incident.message}
             title={latest?.errorType ?? "message"}
@@ -144,7 +147,7 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
         </TabsContent>
         <TabsContent value="events">
           {events.isLoading ? (
-            <div className="space-y-2 p-4">
+            <div className="space-y-2 py-4">
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />
             </div>
@@ -152,7 +155,7 @@ export function EventPanels({ incident }: { incident: IncidentDetailDTO }) {
             events.data?.map((e) => <EventItem key={e.id} event={e} />)
           )}
           {incident.occurrences > (events.data?.length ?? 0) && events.data && (
-            <p className="border-t border-border/60 px-4 py-2.5 text-xs text-faint">
+            <p className="border-t border-border/60 py-2.5 text-xs text-faint">
               Showing the latest {events.data.length} of {incident.occurrences} events (samples are
               capped per incident).
             </p>

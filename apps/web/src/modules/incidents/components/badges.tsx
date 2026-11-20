@@ -60,7 +60,9 @@ export function SeverityDot({ severity }: { severity: Severity }) {
         severity === "medium" && "bg-warning",
         severity === "low" && "bg-faint",
       )}
-      title={severity}
+      title={`${severity} severity`}
+      role="img"
+      aria-label={`${severity} severity`}
     />
   );
 }

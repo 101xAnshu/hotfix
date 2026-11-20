@@ -1,6 +1,7 @@
 "use client";
 
 import type { AnalyticsKpiDTO, AnalyticsRange, OverviewStatsDTO, Severity } from "@hotfix/shared";
+import { plainDashes } from "@hotfix/shared";
 import {
   ArrowRightIcon,
   BroadcastIcon,
@@ -83,7 +84,7 @@ export function RangeSwitch({
 /* ── Overview card: three numbers + activity ────────────────────────────── */
 
 function fmt(k: AnalyticsKpiDTO, v: number | null) {
-  if (v == null) return "—";
+  if (v == null) return "n/a";
   if (k.format === "percent") return percent(v);
   if (k.format === "minutes") return formatDuration(v);
   return compactNumber(v);
@@ -110,7 +111,7 @@ export function OverviewCard() {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone="mint">
+          <IconTile>
             <ChartBarIcon weight="fill" />
           </IconTile>
         }
@@ -225,7 +226,7 @@ export function WorkingOnCard({ stats }: { stats?: OverviewStatsDTO }) {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone="amber">
+          <IconTile tone={stats?.workingCount ? "amber" : "neutral"}>
             <CircleNotchIcon className={cn(stats?.workingCount ? "animate-spin" : "")} />
           </IconTile>
         }
@@ -260,25 +261,19 @@ export function WorkingOnCard({ stats }: { stats?: OverviewStatsDTO }) {
           {items.map((i) => {
             const open = i.id === active;
             return (
-              <li
-                key={i.id}
-                className={cn(
-                  "rounded-lg transition-colors duration-150",
-                  open && "bg-white/[0.03]",
-                )}
-              >
+              <li key={i.id} className="border-b border-border/60 last:border-b-0">
                 <button
                   type="button"
                   onClick={() => setSelected(i.id)}
                   aria-expanded={open}
-                  className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left hover:bg-white/[0.03]"
+                  className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors duration-150 hover:bg-white/[0.025]"
                 >
                   <Tag tone={SEVERITY_TONE[i.severity]} className="w-[58px] justify-center">
                     {SEVERITY_LABEL[i.severity]}
                   </Tag>
                   <span className="min-w-0 flex-1">
                     <span className="t-14 block truncate font-medium text-foreground">
-                      {i.title}
+                      {plainDashes(i.title)}
                     </span>
                     <span className="t-12 block truncate text-faint">
                       {i.shortId} · {i.projectName}
@@ -328,7 +323,7 @@ export function OnCallCard({ stats }: { stats?: OverviewStatsDTO }) {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone="violet">
+          <IconTile>
             <CalendarDotsIcon weight="fill" />
           </IconTile>
         }
@@ -412,7 +407,7 @@ export function SignalsCard({ stats }: { stats?: OverviewStatsDTO }) {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone="blue">
+          <IconTile>
             <BroadcastIcon weight="bold" />
           </IconTile>
         }

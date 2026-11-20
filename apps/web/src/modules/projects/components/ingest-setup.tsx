@@ -1,10 +1,11 @@
 "use client";
 
 import type { IngestResultDTO, ProjectDTO } from "@hotfix/shared";
-import { FlaskIcon } from "@phosphor-icons/react";
+import { FlaskIcon, GlobeHemisphereWestIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Notice } from "@/components/app/primitives";
 import { CodeBlock } from "@/components/common/code-block";
 import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
@@ -73,7 +74,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
       const data = (await res.json()) as IngestResultDTO;
       if (!res.ok) throw new Error("Ingest failed");
       setLastTest(data);
-      toast.success("Test error received — Hotfix is on it");
+      toast.success("Test error received. Hotfix is on it.");
     } catch {
       toast.error("Couldn't send the test error");
     } finally {
@@ -105,22 +106,20 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
       </div>
 
       {isLocal && (
-        <p className="border-l-2 border-warning/60 bg-warning/[0.06] px-4 py-3 text-sm text-muted-foreground">
-          You're on localhost — Vercel and Sentry can't reach this URL. Deploy Hotfix somewhere
-          public (or use a tunnel) for those. The CLI, Docker pipe and HTTP sources work locally.
-        </p>
+        <Notice icon={<GlobeHemisphereWestIcon />} title="You're on localhost.">
+          Vercel and Sentry can't reach this URL, so deploy Hotfix somewhere public (or use a
+          tunnel) for those. The CLI, Docker pipe and HTTP sources work locally.
+        </Notice>
       )}
 
       <Tabs defaultValue="vercel" className="surface-card">
-        <div className="border-b border-border/70 px-3 pt-2">
-          <TabsList variant="line">
-            <TabsTrigger value="vercel">Vercel</TabsTrigger>
-            <TabsTrigger value="sentry">Sentry</TabsTrigger>
-            <TabsTrigger value="cli">CLI</TabsTrigger>
-            <TabsTrigger value="docker">Docker</TabsTrigger>
-            <TabsTrigger value="http">HTTP</TabsTrigger>
-          </TabsList>
-        </div>
+        <TabsList variant="line" className="px-4">
+          <TabsTrigger value="vercel">Vercel</TabsTrigger>
+          <TabsTrigger value="sentry">Sentry</TabsTrigger>
+          <TabsTrigger value="cli">CLI</TabsTrigger>
+          <TabsTrigger value="docker">Docker</TabsTrigger>
+          <TabsTrigger value="http">HTTP</TabsTrigger>
+        </TabsList>
 
         <TabsContent value="vercel" className="space-y-5 p-5">
           <UrlField label="Log drain endpoint" url={`${base}/vercel`} />
@@ -195,7 +194,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
 
         <TabsContent value="docker" className="space-y-5 p-5">
           <p className="text-sm text-muted-foreground">
-            Pipe any log stream — Docker, Kubernetes, systemd, a file.
+            Pipe any log stream: Docker, Kubernetes, systemd or a file.
           </p>
           <CodeBlock
             title="terminal"

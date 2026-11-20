@@ -73,9 +73,14 @@ export function ProjectsView() {
                       <GithubLogoIcon className="size-3.5" /> {p.repoOwner}/{p.repoName}
                     </p>
                   </div>
-                  <Tag tone={p.openIncidents ? "red" : "mint"}>
-                    {p.openIncidents ? `${p.openIncidents} open` : "Healthy"}
-                  </Tag>
+                  {p.openIncidents ? (
+                    <Tag tone="red">{p.openIncidents} open</Tag>
+                  ) : p.lastEventAt ? (
+                    <Tag tone="mint">Healthy</Tag>
+                  ) : (
+                    // No events yet says nothing about health, so don't claim it.
+                    <Tag>Waiting for events</Tag>
+                  )}
                 </div>
                 <div className="t-12 mt-6 flex flex-wrap gap-x-3 gap-y-1 text-faint">
                   <span className="flex items-center gap-1">
@@ -84,7 +89,9 @@ export function ProjectsView() {
                   <span>
                     {p.autoOpenPr ? "Auto PRs" : p.autoAnalyze ? "Diagnose only" : "Manual"}
                   </span>
-                  <span>Last event {timeAgo(p.lastEventAt)}</span>
+                  <span>
+                    {p.lastEventAt ? `Last event ${timeAgo(p.lastEventAt)}` : "No events yet"}
+                  </span>
                 </div>
               </Link>
             ))}

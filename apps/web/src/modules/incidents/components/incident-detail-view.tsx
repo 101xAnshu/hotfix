@@ -1,5 +1,6 @@
 "use client";
 
+import { plainDashes } from "@hotfix/shared";
 import {
   ArrowCounterClockwiseIcon,
   CheckCircleIcon,
@@ -23,6 +24,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import { compactNumber, timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   useDeleteIncident,
   useIncident,
@@ -97,8 +99,16 @@ export function IncidentDetailView() {
         </div>
         <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0">
-            <h1 className="t-20 font-medium break-words">{incident.title}</h1>
-            <p className="mt-1.5 font-mono text-[12.5px] break-all text-muted-foreground">
+            <h1 className="t-20 font-medium break-words">{plainDashes(incident.title)}</h1>
+            <p
+              className={cn(
+                "mt-1.5 max-w-[80ch] text-pretty text-muted-foreground",
+                // Error messages are code-ish; metric incidents describe themselves in prose.
+                incident.kind === "error"
+                  ? "font-mono text-[12.5px] break-words"
+                  : "t-14 leading-relaxed",
+              )}
+            >
               {incident.errorType && (
                 <span className="text-destructive">{incident.errorType}: </span>
               )}
@@ -158,9 +168,8 @@ export function IncidentDetailView() {
         </div>
       </div>
 
-      <div className="mx-auto grid w-full max-w-[1320px] gap-4 px-6 py-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="min-w-0 space-y-4">
-          {incident.kind === "error" && <PipelineSteps incident={incident} />}
+      <div className="mx-auto grid w-full max-w-[1320px] gap-10 px-6 pt-6 pb-16 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-10">
           <RouteMetricsCard incident={incident} />
           <RootCauseCard incident={incident} />
           <FixCard incident={incident} />
@@ -168,6 +177,7 @@ export function IncidentDetailView() {
           {incident.kind === "error" && <EventPanels incident={incident} />}
         </div>
         <aside className="space-y-4">
+          {incident.kind === "error" && <PipelineSteps incident={incident} />}
           <section className="surface-card px-4 py-3">
             <h2 className="t-12 mb-1.5 font-medium text-faint">Details</h2>
             <dl>
@@ -182,8 +192,12 @@ export function IncidentDetailView() {
               <DetailRow label="Events">{compactNumber(incident.occurrences)}</DetailRow>
               <DetailRow label="First seen">{timeAgo(incident.firstSeenAt)}</DetailRow>
               <DetailRow label="Last seen">{timeAgo(incident.lastSeenAt)}</DetailRow>
-              <DetailRow label="Environment">{incident.environment ?? "—"}</DetailRow>
-              <DetailRow label="Source">{latest?.source ?? "—"}</DetailRow>
+              <DetailRow label="Environment">
+                {incident.environment ?? <span className="text-faint">Not set</span>}
+              </DetailRow>
+              <DetailRow label="Source">
+                {latest?.source ?? <span className="text-faint">Unknown</span>}
+              </DetailRow>
               {latest?.release && (
                 <DetailRow label="Release">{latest.release.slice(0, 12)}</DetailRow>
               )}

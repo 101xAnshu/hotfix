@@ -1,4 +1,5 @@
 import type { IncidentSummaryDTO } from "@hotfix/shared";
+import { plainDashes } from "@hotfix/shared";
 import { GitPullRequestIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { Tag } from "@/components/app/primitives";
@@ -17,8 +18,9 @@ export function IncidentRow({
     <Link
       href={`/incidents/${incident.id}`}
       className={cn(
-        "group grid grid-cols-[auto_1fr_auto] items-center gap-x-4 border-b border-border/60 px-4 py-3 transition-colors last:border-b-0 hover:bg-white/[0.025] md:grid-cols-[auto_1fr_120px_90px_110px]",
-        incident.status !== "open" && "opacity-60",
+        "group grid grid-cols-[auto_1fr_auto] items-center gap-x-4 border-b border-border/60 px-4 py-3 transition-colors duration-150 last:border-b-0 hover:bg-white/[0.025] md:grid-cols-[auto_1fr_120px_90px_110px]",
+        // Fade the content, never the row: an opacity on the row also fades its divider.
+        incident.status !== "open" && "*:opacity-55",
       )}
     >
       <SeverityDot severity={incident.severity} />
@@ -29,7 +31,9 @@ export function IncidentRow({
               {incident.kind === "spike" ? "Spike" : "Slow"}
             </Tag>
           )}
-          <span className="t-14 truncate font-medium text-foreground">{incident.title}</span>
+          <span className="t-14 truncate font-medium text-foreground">
+            {plainDashes(incident.title)}
+          </span>
         </div>
         <div className="t-12 mt-0.5 flex min-w-0 items-center gap-1.5 text-faint">
           <span className="shrink-0 font-mono">{incident.shortId}</span>

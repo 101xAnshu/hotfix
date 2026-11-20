@@ -2,7 +2,7 @@
 
 import type { IncidentDetailDTO } from "@hotfix/shared";
 import { ChartBarIcon } from "@phosphor-icons/react";
-import { IconTile } from "@/components/app/primitives";
+import { SectionHeading } from "@/components/app/primitives";
 import { PixelChart } from "@/components/common/metrics";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIncidentMetrics } from "../hooks/use-incidents";
@@ -38,24 +38,22 @@ export function RouteMetricsCard({ incident }: { incident: IncidentDetailDTO }) 
         ];
 
   return (
-    <section className="surface-card">
-      <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
-        <h2 className="t-14 flex items-center gap-2.5 font-medium text-foreground">
-          <IconTile tone={incident.kind === "spike" ? "red" : "amber"}>
-            <ChartBarIcon />
-          </IconTile>
-          <span className="font-mono text-[13px]">{incident.route}</span>
-        </h2>
-        <div className="flex gap-4 text-[12px] text-muted-foreground">
-          {series.map((s) => (
-            <span key={s.key} className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-[2px]" style={{ backgroundColor: s.color }} />
-              {s.label}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="space-y-3 p-4">
+    <section>
+      <SectionHeading
+        icon={<ChartBarIcon />}
+        title={<span className="font-mono text-[13px]">{incident.route}</span>}
+        actions={
+          <div className="flex gap-4 text-[12px] text-muted-foreground">
+            {series.map((s) => (
+              <span key={s.key} className="inline-flex items-center gap-1.5">
+                <span className="size-2 rounded-[2px]" style={{ backgroundColor: s.color }} />
+                {s.label}
+              </span>
+            ))}
+          </div>
+        }
+      />
+      <div className="space-y-3 py-4">
         {data ? (
           points.some((p) => p.requests > 0) ? (
             <PixelChart series={series} labels={labels} rows={10} />

@@ -71,7 +71,9 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
     <div className="surface-card">
       <div className="flex items-center gap-4 border-b border-border px-5 py-4">
         <div className="flex-1">
-          <div className="text-[15px] font-medium tracking-tight">Finish setting up Hotfix</div>
+          <div className="text-[15px] font-medium tracking-tight">
+            {done === steps.length ? "Setup complete" : "Finish setting up Hotfix"}
+          </div>
           <div className="mt-0.5 text-xs text-faint">
             {done} / {steps.length} complete
           </div>
@@ -96,10 +98,10 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
                 s.key === next?.key && "bg-mint/[0.06]",
               )}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-start gap-2">
                 <span
                   className={cn(
-                    "flex size-5 items-center justify-center rounded-full font-mono text-[10px]",
+                    "mt-px flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px]",
                     s.done
                       ? "bg-mint text-primary-foreground"
                       : "bg-white/[0.06] text-muted-foreground",
@@ -107,7 +109,9 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
                 >
                   {s.done ? <CheckIcon className="size-3" weight="bold" /> : i + 1}
                 </span>
-                <span className={cn("text-sm", s.done && "text-muted-foreground line-through")}>
+                <span
+                  className={cn("text-sm", s.done ? "text-muted-foreground" : "text-foreground")}
+                >
                   {s.title}
                 </span>
               </div>

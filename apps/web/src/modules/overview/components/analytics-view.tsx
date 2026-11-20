@@ -23,7 +23,7 @@ const RANGE_LABEL: Record<AnalyticsRange, string> = {
 };
 
 function fmtKpi(k: AnalyticsKpiDTO, v: number | null) {
-  if (v == null) return "—";
+  if (v == null) return "n/a";
   if (k.format === "percent") return percent(v);
   if (k.format === "minutes") return formatDuration(v);
   return compactNumber(v);
@@ -43,8 +43,14 @@ function KpiRow({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange })
                 <DeltaPill value={k.value} previous={k.previous} lowerIsBetter={k.lowerIsBetter} />
               </span>
               <span className="t-12 truncate text-faint">
-                from <span className="text-muted-foreground">{fmtKpi(k, k.previous)}</span> ·
-                previous {RANGE_LABEL[range]}
+                {k.previous == null ? (
+                  <>No data for the previous {RANGE_LABEL[range]}</>
+                ) : (
+                  <>
+                    from <span className="text-muted-foreground">{fmtKpi(k, k.previous)}</span> ·
+                    previous {RANGE_LABEL[range]}
+                  </>
+                )}
               </span>
             </>
           ) : (
@@ -139,7 +145,7 @@ function TrendCard({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange
           >
             <span className="t-13 text-muted-foreground">{m.label}</span>
             <span className="t-20 font-medium tabular-nums text-foreground">
-              {data ? compactNumber(totals[m.key]) : "—"}
+              {data ? compactNumber(totals[m.key]) : "…"}
             </span>
             {metric === m.key && (
               <span className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-mint" />
@@ -176,7 +182,7 @@ function SourcesCard({ data }: { data?: AnalyticsDTO }) {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone="blue">
+          <IconTile>
             <PlugsIcon weight="bold" />
           </IconTile>
         }
@@ -211,7 +217,7 @@ function ProjectsCard({ data }: { data?: AnalyticsDTO }) {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone="mint">
+          <IconTile>
             <FolderIcon weight="fill" />
           </IconTile>
         }

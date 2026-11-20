@@ -160,7 +160,9 @@ export function CodePanel({
 }) {
   const [mode, setMode] = useState<"code" | "diff">(defaultMode);
   const [active, setActive] = useState(files[0]?.path ?? "");
-  const [treeOpen, setTreeOpen] = useState(showTree);
+  // A tree for a single file is just a wasted column: only offer it when there's a choice.
+  const hasTree = showTree && files.length > 1;
+  const [treeOpen, setTreeOpen] = useState(hasTree);
   const tree = useMemo(() => buildTree(files), [files]);
   const file = files.find((f) => f.path === active) ?? files[0];
   if (!file) return null;
@@ -168,22 +170,41 @@ export function CodePanel({
   const lang = languageFor(file.path);
   const lines = file.lines.filter((l) => (mode === "code" ? l.kind !== "del" : true));
   const crumbs = file.path.split("/");
+  const pathCrumbs = (
+    <>
+      {crumbs.map((c, i) => (
+        <Fragment key={`${c}-${i}`}>
+          {i > 0 && <span className="text-faint">/</span>}
+          {i === crumbs.length - 1 ? (
+            <span className="inline-flex items-center gap-1.5 text-foreground">
+              <FileIcon className="size-3.5" weight="fill" /> {c}
+            </span>
+          ) : (
+            <span className="text-faint">{c}</span>
+          )}
+        </Fragment>
+      ))}
+      {file.isNew && <span className="ml-2 text-[11px] text-mint">new file</span>}
+    </>
+  );
+  // With no tree the path fits in the toolbar, so the panel has one header row, not two.
+  const inlinePath = !treeOpen && (showModes || toolbar);
 
   return (
     <div
       className={cn(
-        "flex flex-col rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)]",
+        "flex flex-col overflow-hidden rounded-lg bg-card shadow-[0_0_0_1px_rgb(255_255_255/0.06)]",
         className,
       )}
     >
       {(showModes || toolbar) && (
-        <div className="flex h-11 items-center gap-2 border-b border-border px-2.5">
-          {showTree && (
+        <div className="flex h-10 items-center gap-2 border-b border-white/[0.05] px-2.5">
+          {hasTree && (
             <button
               type="button"
               onClick={() => setTreeOpen((v) => !v)}
               className={cn(
-                "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+                "press flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-white/[0.06] hover:text-foreground",
                 treeOpen && "bg-white/[0.06] text-foreground",
               )}
               aria-label="Toggle file tree"
@@ -191,32 +212,39 @@ export function CodePanel({
               <SidebarSimpleIcon className="size-3.5" />
             </button>
           )}
-          {showModes && (
-            <div className="flex rounded-lg bg-white/[0.04] p-0.5">
-              {(["code", "diff"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  className={cn(
-                    "h-6 rounded-md px-2.5 text-xs capitalize transition-colors",
-                    mode === m
-                      ? "bg-selected text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.3)]"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {m}
-                </button>
-              ))}
+          {inlinePath && (
+            <div className="flex min-w-0 items-center gap-1.5 truncate pl-1 font-mono text-[12px]">
+              {pathCrumbs}
             </div>
           )}
-          <div className="ml-auto flex items-center gap-1.5">{toolbar}</div>
+          <div className="ml-auto flex items-center gap-1.5">
+            {toolbar}
+            {showModes && (
+              <div className="flex rounded-lg bg-white/[0.04] p-0.5">
+                {(["code", "diff"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMode(m)}
+                    className={cn(
+                      "h-6 rounded-md px-2.5 text-xs capitalize transition-colors duration-150",
+                      mode === m
+                        ? "bg-selected text-foreground shadow-[0_1px_2px_rgb(0_0_0/0.3)]"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
       <div className="flex min-h-0 flex-1">
-        {showTree && treeOpen && (
+        {hasTree && treeOpen && (
           <div
-            className="w-56 shrink-0 overflow-y-auto border-r border-border py-2 scrollbar-thin"
+            className="w-56 shrink-0 overflow-y-auto border-r border-white/[0.05] py-2 scrollbar-thin"
             style={{ maxHeight: height }}
           >
             <div className="mb-1 px-3 text-[11px] text-faint">Files</div>
@@ -224,21 +252,11 @@ export function CodePanel({
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-9 items-center gap-1.5 border-b border-border px-3 font-mono text-[12px]">
-            {crumbs.map((c, i) => (
-              <Fragment key={`${c}-${i}`}>
-                {i > 0 && <span className="text-faint">/</span>}
-                {i === crumbs.length - 1 ? (
-                  <span className="inline-flex items-center gap-1.5 text-foreground">
-                    <FileIcon className="size-3.5" weight="fill" /> {c}
-                  </span>
-                ) : (
-                  <span className="text-faint">{c}</span>
-                )}
-              </Fragment>
-            ))}
-            {file.isNew && <span className="ml-2 text-[11px] text-mint">new file</span>}
-          </div>
+          {!inlinePath && (
+            <div className="flex h-9 items-center gap-1.5 border-b border-white/[0.05] px-3 font-mono text-[12px]">
+              {pathCrumbs}
+            </div>
+          )}
           <div className="overflow-auto scrollbar-thin" style={{ maxHeight: height }}>
             <table className="w-full border-collapse font-mono text-[12.5px] leading-[1.75]">
               <tbody>
@@ -287,13 +305,10 @@ export function CodePanel({
                             {l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}
                           </span>
                         )}
-                        {l.kind === "del" ? (
-                          <span className="text-destructive/80 line-through decoration-destructive/40">
-                            {l.text}
-                          </span>
-                        ) : (
+                        {/* Removed lines stay readable: highlighted, just quieter. No strikethrough. */}
+                        <span className={cn(l.kind === "del" && "opacity-60")}>
                           <HighlightedLine text={l.text} lang={lang} />
-                        )}
+                        </span>
                       </td>
                     </tr>
                   ),

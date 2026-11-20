@@ -1,5 +1,7 @@
+import { plainDashes } from "@hotfix/shared";
 import { Fragment } from "react";
 import { cn } from "@/lib/utils";
+import { CodeSnippet } from "./code-snippet";
 
 /**
  * Tiny, safe renderer for the bits of markdown models produce in diagnoses:
@@ -18,10 +20,11 @@ function inline(text: string) {
       </code>
     ) : p.startsWith("**") && p.endsWith("**") ? (
       <strong key={i} className="font-medium text-foreground">
-        {p.slice(2, -2)}
+        {plainDashes(p.slice(2, -2))}
       </strong>
     ) : (
-      <Fragment key={i}>{p}</Fragment>
+      // Stored model text predates the style rule, so prose is cleaned again on the way out.
+      <Fragment key={i}>{plainDashes(p)}</Fragment>
     ),
   );
 }
@@ -34,18 +37,35 @@ export function InlineMarkdown({ text }: { text: string }) {
 const BULLET = /^\s*[-*•]\s+/;
 const NUMBERED = /^\s*\d+[.)]\s+/;
 
+const LANG_EXT: Record<string, string> = {
+  typescript: "ts",
+  javascript: "js",
+  tsx: "tsx",
+  jsx: "jsx",
+  python: "py",
+  bash: "sh",
+  shell: "sh",
+  golang: "go",
+};
+
 export function MarkdownText({ text, className }: { text: string; className?: string }) {
   const blocks: React.ReactNode[] = [];
-  const chunks = text.split(/```[\w-]*\n?([\s\S]*?)```/g);
-  chunks.forEach((chunk, idx) => {
-    if (idx % 2 === 1) {
+  // split() with two capture groups yields [text, lang, code, text, lang, code, …].
+  const parts = text.split(/```([\w-]*)\n?([\s\S]*?)```/g);
+  const chunks: { code?: string; lang?: string; text?: string }[] = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    chunks.push({ text: parts[i] });
+    if (i + 2 < parts.length) chunks.push({ lang: parts[i + 1], code: parts[i + 2] });
+  }
+  chunks.forEach(({ code, lang, text: chunk = "" }, idx) => {
+    if (code !== undefined) {
       blocks.push(
-        <pre
+        <CodeSnippet
           key={`c${idx}`}
-          className="scrollbar-thin overflow-x-auto rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-3 font-mono text-[12px]"
-        >
-          {chunk.trimEnd()}
-        </pre>,
+          code={code.trimEnd()}
+          path={lang ? `x.${LANG_EXT[lang] ?? lang}` : undefined}
+          className="my-1"
+        />,
       );
       return;
     }

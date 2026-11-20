@@ -58,8 +58,10 @@ function CommandDialog({
           className
         )}
         showCloseButton={showCloseButton}
+        instant
       >
-        {children}
+        {/* cmdk's items need a <Command> root, or they throw on mount. */}
+        <Command>{children}</Command>
       </DialogContent>
     </Dialog>
   )
@@ -70,12 +72,12 @@ function CommandInput({
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
-    <div data-slot="command-input-wrapper" className="border-b pb-0">
-      <InputGroup className="h-8 border-none border-input/30 bg-input/30 shadow-none! *:data-[slot=input-group-addon]:pl-2!">
+    <div data-slot="command-input-wrapper" className="border-b border-border/70 px-1.5">
+      <InputGroup className="h-12 border-none bg-transparent shadow-none! *:data-[slot=input-group-addon]:pl-2!">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            "w-full text-xs outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            "w-full text-[14px] outline-hidden placeholder:text-faint disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
           {...props}

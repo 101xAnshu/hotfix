@@ -9,7 +9,7 @@ import {
   TextAlignLeftIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { IconTile, Tag } from "@/components/app/primitives";
+import { SectionHeading, Tag } from "@/components/app/primitives";
 import { CodePanel, filesFromDiff } from "@/components/common/code-panel";
 import { MarkdownText } from "@/components/common/markdown-text";
 import {
@@ -44,105 +44,108 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
     openPr.isPending || merge.isPending || dismiss.isPending || incident.stage === "fixing";
 
   return (
-    <section className="surface-card">
-      <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
-        <h2 className="t-14 flex items-center gap-2.5 font-medium text-foreground">
-          <IconTile tone="mint">
-            <BandaidsIcon />
-          </IconTile>
-          Proposed fix
-          {fix.prNumber && (
-            <span className="font-normal text-muted-foreground">PR #{fix.prNumber}</span>
-          )}
-          {fix.status === "merged" && fix.outcome === null && <Tag tone="mint">Merged</Tag>}
-          {fix.outcome === "verified" && <Tag tone="mint">Verified: no errors since merge</Tag>}
-          {fix.outcome === "recurred" && <Tag tone="red">Came back after merge</Tag>}
-          {fix.status === "closed" && <Tag>Closed</Tag>}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Toggle
-            size="sm"
-            pressed={wrap}
-            onPressedChange={toggleWrap}
-            aria-label="Wrap lines"
-            title="Wrap lines"
-          >
-            <TextAlignLeftIcon />
-          </Toggle>
-          {fix.prUrl && (
-            <Button asChild variant="outline" size="sm">
-              <a href={fix.prUrl} target="_blank" rel="noreferrer">
-                <ArrowSquareOutIcon /> View on GitHub
-              </a>
-            </Button>
-          )}
-          {(fix.status === "ready" || fix.status === "pr_open" || fix.status === "failed") && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="ghost" size="sm" disabled={busy}>
-                  <XIcon /> Dismiss
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Dismiss this patch?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {fix.status === "pr_open"
-                      ? `PR #${fix.prNumber} will be closed and its branch deleted. The diagnosis stays.`
-                      : "The patch will be discarded. The diagnosis stays and you can re-analyze later."}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep it</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => dismiss.mutate(undefined)}>
-                    Dismiss
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-          {(fix.status === "ready" || fix.status === "failed") && (
-            <Button size="sm" onClick={() => openPr.mutate(undefined)} disabled={busy}>
-              {busy ? <Spinner /> : <GitPullRequestIcon />}{" "}
-              {incident.stage === "fixing" ? "Opening PR…" : "Open pull request"}
-            </Button>
-          )}
-          {fix.status === "pr_open" && fix.ciStatus === "pending" && (
-            <Button size="sm" disabled>
-              <Spinner /> Waiting for CI
-            </Button>
-          )}
-          {fix.status === "pr_open" && fix.ciStatus !== "pending" && fix.ciStatus !== "failed" && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button size="sm" disabled={busy}>
-                  {merge.isPending ? <Spinner /> : <GitMergeIcon />} Merge PR
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Squash-merge PR #{fix.prNumber}?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This merges into{" "}
-                    <span className="font-mono">{incident.repo.defaultBranch}</span> on{" "}
-                    <span className="font-mono">
-                      {incident.repo.owner}/{incident.repo.name}
-                    </span>{" "}
-                    and resolves the incident. Branch protection and required checks still apply.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => merge.mutate(undefined)}>
-                    Merge
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-        </div>
-      </div>
-      <div className="space-y-4 p-4">
+    <section>
+      <SectionHeading
+        icon={<BandaidsIcon />}
+        title="Proposed fix"
+        meta={
+          <span className="flex items-center gap-2">
+            {fix.prNumber && <span>PR #{fix.prNumber}</span>}
+            {fix.status === "merged" && fix.outcome === null && <Tag tone="mint">Merged</Tag>}
+            {fix.outcome === "verified" && <Tag tone="mint">Verified: no errors since merge</Tag>}
+            {fix.outcome === "recurred" && <Tag tone="red">Came back after merge</Tag>}
+            {fix.status === "closed" && <Tag>Closed</Tag>}
+          </span>
+        }
+        actions={
+          <>
+            <Toggle
+              size="sm"
+              pressed={wrap}
+              onPressedChange={toggleWrap}
+              aria-label="Wrap lines"
+              title="Wrap lines"
+            >
+              <TextAlignLeftIcon />
+            </Toggle>
+            {fix.prUrl && (
+              <Button asChild variant="outline" size="sm">
+                <a href={fix.prUrl} target="_blank" rel="noreferrer">
+                  <ArrowSquareOutIcon /> View on GitHub
+                </a>
+              </Button>
+            )}
+            {(fix.status === "ready" || fix.status === "pr_open" || fix.status === "failed") && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="ghost" size="sm" disabled={busy}>
+                    <XIcon /> Dismiss
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Dismiss this patch?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {fix.status === "pr_open"
+                        ? `PR #${fix.prNumber} will be closed and its branch deleted. The diagnosis stays.`
+                        : "The patch will be discarded. The diagnosis stays and you can re-analyze later."}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Keep it</AlertDialogCancel>
+                    <AlertDialogAction onClick={() => dismiss.mutate(undefined)}>
+                      Dismiss
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+            {(fix.status === "ready" || fix.status === "failed") && (
+              <Button size="sm" onClick={() => openPr.mutate(undefined)} disabled={busy}>
+                {busy ? <Spinner /> : <GitPullRequestIcon />}{" "}
+                {incident.stage === "fixing" ? "Opening PR…" : "Open pull request"}
+              </Button>
+            )}
+            {fix.status === "pr_open" && fix.ciStatus === "pending" && (
+              <Button size="sm" disabled>
+                <Spinner /> Waiting for CI
+              </Button>
+            )}
+            {fix.status === "pr_open" &&
+              fix.ciStatus !== "pending" &&
+              fix.ciStatus !== "failed" && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button size="sm" disabled={busy}>
+                      {merge.isPending ? <Spinner /> : <GitMergeIcon />} Merge PR
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Squash-merge PR #{fix.prNumber}?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This merges into{" "}
+                        <span className="font-mono">{incident.repo.defaultBranch}</span> on{" "}
+                        <span className="font-mono">
+                          {incident.repo.owner}/{incident.repo.name}
+                        </span>{" "}
+                        and resolves the incident. Branch protection and required checks still
+                        apply.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => merge.mutate(undefined)}>
+                        Merge
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+          </>
+        }
+      />
+      <div className="space-y-4 py-5">
         {fix.error && (
           <p className="rounded-lg bg-destructive/[0.08] px-3 py-2 text-sm text-destructive">
             {fix.error}

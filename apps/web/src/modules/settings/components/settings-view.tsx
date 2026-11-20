@@ -2,9 +2,8 @@
 
 import { SignOutIcon } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/shell/page-header";
+import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { ChannelsSettings } from "./channels-settings";
 import { GithubSettings } from "./github-settings";
@@ -35,36 +34,39 @@ function AccountSettings() {
 export function SettingsView() {
   const params = useSearchParams();
   const router = useRouter();
-  const tab = params.get("tab") ?? "ai";
+  const raw = params.get("tab");
+  const tab = raw === "github" || raw === "notifications" || raw === "account" ? raw : "ai";
 
   return (
     <>
       <PageHeader
         title="Settings"
         description="Keys, integrations and where Hotfix should reach you."
-      />
+      >
+        <HeaderTabs
+          value={tab}
+          onChange={(t) => router.replace(`/settings?tab=${t}`)}
+          tabs={[
+            { key: "ai", label: "AI provider" },
+            { key: "github", label: "GitHub" },
+            { key: "notifications", label: "Notifications" },
+            { key: "account", label: "Account" },
+          ]}
+        />
+      </PageHeader>
       <PageBody>
-        <Tabs value={tab} onValueChange={(t) => router.replace(`/settings?tab=${t}`)}>
-          <TabsList variant="line" className="mb-6">
-            <TabsTrigger value="ai">AI provider</TabsTrigger>
-            <TabsTrigger value="github">GitHub</TabsTrigger>
-            <TabsTrigger value="notifications">Notifications</TabsTrigger>
-            <TabsTrigger value="account">Account</TabsTrigger>
-          </TabsList>
-          <TabsContent value="ai">
-            <LlmSettings />
-          </TabsContent>
-          <TabsContent value="github" className="grid gap-6">
-            <GithubSettings />
-            <SandboxSettings />
-          </TabsContent>
-          <TabsContent value="notifications">
-            <ChannelsSettings />
-          </TabsContent>
-          <TabsContent value="account">
-            <AccountSettings />
-          </TabsContent>
-        </Tabs>
+        {/* Forms read best at a measure, not stretched across a 1300px canvas. */}
+        <div className="grid max-w-[880px] gap-6">
+          {tab === "ai" && <LlmSettings />}
+          {tab === "github" && (
+            <>
+              <GithubSettings />
+              <SandboxSettings />
+            </>
+          )}
+          {tab === "notifications" && <ChannelsSettings />}
+          {tab === "account" && <AccountSettings />}
+        </div>
       </PageBody>
     </>
   );

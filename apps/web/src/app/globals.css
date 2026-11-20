@@ -372,6 +372,12 @@
   }
 }
 
+/* Unlayered, so it beats the animate-in/out utilities: surfaces opened from the keyboard
+   (the ⌘K palette) appear instantly. */
+[data-instant] {
+  animation: none;
+}
+
 /* Type scale for the product UI: one decision per role (size + tracking + leading). */
 @utility t-12 {
   font-size: 12px;

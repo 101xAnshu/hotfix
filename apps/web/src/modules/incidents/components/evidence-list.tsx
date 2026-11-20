@@ -2,7 +2,7 @@
 
 import type { AnalysisDTO, IncidentDetailDTO, TraceStep, VerifiedEvidence } from "@hotfix/shared";
 import {
-  ArrowSquareOutIcon,
+  ArrowUpRightIcon,
   CaretRightIcon,
   CheckCircleIcon,
   CpuIcon,
@@ -12,6 +12,7 @@ import {
   PulseIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
+import { CodeSnippet } from "@/components/common/code-snippet";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
@@ -41,71 +42,107 @@ const KIND_ICON = {
   log: PulseIcon,
 } as const;
 
+function snippetFor(e: VerifiedEvidence) {
+  const lines = (e.excerpt ?? "").replace(/\n+$/, "").split("\n");
+  const diff = e.kind === "commit" && lines.every((l) => l === "" || /^[+\- ]/.test(l));
+  const m = e.kind === "file" ? /^(.+):(\d+)(?:-\d+)?$/.exec(e.ref) : null;
+  return { diff, path: m?.[1] ?? e.ref, startLine: m ? Number(m[2]) : undefined };
+}
+
 export function EvidenceList({ analysis, repo }: { analysis: AnalysisDTO; repo: Repo }) {
   const items = analysis.evidence;
   if (items.length === 0) return null;
   const ok = items.filter((e) => e.verified).length;
   return (
-    <div>
-      <div className="mb-2 flex items-baseline justify-between gap-3">
-        <h3 className="text-xs text-faint">Evidence</h3>
-        <span className={cn("text-xs", ok === 0 ? "text-warning" : "text-faint")}>
-          {ok}/{items.length} checked against your code
+    <section aria-label="Evidence">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h3 className="t-13 font-medium text-foreground">Evidence</h3>
+        <span className={cn("t-12", ok === items.length ? "text-faint" : "text-warning")}>
+          {ok === items.length
+            ? `All ${items.length} checked against your code`
+            : `${ok} of ${items.length} checked against your code`}
         </span>
       </div>
-      <ul className="grid gap-1.5">
+      <ol>
         {items.map((e, i) => {
           const Icon = KIND_ICON[e.kind];
           const href = sourceLink(e, repo);
+          const snippet = snippetFor(e);
+          const last = i === items.length - 1;
           return (
-            <li
-              key={`${e.ref}-${i}`}
-              className="rounded-lg bg-white/[0.03] px-3 py-2.5 shadow-[0_0_0_1px_rgb(255_255_255/0.05)]"
-            >
-              <div className="flex items-start gap-2">
-                {e.verified ? (
-                  <CheckCircleIcon
-                    weight="fill"
-                    className="mt-0.5 size-4 shrink-0 text-mint"
-                    aria-label="Verified"
+            <li key={`${e.ref}-${i}`} className="relative flex gap-3">
+              {/* The rail ties the checks into one chain of reasoning. */}
+              {!last && (
+                <span
+                  aria-hidden
+                  className="absolute top-6 bottom-1 left-[7.5px] w-px bg-white/[0.07]"
+                />
+              )}
+              {e.verified ? (
+                <CheckCircleIcon
+                  weight="fill"
+                  className="relative mt-[3px] size-4 shrink-0 text-mint"
+                  aria-label="Verified"
+                />
+              ) : (
+                <WarningCircleIcon
+                  weight="fill"
+                  className="relative mt-[3px] size-4 shrink-0 text-warning"
+                  aria-label="Not verified"
+                />
+              )}
+              <div className={cn("min-w-0 flex-1", !last && "pb-5")}>
+                <p className="t-14 leading-[1.5] text-pretty text-foreground">{e.claim}</p>
+                {!e.verified && <p className="t-12 mt-1 text-warning">{e.reason}</p>}
+                {e.excerpt ? (
+                  <CodeSnippet
+                    className="mt-2.5"
+                    code={e.excerpt}
+                    path={snippet.path}
+                    startLine={snippet.startLine}
+                    diff={snippet.diff}
+                    header={<SourceRef e={e} href={href} Icon={Icon} />}
                   />
                 ) : (
-                  <WarningCircleIcon
-                    weight="fill"
-                    className="mt-0.5 size-4 shrink-0 text-warning"
-                    aria-label="Not verified"
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-foreground">{e.claim}</p>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] text-faint">
-                    <Icon className="size-3.5" />
-                    {href ? (
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-mint hover:underline"
-                      >
-                        {refLabel(e)} <ArrowSquareOutIcon className="size-3" />
-                      </a>
-                    ) : (
-                      <span>{refLabel(e)}</span>
-                    )}
-                    {!e.verified && <span className="text-warning">· {e.reason}</span>}
+                  <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[11.5px] text-faint">
+                    <SourceRef e={e} href={href} Icon={Icon} />
                   </div>
-                  {e.excerpt && (
-                    <pre className="scrollbar-thin mt-2 overflow-x-auto rounded-md bg-surface px-2.5 py-1.5 font-mono text-[11.5px] text-muted-foreground">
-                      {e.excerpt}
-                    </pre>
-                  )}
-                </div>
+                )}
               </div>
             </li>
           );
         })}
-      </ul>
-    </div>
+      </ol>
+    </section>
+  );
+}
+
+function SourceRef({
+  e,
+  href,
+  Icon,
+}: {
+  e: VerifiedEvidence;
+  href: string | null;
+  Icon: (typeof KIND_ICON)[keyof typeof KIND_ICON];
+}) {
+  return (
+    <>
+      <Icon className="size-3.5 shrink-0" />
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="group/ref inline-flex min-w-0 items-center gap-1 truncate text-muted-foreground transition-colors duration-150 hover:text-foreground"
+        >
+          <span className="truncate">{refLabel(e)}</span>
+          <ArrowUpRightIcon className="size-3 shrink-0 opacity-60 transition-opacity duration-150 group-hover/ref:opacity-100" />
+        </a>
+      ) : (
+        <span className="truncate">{refLabel(e)}</span>
+      )}
+    </>
   );
 }
 

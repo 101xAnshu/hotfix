@@ -2,7 +2,7 @@ import { Fragment } from "react";
 
 /**
  * Tiny line-based syntax highlighter for the languages Hotfix shows most
- * (TS/JS/JSX, Python, Go, shell). Not a parser — just good-looking tokens.
+ * (TS/JS/JSX, Python, Go, shell). Not a parser, just good-looking tokens.
  */
 const KEYWORDS = new Set([
   // js/ts
@@ -84,12 +84,16 @@ const CLASS: Record<Kind, string> = {
 };
 
 const TOKEN =
-  /(\/\/.*$|#(?!\[).*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(<\/?[A-Za-z][\w.]*)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)|([{}()[\];,.<>=+\-*/!?:&|]+)/g;
+  /(\/\/.*$|\/\*.*?\*\/|#(?!\[).*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(<\/?[A-Za-z][\w.]*)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_$][\w$]*)|([{}()[\];,.<>=+\-*/!?:&|]+)/g;
 
 function tokenize(line: string, lang: string): { text: string; kind: Kind }[] {
   const out: { text: string; kind: Kind }[] = [];
   let last = 0;
   const isHashComment = lang === "py" || lang === "sh";
+  // Block comments: a whole "/* … */" line, or a line inside a JSDoc block (" * foo", " */").
+  if (lang !== "py" && lang !== "sh" && /^\s*(\/\*.*|\*(\s.*|\/)?|\*)$/.test(line)) {
+    return [{ text: line, kind: "cmt" }];
+  }
   for (const m of line.matchAll(TOKEN)) {
     const idx = m.index ?? 0;
     if (idx > last) out.push({ text: line.slice(last, idx), kind: "plain" });

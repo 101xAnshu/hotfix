@@ -1,4 +1,5 @@
 import type { ActivityDTO, ActivityType } from "@hotfix/shared";
+import { plainDashes } from "@hotfix/shared";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ export function ActivityTimeline({ activity }: { activity: ActivityDTO[] }) {
               TONE[a.type] ?? "bg-border-strong",
             )}
           />
-          <p className="text-[13px] leading-snug text-foreground/90">{a.message}</p>
+          <p className="text-[13px] leading-snug text-foreground/90">{plainDashes(a.message)}</p>
           <p className="t-12 mt-0.5 text-faint">
             {timeAgo(a.createdAt)}
             {a.actor && ` · ${a.actor}`}

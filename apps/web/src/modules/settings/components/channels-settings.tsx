@@ -169,7 +169,7 @@ function AddChannelDialog() {
               <FieldLabel htmlFor="ch-name">Name</FieldLabel>
               <Input
                 id="ch-name"
-                placeholder={`${META[type].label} — on-call`}
+                placeholder={`e.g. ${META[type].label} on-call`}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />

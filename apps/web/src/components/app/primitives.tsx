@@ -41,17 +41,104 @@ export function CardHeader({
   );
 }
 
+/* ── Section heading (flat sections on the page canvas) ─────────────────── */
+
+/** Title row for a section that sits directly on the page: quiet icon, hairline below. */
+export function SectionHeading({
+  icon,
+  title,
+  meta,
+  actions,
+  className,
+}: {
+  icon?: React.ReactNode;
+  title: React.ReactNode;
+  /** Muted text right after the title, e.g. "PR #4". */
+  meta?: React.ReactNode;
+  actions?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <header
+      className={cn(
+        "flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 pb-2.5",
+        className,
+      )}
+    >
+      <h2 className="t-14 flex min-w-0 items-center gap-2 font-medium text-foreground">
+        {icon ? (
+          <span aria-hidden className="flex text-faint [&_svg]:size-4">
+            {icon}
+          </span>
+        ) : null}
+        <span className="truncate">{title}</span>
+        {meta ? <span className="shrink-0 font-normal text-muted-foreground">{meta}</span> : null}
+      </h2>
+      {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
+    </header>
+  );
+}
+
+/* ── Notice (inline banner) ─────────────────────────────────────────────── */
+
+const NOTICE = {
+  neutral:
+    "bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] [&>svg]:text-muted-foreground",
+  warning:
+    "bg-warning/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_16%,transparent)] [&>svg]:text-warning",
+  danger:
+    "bg-destructive/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_16%,transparent)] [&>svg]:text-destructive",
+} as const;
+
+/** One banner style for every "heads up" in the app: icon, one line of what and why, one action. */
+export function Notice({
+  tone = "neutral",
+  icon,
+  title,
+  children,
+  action,
+  className,
+}: {
+  tone?: keyof typeof NOTICE;
+  icon: React.ReactNode;
+  title?: React.ReactNode;
+  children?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      role={tone === "neutral" ? undefined : "status"}
+      className={cn(
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-3 [&>svg]:size-4 [&>svg]:shrink-0",
+        NOTICE[tone],
+        className,
+      )}
+    >
+      {icon}
+      <p className="t-13 min-w-0 flex-1 basis-60 text-pretty text-muted-foreground">
+        {title ? <span className="font-medium text-foreground">{title}</span> : null}
+        {title && children ? " " : null}
+        {children}
+      </p>
+      {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+    </div>
+  );
+}
+
 /* ── Icon tile ──────────────────────────────────────────────────────────── */
 
 export type Tone = "neutral" | "mint" | "red" | "amber" | "blue" | "violet";
 
+/* One neutral tile everywhere; the tone only tints the glyph. A row of differently
+   colored tiles reads as decoration and competes with the status colors that matter. */
 const TILE: Record<Tone, string> = {
-  neutral: "bg-white/[0.06] text-muted-foreground",
-  mint: "bg-mint/12 text-mint",
-  red: "bg-destructive/12 text-destructive",
-  amber: "bg-warning/12 text-warning",
-  blue: "bg-info/12 text-info",
-  violet: "bg-[#a78bfa]/12 text-[#b9a3ff]",
+  neutral: "text-muted-foreground",
+  mint: "text-mint",
+  red: "text-destructive",
+  amber: "text-warning",
+  blue: "text-info",
+  violet: "text-[#b9a3ff]",
 };
 
 /** Small tinted square that carries a section's icon. */
@@ -70,7 +157,7 @@ export function IconTile({
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-md shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]",
+        "flex shrink-0 items-center justify-center rounded-md bg-white/[0.05] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]",
         size === "md" ? "size-7 [&_svg]:size-4" : "size-5 [&_svg]:size-3",
         TILE[tone],
         className,

@@ -133,7 +133,7 @@ export function IncidentsView() {
                 <EmptyDescription>
                   {filtered
                     ? "Try a different status or clear the search."
-                    : "Your production is healthy — or nothing is sending errors yet."}
+                    : "Your production is healthy, or nothing is sending errors yet."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

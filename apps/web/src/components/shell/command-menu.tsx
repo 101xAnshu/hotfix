@@ -1,6 +1,16 @@
 "use client";
 
-import { ChartLineIcon, FolderIcon, GearIcon, PlusIcon, SirenIcon } from "@phosphor-icons/react";
+import { plainDashes } from "@hotfix/shared";
+import {
+  BellIcon,
+  ChartLineIcon,
+  CpuIcon,
+  FolderIcon,
+  GearIcon,
+  GithubLogoIcon,
+  PlusIcon,
+  SirenIcon,
+} from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
@@ -50,6 +60,7 @@ export function CommandMenu() {
       onOpenChange={setOpen}
       title="Search Hotfix"
       description="Jump to incidents, projects and settings"
+      className="sm:max-w-[600px] [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:text-faint [&_[cmdk-group]]:px-1.5 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-2 [&_[cmdk-item]]:text-[13px] [&_[cmdk-list]]:max-h-[min(420px,60vh)] [&_[cmdk-list]]:py-1.5"
     >
       <CommandInput
         placeholder="Search incidents (HF-012, TypeError…) or jump to…"
@@ -57,7 +68,9 @@ export function CommandMenu() {
         onValueChange={setSearch}
       />
       <CommandList>
-        <CommandEmpty>No results.</CommandEmpty>
+        <CommandEmpty className="py-8 text-[13px] text-faint">
+          No incidents or pages match “{search}”.
+        </CommandEmpty>
         {items.length > 0 && (
           <CommandGroup heading="Incidents">
             {items.map((i) => (
@@ -67,8 +80,8 @@ export function CommandMenu() {
                 onSelect={() => go(`/incidents/${i.id}`)}
               >
                 <SeverityDot severity={i.severity} />
-                <span className="font-mono text-xs text-faint">{i.shortId}</span>
-                <span className="truncate">{i.title}</span>
+                <span className="shrink-0 font-mono text-xs text-faint">{i.shortId}</span>
+                <span className="truncate">{plainDashes(i.title)}</span>
               </CommandItem>
             ))}
           </CommandGroup>
@@ -89,6 +102,24 @@ export function CommandMenu() {
           </CommandItem>
           <CommandItem onSelect={() => go("/settings")}>
             <GearIcon /> Settings
+          </CommandItem>
+          <CommandItem
+            value="settings ai provider model key"
+            onSelect={() => go("/settings?tab=ai")}
+          >
+            <CpuIcon /> AI provider
+          </CommandItem>
+          <CommandItem
+            value="settings github app repositories"
+            onSelect={() => go("/settings?tab=github")}
+          >
+            <GithubLogoIcon /> GitHub
+          </CommandItem>
+          <CommandItem
+            value="settings notifications telegram slack discord"
+            onSelect={() => go("/settings?tab=notifications")}
+          >
+            <BellIcon /> Notifications
           </CommandItem>
           {projects.data?.map((p) => (
             <CommandItem

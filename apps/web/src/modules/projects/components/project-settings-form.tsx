@@ -43,10 +43,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <FieldSet className="grid gap-6 border-b border-border/60 py-8 first:pt-0 last:border-b-0 md:grid-cols-[260px_1fr]">
+    <FieldSet className="grid gap-6 py-8 md:grid-cols-[240px_1fr]">
       <div>
-        <FieldLegend className="text-[15px] font-medium tracking-tight">{title}</FieldLegend>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <FieldLegend className="t-14 font-medium text-foreground">{title}</FieldLegend>
+        <p className="t-13 mt-1 text-pretty text-muted-foreground">{description}</p>
       </div>
       <FieldGroup className="max-w-xl">{children}</FieldGroup>
     </FieldSet>
@@ -67,10 +67,7 @@ function ToggleRow({
   onChange: (v: boolean) => void;
 }) {
   return (
-    <Field
-      orientation="horizontal"
-      className="rounded-lg bg-surface shadow-[0_0_0_1px_rgb(255_255_255/0.05)] p-4"
-    >
+    <Field orientation="horizontal" className="px-4 py-3.5">
       <FieldContent>
         <FieldTitle>
           <label htmlFor={id}>{title}</label>
@@ -93,7 +90,7 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
   const update = useUpdateProject(project.id);
   const rotate = useRotateIngestKey(project.id);
   const del = useDeleteProject();
-  const [form, setForm] = useState({
+  const [initial, setInitial] = useState(() => ({
     name: project.name,
     repoOwner: project.repoOwner,
     repoName: project.repoName,
@@ -107,7 +104,9 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
     checkInstall: project.checkInstall ?? "",
     checkBuild: project.checkBuild ?? "",
     checkTest: project.checkTest ?? "",
-  });
+  }));
+  const [form, setForm] = useState(initial);
+  const dirty = (Object.keys(form) as (keyof typeof form)[]).some((k) => form[k] !== initial[k]);
   const set =
     (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -115,56 +114,68 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
 
   function save(e: React.FormEvent) {
     e.preventDefault();
-    update.mutate({
-      name: form.name,
-      repoOwner: form.repoOwner,
-      repoName: form.repoName,
-      defaultBranch: form.defaultBranch,
-      pathPrefix: form.pathPrefix,
-      environments: form.environments
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      ignorePatterns: form.ignorePatterns
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      vercelVerifyToken: form.vercelVerifyToken,
-      ...(form.vercelSecret ? { vercelSecret: form.vercelSecret } : {}),
-      ...(form.sentrySecret ? { sentrySecret: form.sentrySecret } : {}),
-      checkInstall: form.checkInstall,
-      checkBuild: form.checkBuild,
-      checkTest: form.checkTest,
-    });
+    update.mutate(
+      {
+        name: form.name,
+        repoOwner: form.repoOwner,
+        repoName: form.repoName,
+        defaultBranch: form.defaultBranch,
+        pathPrefix: form.pathPrefix,
+        environments: form.environments
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        ignorePatterns: form.ignorePatterns
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        vercelVerifyToken: form.vercelVerifyToken,
+        ...(form.vercelSecret ? { vercelSecret: form.vercelSecret } : {}),
+        ...(form.sentrySecret ? { sentrySecret: form.sentrySecret } : {}),
+        checkInstall: form.checkInstall,
+        checkBuild: form.checkBuild,
+        checkTest: form.checkTest,
+      },
+      {
+        onSuccess: () => {
+          // Secrets are write-only: once saved, the fields go back to empty.
+          const next = { ...form, vercelSecret: "", sentrySecret: "" };
+          setInitial(next);
+          setForm(next);
+        },
+      },
+    );
   }
 
   return (
-    <div>
+    <div className="divide-y divide-border/60 [&>*:first-child]:pt-0">
       <Section
         title="Automation"
         description="What Hotfix does on its own when a new incident arrives."
       >
-        <ToggleRow
-          id="autoAnalyze"
-          title="Auto-analyze new incidents"
-          description="Run root-cause analysis with your AI key as soon as a new error shows up."
-          checked={project.autoAnalyze}
-          onChange={(v) => toggle({ autoAnalyze: v })}
-        />
-        <ToggleRow
-          id="autoOpenPr"
-          title="Open pull requests automatically"
-          description="When a patch validates, push it to a hotfix/* branch and open a PR. Off = you click “Open PR”."
-          checked={project.autoOpenPr}
-          onChange={(v) => toggle({ autoOpenPr: v })}
-        />
-        <ToggleRow
-          id="draftPr"
-          title="Open as draft"
-          description="Draft PRs are marked ready automatically when you hit Merge."
-          checked={project.draftPr}
-          onChange={(v) => toggle({ draftPr: v })}
-        />
+        <div className="divide-y divide-white/[0.05] rounded-lg bg-card shadow-[0_0_0_1px_rgb(255_255_255/0.06)]">
+          <ToggleRow
+            id="autoAnalyze"
+            title="Auto-analyze new incidents"
+            description="Run root-cause analysis with your AI key as soon as a new error shows up."
+            checked={project.autoAnalyze}
+            onChange={(v) => toggle({ autoAnalyze: v })}
+          />
+          <ToggleRow
+            id="autoOpenPr"
+            title="Open pull requests automatically"
+            description="When a patch validates, push it to a hotfix/* branch and open a PR. Off = you click “Open PR”."
+            checked={project.autoOpenPr}
+            onChange={(v) => toggle({ autoOpenPr: v })}
+          />
+          <ToggleRow
+            id="draftPr"
+            title="Open as draft"
+            description="Draft PRs are marked ready automatically when you hit Merge."
+            checked={project.draftPr}
+            onChange={(v) => toggle({ draftPr: v })}
+          />
+        </div>
       </Section>
 
       <Section
@@ -199,6 +210,7 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
                 >
                   {r}
                   <Button
+                    type="button"
                     variant="ghost"
                     size="icon-xs"
                     aria-label={`Unmute ${r}`}
@@ -218,7 +230,7 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
         )}
       </Section>
 
-      <form onSubmit={save}>
+      <form onSubmit={save} className="divide-y divide-border/60">
         <Section title="Repository" description="Where Hotfix reads code and opens pull requests.">
           <Field>
             <FieldLabel htmlFor="p-name">Display name</FieldLabel>
@@ -340,9 +352,7 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
             <Input
               id="p-vsecret"
               type="password"
-              placeholder={
-                project.hasVercelSecret ? "•••••••• (saved — type to replace)" : "Not set"
-              }
+              placeholder={project.hasVercelSecret ? "Saved. Type to replace it" : "Not set"}
               value={form.vercelSecret}
               onChange={set("vercelSecret")}
             />
@@ -352,19 +362,26 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
             <Input
               id="p-ssecret"
               type="password"
-              placeholder={
-                project.hasSentrySecret ? "•••••••• (saved — type to replace)" : "Not set"
-              }
+              placeholder={project.hasSentrySecret ? "Saved. Type to replace it" : "Not set"}
               value={form.sentrySecret}
               onChange={set("sentrySecret")}
             />
           </Field>
-          <div>
-            <Button type="submit" disabled={update.isPending}>
-              {update.isPending && <Spinner />} Save changes
-            </Button>
-          </div>
         </Section>
+        {/* Only shows up when there's something to save, and stays in reach while scrolling. */}
+        {dirty && (
+          <div className="sticky bottom-4 z-10 border-0! py-0!">
+            <div className="flex items-center gap-3 rounded-xl bg-popover px-4 py-2.5 shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_8px_24px_-6px_rgb(0_0_0/0.6)] animate-in fade-in-0 slide-in-from-bottom-2 duration-200">
+              <span className="t-13 flex-1 text-muted-foreground">You have unsaved changes</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setForm(initial)}>
+                Discard
+              </Button>
+              <Button type="submit" size="sm" disabled={update.isPending}>
+                {update.isPending && <Spinner />} Save changes
+              </Button>
+            </div>
+          </div>
+        )}
       </form>
 
       <Section

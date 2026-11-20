@@ -2,6 +2,7 @@
 
 import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
+import { compactNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /* ── Delta pill ─────────────────────────────────────────────────────────── */
@@ -50,7 +51,12 @@ export function DeltaPill({
         ) : (
           <ArrowDownIcon className="size-3" weight="bold" />
         ))}
-      {flat ? "0%" : `${Math.min(999, Math.round(Math.abs(change) * 100))}%`}
+      {/* A percentage from zero is meaningless ("+100%" for 1 or for 1,000): show the count. */}
+      {flat
+        ? "0%"
+        : previous === 0
+          ? `${compactNumber(value)}`
+          : `${Math.min(999, Math.round(Math.abs(change) * 100))}%`}
     </span>
   );
 }

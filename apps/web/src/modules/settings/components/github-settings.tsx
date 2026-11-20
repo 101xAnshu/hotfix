@@ -1,15 +1,18 @@
 "use client";
 
 import { ArrowSquareOutIcon, GithubLogoIcon, LockSimpleIcon } from "@phosphor-icons/react";
+import { Notice } from "@/components/app/primitives";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { errorMessage } from "@/lib/api-client";
+import { ApiError, errorMessage } from "@/lib/api-client";
+import { useGithubSignIn } from "@/modules/auth/hooks/use-auth";
 import { useGithubInstallations, useSettings } from "../hooks/use-settings";
 import { SettingsCard } from "./settings-card";
 
 export function GithubSettings() {
   const { data } = useSettings();
   const installs = useGithubInstallations();
+  const reconnect = useGithubSignIn("/settings?tab=github");
   const app = data?.github.app;
   const list = installs.data?.installations ?? [];
   const repoCount = list.reduce((n, i) => n + i.repos.length, 0);
@@ -33,7 +36,26 @@ export function GithubSettings() {
             <Spinner /> Loading your installations…
           </div>
         ) : installs.isError ? (
-          <p className="text-sm text-warning">{errorMessage(installs.error)}</p>
+          installs.error instanceof ApiError && installs.error.code === "github_reauth" ? (
+            <Notice
+              icon={<GithubLogoIcon />}
+              title="Reconnect GitHub"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => reconnect.mutate()}
+                  disabled={reconnect.isPending}
+                >
+                  {reconnect.isPending && <Spinner />} Reconnect
+                </Button>
+              }
+            >
+              to see which repositories Hotfix can reach. Your projects keep working meanwhile.
+            </Notice>
+          ) : (
+            <p className="t-13 text-warning">{errorMessage(installs.error)}</p>
+          )
         ) : list.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             The app isn't installed on any of your repositories yet.
@@ -74,7 +96,7 @@ export function GithubSettings() {
         )}
         {app && (
           <div className="flex flex-wrap gap-2">
-            <Button asChild>
+            <Button asChild variant={list.length ? "outline" : "default"}>
               <a href={app.installUrl}>
                 <GithubLogoIcon />{" "}
                 {list.length ? "Add or remove repositories" : "Install on repositories"}

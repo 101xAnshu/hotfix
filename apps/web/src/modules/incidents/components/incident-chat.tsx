@@ -1,23 +1,24 @@
 "use client";
 
 import type { IncidentDetailDTO } from "@hotfix/shared";
-import { ChatsCircleIcon, PaperPlaneRightIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, ChatsCircleIcon, SparkleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { IconTile } from "@/components/app/primitives";
+import { SectionHeading } from "@/components/app/primitives";
 import { MarkdownText } from "@/components/common/markdown-text";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api-client";
-import { cn } from "@/lib/utils";
 import { useAskIncident, useIncidentMessages } from "../hooks/use-incidents";
 
-const SUGGESTIONS = [
-  "Why did this start now?",
-  "Who is affected, and how badly?",
-  "Is the proposed fix safe to merge?",
-  "How can I reproduce it locally?",
-];
+function suggestionsFor(incident: IncidentDetailDTO): string[] {
+  const hasFix = incident.fix != null && incident.fix.status !== "dismissed";
+  return [
+    "Why did this start now?",
+    "Who is affected, and how badly?",
+    hasFix ? "Is the proposed fix safe to merge?" : "What would a fix look like?",
+    incident.kind === "error" ? "How can I reproduce it locally?" : "Is this still happening?",
+  ];
+}
 
 /** "Ask about this incident": answers grounded in the error, diagnosis, diff and timeline. */
 export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
@@ -42,22 +43,17 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
   }
 
   return (
-    <section className="surface-card">
-      <div className="flex min-h-[52px] items-center gap-2.5 border-b border-border/70 px-4 py-2.5">
-        <IconTile tone="violet">
-          <ChatsCircleIcon />
-        </IconTile>
-        <h2 className="t-14 font-medium text-foreground">Ask about this incident</h2>
-      </div>
-      <div className="max-h-[440px] space-y-3 overflow-y-auto px-4 py-4 scrollbar-thin">
+    <section>
+      <SectionHeading icon={<ChatsCircleIcon />} title="Ask about this incident" />
+      <div className="max-h-[560px] space-y-5 overflow-y-auto py-5 scrollbar-thin">
         {list.length === 0 && !pending && (
           <div className="flex flex-wrap gap-1.5">
-            {SUGGESTIONS.map((q) => (
+            {suggestionsFor(incident).map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => send(q)}
-                className="rounded-full bg-white/[0.04] px-3 py-1.5 text-[12.5px] text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)] transition-colors hover:bg-white/[0.08] hover:text-foreground"
+                className="press rounded-full bg-white/[0.04] px-3 py-1.5 text-[12.5px] text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)] hover:bg-white/[0.07] hover:text-foreground"
               >
                 {q}
               </button>
@@ -70,8 +66,11 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
         {pending && (
           <>
             <Bubble from="user" content={pending} />
-            <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-              <Spinner className="size-3.5" /> Thinking…
+            <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
+              <span className="flex size-5 items-center justify-center">
+                <Spinner className="size-3.5" />
+              </span>
+              Reading the incident…
             </div>
           </>
         )}
@@ -79,13 +78,13 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
         <div ref={endRef} />
       </div>
       <form
-        className="flex items-end gap-2 border-t border-border/70 p-3"
+        className="group/composer flex items-end gap-2 rounded-xl bg-card p-1.5 pl-3 shadow-[0_0_0_1px_rgb(255_255_255/0.07)] transition-shadow duration-150 focus-within:shadow-[0_0_0_1px_rgb(255_255_255/0.14),0_0_0_4px_rgb(255_255_255/0.03)]"
         onSubmit={(e) => {
           e.preventDefault();
           send(draft);
         }}
       >
-        <Textarea
+        <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -97,16 +96,16 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
           placeholder="Ask anything about this error, the diagnosis or the fix…"
           rows={1}
           maxLength={2000}
-          className="min-h-10 resize-none"
+          className="field-sizing-content max-h-40 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[13.5px] text-foreground outline-none placeholder:text-faint"
           aria-label="Question"
         />
         <Button
           type="submit"
-          size="icon"
+          size="icon-sm"
           disabled={!draft.trim() || ask.isPending}
           aria-label="Send"
         >
-          <PaperPlaneRightIcon />
+          <ArrowUpIcon weight="bold" />
         </Button>
       </form>
     </section>
@@ -114,18 +113,25 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
 }
 
 function Bubble({ from: role, content }: { from: "user" | "assistant"; content: string }) {
-  return (
-    <div className={cn("flex", role === "user" && "justify-end")}>
-      <div
-        className={cn(
-          "max-w-[88%] rounded-xl px-3.5 py-2.5 text-[13.5px] leading-relaxed",
-          role === "user"
-            ? "bg-mint/10 text-foreground"
-            : "bg-white/[0.03] text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.05)]",
-        )}
-      >
-        {role === "user" ? content : <MarkdownText text={content} />}
+  if (role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[80%] rounded-2xl rounded-br-md bg-white/[0.07] px-3.5 py-2 text-[13.5px] leading-relaxed whitespace-pre-wrap text-foreground">
+          {content}
+        </div>
       </div>
+    );
+  }
+  // Answers read like the rest of the page, not like a box inside a box.
+  return (
+    <div className="flex gap-3">
+      <span
+        aria-hidden
+        className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-mint/12 text-mint"
+      >
+        <SparkleIcon weight="fill" className="size-3" />
+      </span>
+      <MarkdownText text={content} className="min-w-0 flex-1 text-[13.5px] text-foreground/85" />
     </div>
   );
 }

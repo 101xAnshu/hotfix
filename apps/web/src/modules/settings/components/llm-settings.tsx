@@ -1,78 +1,77 @@
 "use client";
 
-import {
-  DEFAULT_MODELS,
-  LLM_PROVIDER_LABELS,
-  LLM_PROVIDERS,
-  type LlmProvider,
-} from "@hotfix/shared";
-import { LightningIcon } from "@phosphor-icons/react";
+import { DEFAULT_MODELS, LLM_PROVIDERS, type LlmProvider } from "@hotfix/shared";
+import { CaretRightIcon, CheckCircleIcon, CheckIcon, LightningIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { BrandLogo, type BrandName } from "@/modules/marketing/components/brand-logo";
 import { useClearLlm, useSettings, useTestLlm, useUpdateLlm } from "../hooks/use-settings";
+import { ModelCombobox, type ModelOption } from "./model-combobox";
 import { SettingsCard } from "./settings-card";
 
-const MODEL_SUGGESTIONS: Record<LlmProvider, string[]> = {
-  anthropic: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"],
-  openai: ["gpt-5.1", "gpt-5", "gpt-5-mini"],
-  openrouter: [
-    "anthropic/claude-opus-5-5",
-    "anthropic/claude-sonnet-5-5",
-    "openai/gpt-5.1",
-    "qwen/qwen3-coder",
-    "deepseek/deepseek-chat",
+const MODELS: Record<LlmProvider, ModelOption[]> = {
+  anthropic: [
+    { id: "claude-opus-5-5", hint: "Most thorough" },
+    { id: "claude-sonnet-5-5", hint: "Balanced" },
+    { id: "claude-haiku-5-5", hint: "Fastest, cheapest" },
+    { id: "claude-fable-5-2" },
   ],
-  openai_compatible: ["qwen3-coder", "qwen2.5-coder:32b", "deepseek-r1", "llama3.3"],
+  openai: [
+    { id: "gpt-5.1", hint: "Most thorough" },
+    { id: "gpt-5" },
+    { id: "gpt-5-mini", hint: "Fastest, cheapest" },
+  ],
+  openrouter: [
+    { id: "anthropic/claude-opus-5-5", hint: "Most thorough" },
+    { id: "anthropic/claude-sonnet-5-5", hint: "Balanced" },
+    { id: "openai/gpt-5.1" },
+    { id: "qwen/qwen3-coder", hint: "Open weights" },
+    { id: "deepseek/deepseek-chat", hint: "Low cost" },
+  ],
+  openai_compatible: [
+    { id: "qwen3-coder" },
+    { id: "qwen2.5-coder:32b" },
+    { id: "deepseek-r1" },
+    { id: "llama3.3" },
+  ],
 };
+
+/** What each provider gives you, in a few words. The model itself is picked below. */
+const PROVIDERS: Record<LlmProvider, { name: string; blurb: string; logo: BrandName }> = {
+  anthropic: { name: "Anthropic", blurb: "Claude models", logo: "claude" },
+  openai: { name: "OpenAI", blurb: "GPT models", logo: "openai" },
+  openrouter: { name: "OpenRouter", blurb: "Many models, one key", logo: "openrouter" },
+  openai_compatible: { name: "Self-hosted", blurb: "Ollama, LM Studio, vLLM", logo: "ollama" },
+};
+
+function KeyLink({ href, label }: { href: string; label: string }) {
+  return (
+    <>
+      Create one at{" "}
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="text-foreground underline decoration-white/25 underline-offset-2 transition-colors duration-150 hover:decoration-white/60"
+      >
+        {label}
+      </a>
+      .
+    </>
+  );
+}
 
 const KEY_HINT: Record<LlmProvider, React.ReactNode> = {
   anthropic: (
-    <>
-      Create one at{" "}
-      <a
-        href="https://console.anthropic.com/settings/keys"
-        target="_blank"
-        rel="noreferrer"
-        className="text-mint hover:underline"
-      >
-        console.anthropic.com
-      </a>
-      .
-    </>
+    <KeyLink href="https://console.anthropic.com/settings/keys" label="console.anthropic.com" />
   ),
-  openai: (
-    <>
-      Create one at{" "}
-      <a
-        href="https://platform.openai.com/api-keys"
-        target="_blank"
-        rel="noreferrer"
-        className="text-mint hover:underline"
-      >
-        platform.openai.com
-      </a>
-      .
-    </>
-  ),
-  openrouter: (
-    <>
-      Create one at{" "}
-      <a
-        href="https://openrouter.ai/settings/keys"
-        target="_blank"
-        rel="noreferrer"
-        className="text-mint hover:underline"
-      >
-        openrouter.ai
-      </a>{" "}
-      — one key, hundreds of models.
-    </>
-  ),
-  openai_compatible: "Optional for local servers like Ollama or LM Studio.",
+  openai: <KeyLink href="https://platform.openai.com/api-keys" label="platform.openai.com" />,
+  openrouter: <KeyLink href="https://openrouter.ai/settings/keys" label="openrouter.ai" />,
+  openai_compatible: "Only needed if your server asks for one.",
 };
 
 export function LlmSettings() {
@@ -84,21 +83,34 @@ export function LlmSettings() {
   const [model, setModel] = useState(DEFAULT_MODELS.anthropic);
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
+  const [advanced, setAdvanced] = useState(false);
 
   useEffect(() => {
     if (!data?.llm.provider) return;
     setProvider(data.llm.provider);
     setModel(data.llm.model ?? DEFAULT_MODELS[data.llm.provider]);
     setBaseUrl(data.llm.baseUrl ?? "");
+    if (data.llm.baseUrl && data.llm.provider !== "openai_compatible") setAdvanced(true);
   }, [data?.llm.provider, data?.llm.model, data?.llm.baseUrl]);
 
   const saved = data?.llm;
   const sameProvider = saved?.provider === provider;
+  const hasSavedKey = sameProvider && !!saved?.apiKeyPreview;
+  const selfHosted = provider === "openai_compatible";
+  const dirty =
+    !saved?.provider ||
+    !sameProvider ||
+    model !== (saved.model ?? "") ||
+    baseUrl !== (saved.baseUrl ?? "") ||
+    apiKey.length > 0;
+  const needsKey = !selfHosted && !hasSavedKey && !apiKey;
 
   function pick(p: LlmProvider) {
     setProvider(p);
     setModel(saved?.provider === p && saved.model ? saved.model : DEFAULT_MODELS[p]);
-    if (p === "openai_compatible" && !baseUrl) setBaseUrl("http://localhost:11434/v1");
+    setBaseUrl(saved?.provider === p ? (saved.baseUrl ?? "") : "");
+    if (p === "openai_compatible" && !(saved?.provider === p && saved.baseUrl))
+      setBaseUrl("http://localhost:11434/v1");
   }
 
   function save(e: React.FormEvent) {
@@ -113,121 +125,188 @@ export function LlmSettings() {
     <SettingsCard
       title="AI provider"
       description="Bring your own key. It's encrypted at rest and only used to diagnose your incidents."
-      badge={
-        saved?.provider
-          ? `${LLM_PROVIDER_LABELS[saved.provider].split(" ")[0]} · ${saved.model}`
-          : "Not configured"
-      }
+      badge={saved?.provider ? `Connected · ${saved.model}` : "Not connected"}
       ok={!!saved?.provider}
     >
-      <form onSubmit={save}>
-        <FieldGroup>
-          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
-            {LLM_PROVIDERS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => pick(p)}
-                className={cn(
-                  "rounded-lg bg-white/[0.03] shadow-[0_0_0_1px_rgb(255_255_255/0.05)] px-4 py-3 text-left transition-colors hover:bg-muted",
-                  provider === p && "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
-                )}
-              >
-                <div className="text-sm">{LLM_PROVIDER_LABELS[p].split(" (")[0]}</div>
-                <div className="mt-0.5 font-mono text-[10.5px] text-faint">
-                  {p === "openai_compatible" ? "Ollama · LM Studio · vLLM" : DEFAULT_MODELS[p]}
-                </div>
-              </button>
-            ))}
+      <form onSubmit={save} className="grid gap-6">
+        <fieldset className="grid gap-2">
+          <legend className="t-13 mb-2 font-medium text-foreground">Provider</legend>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {LLM_PROVIDERS.map((p) => {
+              const meta = PROVIDERS[p];
+              const on = provider === p;
+              return (
+                <label
+                  key={p}
+                  className={cn(
+                    "press relative flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left has-focus-visible:ring-2 has-focus-visible:ring-ring/45",
+                    on
+                      ? "bg-white/[0.06] shadow-[0_0_0_1px_rgb(255_255_255/0.22)]"
+                      : "bg-white/[0.02] shadow-[0_0_0_1px_rgb(255_255_255/0.06)] hover:bg-white/[0.04]",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="llm-provider"
+                    value={p}
+                    checked={on}
+                    onChange={() => pick(p)}
+                    className="sr-only"
+                  />
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-white/[0.05]">
+                    <BrandLogo
+                      name={meta.logo}
+                      className={cn(
+                        "size-4",
+                        // These two marks ship without a fill and would render black.
+                        (meta.logo === "openai" || meta.logo === "ollama") && "fill-foreground",
+                      )}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="t-13 block font-medium text-foreground">{meta.name}</span>
+                    <span className="t-12 block truncate text-faint">{meta.blurb}</span>
+                  </span>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "absolute top-2 right-2 flex size-4 items-center justify-center rounded-full transition-opacity duration-150",
+                      on ? "bg-foreground text-background opacity-100" : "opacity-0",
+                    )}
+                  >
+                    <CheckIcon weight="bold" className="size-2.5" />
+                  </span>
+                </label>
+              );
+            })}
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="llm-model">Model</FieldLabel>
-              <Input
-                id="llm-model"
-                list="llm-models"
-                className="font-mono"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-              />
-              <datalist id="llm-models">
-                {MODEL_SUGGESTIONS[provider].map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-              <FieldDescription>
-                Bigger models find subtler bugs; smaller ones are cheaper per incident.
-              </FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="llm-key">API key</FieldLabel>
-              <Input
-                id="llm-key"
-                type="password"
-                autoComplete="off"
-                className="font-mono"
-                placeholder={
-                  sameProvider && saved?.apiKeyPreview ? `${saved.apiKeyPreview} (saved)` : "sk-…"
-                }
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-              />
-              <FieldDescription>{KEY_HINT[provider]}</FieldDescription>
-            </Field>
-          </div>
-          {(provider === "openai_compatible" ||
-            provider === "openrouter" ||
-            provider === "anthropic" ||
-            provider === "openai") && (
-            <Field>
-              <FieldLabel htmlFor="llm-base">
-                Base URL{" "}
-                {provider !== "openai_compatible" && <span className="text-faint">(optional)</span>}
-              </FieldLabel>
-              <Input
-                id="llm-base"
-                className="font-mono"
-                placeholder={
-                  provider === "openai_compatible"
-                    ? "http://localhost:11434/v1"
-                    : "Use the provider default"
-                }
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-              />
-              {provider === "openai_compatible" && (
-                <FieldDescription>
-                  When Hotfix runs in Docker, use{" "}
-                  <code className="font-mono">http://host.docker.internal:11434/v1</code> to reach
-                  Ollama on your machine.
-                </FieldDescription>
+        </fieldset>
+
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="llm-model">Model</FieldLabel>
+            <ModelCombobox
+              id="llm-model"
+              value={model}
+              onChange={setModel}
+              options={MODELS[provider]}
+            />
+            <FieldDescription>
+              Bigger models find subtler bugs. Smaller ones cost less per incident.
+            </FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="llm-key">
+              API key {selfHosted && <span className="font-normal text-faint">(optional)</span>}
+            </FieldLabel>
+            <Input
+              id="llm-key"
+              type="password"
+              autoComplete="off"
+              className="font-mono"
+              placeholder={hasSavedKey ? "Paste a new key to replace it" : "Paste your key"}
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+            />
+            <FieldDescription>
+              {hasSavedKey ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircleIcon weight="fill" className="size-3.5 text-mint" />
+                  Saved key{" "}
+                  <span className="font-mono text-muted-foreground">{saved?.apiKeyPreview}</span>
+                </span>
+              ) : (
+                KEY_HINT[provider]
               )}
-            </Field>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={update.isPending || !model}>
-              {update.isPending && <Spinner />} Save
+            </FieldDescription>
+          </Field>
+        </div>
+
+        {selfHosted ? (
+          <Field>
+            <FieldLabel htmlFor="llm-base">Server URL</FieldLabel>
+            <Input
+              id="llm-base"
+              className="font-mono"
+              placeholder="http://localhost:11434/v1"
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+            />
+            <FieldDescription>
+              If Hotfix runs in Docker, use{" "}
+              <code className="font-mono text-muted-foreground">
+                http://host.docker.internal:11434/v1
+              </code>{" "}
+              to reach Ollama on your machine.
+            </FieldDescription>
+          </Field>
+        ) : (
+          <div>
+            <button
+              type="button"
+              onClick={() => setAdvanced((v) => !v)}
+              aria-expanded={advanced}
+              className="t-13 inline-flex items-center gap-1.5 text-muted-foreground transition-colors duration-150 hover:text-foreground"
+            >
+              <CaretRightIcon
+                className={cn(
+                  "size-3 transition-transform duration-200 ease-(--ease-out)",
+                  advanced && "rotate-90",
+                )}
+              />
+              Advanced
+            </button>
+            {advanced && (
+              <Field className="mt-3">
+                <FieldLabel htmlFor="llm-base">Base URL</FieldLabel>
+                <Input
+                  id="llm-base"
+                  className="font-mono"
+                  placeholder="Leave empty to use the provider's default"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                />
+                <FieldDescription>
+                  For a proxy or gateway in front of the provider's API.
+                </FieldDescription>
+              </Field>
+            )}
+          </div>
+        )}
+
+        <div className="-mx-5 -mb-5 flex flex-wrap items-center gap-2 border-t border-border/70 px-5 py-3">
+          {saved?.provider && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="hover:text-destructive"
+              onClick={() => clear.mutate()}
+              disabled={clear.isPending}
+            >
+              Disconnect
             </Button>
+          )}
+          <div className="ml-auto flex items-center gap-2">
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => test.mutate()}
-              disabled={!saved?.provider || test.isPending}
+              disabled={!saved?.provider || dirty || test.isPending}
+              title={dirty ? "Save first, then test the saved settings" : undefined}
             >
               {test.isPending ? <Spinner /> : <LightningIcon />} Test connection
             </Button>
-            {saved?.provider && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => clear.mutate()}
-                disabled={clear.isPending}
-              >
-                Remove
-              </Button>
-            )}
+            <Button
+              type="submit"
+              size="sm"
+              disabled={update.isPending || !model || !dirty || needsKey}
+            >
+              {update.isPending && <Spinner />} {saved?.provider ? "Save changes" : "Connect"}
+            </Button>
           </div>
-        </FieldGroup>
+        </div>
       </form>
     </SettingsCard>
   );
