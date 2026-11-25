@@ -1,4 +1,4 @@
-import { type Job, prisma } from "@hotfix/db";
+import { type Job, type Prisma, prisma } from "@hotfix/db";
 import type { JobType } from "@hotfix/shared";
 
 export interface JobPayloads {
@@ -7,7 +7,7 @@ export interface JobPayloads {
   merge_pull_request: { fixId: string; actor?: string };
   notify: { incidentId: string; kind: NotifyKind };
   verify_fix: { fixId: string };
-  watch_ci: { fixId: string };
+  watch_ci: { fixId: string; headSha?: string };
 }
 export type NotifyKind =
   | "new"
@@ -29,9 +29,9 @@ export type NotifyKind =
 export async function enqueue<T extends JobType>(
   type: T,
   payload: JobPayloads[T],
-  opts: { delayMs?: number; maxAttempts?: number } = {},
+  opts: { delayMs?: number; maxAttempts?: number; db?: Prisma.TransactionClient } = {},
 ): Promise<Job> {
-  return prisma.job.create({
+  return (opts.db ?? prisma).job.create({
     data: {
       type,
       payload: payload as object,
@@ -61,19 +61,32 @@ export async function claimNextJob(workerId: string): Promise<Job | null> {
   return rows[0] ?? null;
 }
 
-export async function completeJob(id: string) {
-  await prisma.job.update({
-    where: { id },
-    data: { status: "done", lockedAt: null, lockedBy: null },
-  });
+function leaseOwner(job: Job) {
+  return { id: job.id, status: "running" as const, lockedBy: job.lockedBy, attempts: job.attempts };
 }
 
-/** Retry with exponential backoff, or mark failed. Returns true when the job will not run again. */
+export async function renewJobLease(job: Job): Promise<boolean> {
+  const { count } = await prisma.job.updateMany({
+    where: leaseOwner(job),
+    data: { lockedAt: new Date() },
+  });
+  return count === 1;
+}
+
+export async function completeJob(job: Job): Promise<boolean> {
+  const { count } = await prisma.job.updateMany({
+    where: leaseOwner(job),
+    data: { status: "done", lockedAt: null, lockedBy: null },
+  });
+  return count === 1;
+}
+
+/** Retry with exponential backoff or mark failed, provided this attempt still owns the job. */
 export async function failJob(job: Job, error: unknown): Promise<boolean> {
   const message = error instanceof Error ? error.message : String(error);
   const final = job.attempts >= job.maxAttempts;
-  await prisma.job.update({
-    where: { id: job.id },
+  const { count } = await prisma.job.updateMany({
+    where: leaseOwner(job),
     data: {
       status: final ? "failed" : "queued",
       lastError: message.slice(0, 2000),
@@ -82,7 +95,7 @@ export async function failJob(job: Job, error: unknown): Promise<boolean> {
       runAt: final ? undefined : new Date(Date.now() + 2 ** job.attempts * 10_000),
     },
   });
-  return final;
+  return count === 1;
 }
 
 /** Requeue jobs whose worker died mid-run. */

@@ -312,13 +312,14 @@ export class GithubClient {
     );
   }
 
-  async mergePullRequest(owner: string, repo: string, number: number, title: string) {
+  async mergePullRequest(owner: string, repo: string, number: number, title: string, sha?: string) {
     const { data } = await this.octokit.pulls.merge({
       owner,
       repo,
       pull_number: number,
       merge_method: "squash",
       commit_title: title,
+      sha,
     });
     return { sha: data.sha, merged: data.merged };
   }

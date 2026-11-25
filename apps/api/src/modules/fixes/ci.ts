@@ -112,17 +112,30 @@ async function loadFix(fixId: string) {
 }
 type LoadedFix = NonNullable<Awaited<ReturnType<typeof loadFix>>>;
 
-/** Called right after the PR is opened. */
-export async function startCiWatch(fixId: string): Promise<void> {
-  await prisma.fix.update({
-    where: { id: fixId },
-    data: { ciStatus: "pending", ciStartedAt: new Date(), ciChecks: [], ciSummary: null },
-  });
-  await enqueue("watch_ci", { fixId }, { delayMs: CI_POLL_MS });
+export function startCiFields() {
+  return {
+    ciStatus: "pending",
+    ciSha: null,
+    ciStartedAt: new Date(),
+    ciChecks: [],
+    ciSummary: null,
+  };
+}
+
+export async function startCiWatch(fixId: string, headSha: string, db?: Prisma.TransactionClient) {
+  await enqueue("watch_ci", { fixId, headSha }, { delayMs: CI_POLL_MS, db });
+}
+
+function pendingHead(fix: LoadedFix) {
+  return { id: fix.id, status: "pr_open" as const, headSha: fix.headSha, ciStatus: "pending" };
 }
 
 async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summary: string) {
-  await prisma.fix.update({ where: { id: fix.id }, data: { ciStatus: state, ciSummary: summary } });
+  const { count } = await prisma.fix.updateMany({
+    where: pendingHead(fix),
+    data: { ciStatus: state, ciSummary: summary, ciSha: fix.headSha },
+  });
+  if (!count) return;
   const incidentId = fix.incidentId;
   if (state === "failed") {
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
@@ -140,9 +153,25 @@ async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summa
   await enqueue("notify", { incidentId, kind: "pr_opened" });
 }
 
-export async function watchCi(fixId: string): Promise<void> {
+export async function failCiWatch(fixId: string, headSha: string | undefined, error: unknown) {
   const fix = await loadFix(fixId);
-  if (fix?.status !== "pr_open" || !fix.headSha || fix.ciStatus !== "pending") return;
+  if (!fix || (headSha && fix.headSha !== headSha)) return;
+  await finish(
+    fix,
+    "failed",
+    `Hotfix couldn't read the CI results: ${(error as Error)?.message ?? error}`,
+  );
+}
+
+export async function watchCi(fixId: string, headSha?: string): Promise<void> {
+  const fix = await loadFix(fixId);
+  if (
+    fix?.status !== "pr_open" ||
+    !fix.headSha ||
+    (headSha && fix.headSha !== headSha) ||
+    fix.ciStatus !== "pending"
+  )
+    return;
   const { project } = fix.incident;
   const gh = await githubForProject(project);
   const elapsed = Date.now() - (fix.ciStartedAt ?? fix.updatedAt).getTime();
@@ -162,31 +191,33 @@ export async function watchCi(fixId: string): Promise<void> {
     throw err;
   }
   const { state, views, failed } = summarizeChecks(checks);
-  await prisma.fix.update({
-    where: { id: fix.id },
+  const checksWritten = await prisma.fix.updateMany({
+    where: pendingHead(fix),
     data: { ciChecks: views as unknown as Prisma.InputJsonValue },
   });
 
+  if (!checksWritten.count) return;
   if (state === "none") {
     if (elapsed < NO_CI_GRACE_MS) {
-      await enqueue("watch_ci", { fixId }, { delayMs: CI_POLL_MS });
+      await startCiWatch(fixId, fix.headSha);
       return;
     }
     // No CI: run the project's own checks in a sandbox, if the user set one up.
     const sandbox = await runSandboxChecks(fix, gh);
     if (!sandbox) return finish(fix, "none", "no CI checks ran on this PR");
     const { summary, failure } = describeSandboxResult(sandbox.result);
-    await prisma.fix.update({
-      where: { id: fix.id },
+    const sandboxWritten = await prisma.fix.updateMany({
+      where: pendingHead(fix),
       data: { ciChecks: sandboxViews(sandbox.result) as unknown as Prisma.InputJsonValue },
     });
+    if (!sandboxWritten.count) return;
     if (sandbox.result.status === "passed") return finish(fix, "passed", summary);
     if (sandbox.result.status === "error" || !failure) return finish(fix, "none", summary);
     return handleFailure(fix, gh, `Sandbox (${sandbox.runner})`, failure);
   }
   if (state === "pending") {
     if (elapsed < CI_TIMEOUT_MS) {
-      await enqueue("watch_ci", { fixId }, { delayMs: CI_POLL_MS });
+      await startCiWatch(fixId, fix.headSha);
       return;
     }
     return finish(fix, "failed", "CI didn't finish within 30 minutes");
@@ -295,18 +326,19 @@ async function repairFromCi(
       after: (await gh.getFile(project.repoOwner, project.repoName, path, headSha)) ?? "",
     })),
   );
-  await prisma.fix.update({
-    where: { id: fix.id },
-    data: {
-      edits: edits as unknown as Prisma.InputJsonValue,
-      diff: toUnifiedDiff(full.filter((f) => f.before !== f.after)),
-      headSha,
-      ciAttempts: { increment: 1 },
-      ciStatus: "pending",
-      ciStartedAt: new Date(),
-      ciChecks: [],
-    },
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.fix.updateMany({
+      where: pendingHead(fix),
+      data: {
+        edits: edits as unknown as Prisma.InputJsonValue,
+        diff: toUnifiedDiff(full.filter((f) => f.before !== f.after)),
+        headSha,
+        ciAttempts: { increment: 1 },
+        ...startCiFields(),
+      },
+    });
+    if (!count) return "the PR changed during repair";
+    await startCiWatch(fix.id, headSha, tx);
+    return true as const;
   });
-  await enqueue("watch_ci", { fixId: fix.id }, { delayMs: CI_POLL_MS });
-  return true;
 }

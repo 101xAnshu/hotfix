@@ -21,7 +21,12 @@ import { parseFileRef, verifyEvidence } from "../src/modules/analysis/evidence";
 import { buildUserPrompt } from "../src/modules/analysis/prompt";
 import { introducedSyntaxErrors, syntaxErrors } from "../src/modules/analysis/syntax";
 import { deployLabel, shaOf } from "../src/modules/deploys/deploys.service";
-import { interestingLogLines, MAX_CI_REPAIRS, summarizeChecks } from "../src/modules/fixes/ci";
+import {
+  interestingLogLines,
+  MAX_CI_REPAIRS,
+  startCiFields,
+  summarizeChecks,
+} from "../src/modules/fixes/ci";
 import { branchName, pullRequestBody } from "../src/modules/fixes/fixes.service";
 import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
@@ -491,6 +496,11 @@ describe("CI results", () => {
   });
 
   test("Merge is offered only when CI passed or there is none, and one repair at most", () => {
+    expect(ciAllowsMerge(startCiFields().ciStatus)).toBe(false);
+    expect(startCiFields().ciStatus).toBe("pending");
+    expect(ciAllowsMerge("passed", "a", "b")).toBe(false);
+    expect(ciAllowsMerge("passed", "a", "a")).toBe(true);
+    expect(ciAllowsMerge(null, null, "b")).toBe(true);
     expect(ciAllowsMerge("passed")).toBe(true);
     expect(ciAllowsMerge("none")).toBe(true);
     expect(ciAllowsMerge(null)).toBe(true);

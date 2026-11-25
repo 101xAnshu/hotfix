@@ -419,7 +419,11 @@ model Fix {
   outcomeAt   DateTime?
   /// The repo's own CI on the PR: "pending" | "passed" | "failed" | "none" (no checks reported).
   ciStatus    String?
+  /// Commit whose checks produced the current CI result.
+  ciSha       String?
   ciSummary   String?
+  actionClaim String?
+  actionClaimAt DateTime?
   /// Individual checks: { name, state, url, details }[].
   ciChecks    Json?
   /// Corrected patches pushed after a CI failure (at most one).

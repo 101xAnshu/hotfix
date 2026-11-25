@@ -1,4 +1,4 @@
-import { prisma } from "@hotfix/db";
+import { type FixStatus, prisma } from "@hotfix/db";
 import { type FileEdit, formatShortId, slugify, truncate } from "@hotfix/shared";
 import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
@@ -8,7 +8,7 @@ import { logActivity } from "../activity/activity.service";
 import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
 import { ciAllowsMerge } from "../notifications/message";
-import { startCiWatch } from "./ci";
+import { startCiFields, startCiWatch } from "./ci";
 import { scheduleFixVerification } from "./verify";
 
 async function loadFix(fixId: string) {
@@ -135,24 +135,26 @@ export async function openPullRequest(fixId: string): Promise<void> {
     }),
   });
 
-  await prisma.fix.update({
-    where: { id: fix.id },
-    data: {
-      status: "pr_open",
-      branch,
-      headSha,
-      prNumber: pr.number,
-      prUrl: pr.url,
-      error: null,
-      ciAttempts: 0,
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.fix.update({
+      where: { id: fix.id },
+      data: {
+        status: "pr_open",
+        branch,
+        headSha,
+        prNumber: pr.number,
+        prUrl: pr.url,
+        error: null,
+        ciAttempts: 0,
+        ...startCiFields(),
+      },
+    });
+    await tx.incident.update({ where: { id: incident.id }, data: { stage: "pr_open" } });
+    await startCiWatch(fix.id, headSha, tx);
   });
-  await prisma.incident.update({ where: { id: incident.id }, data: { stage: "pr_open" } });
   await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}, waiting for CI`, {
     metadata: { url: pr.url },
   });
-  // People are asked to merge once CI passed (or there is none): see ci.ts.
-  await startCiWatch(fix.id);
 }
 
 async function latestFix(
@@ -191,6 +193,26 @@ export async function requestOpenPullRequest(
   await enqueue("open_pull_request", { fixId: fix.id });
 }
 
+async function claimFixAction(id: string, actionClaim: "merge" | "dismiss", status: FixStatus) {
+  const actionClaimAt = new Date();
+  const owner = { id, status, actionClaim, actionClaimAt };
+  const { count } = await prisma.fix.updateMany({
+    where: {
+      id,
+      status,
+      OR: [
+        { actionClaim: null },
+        { actionClaimAt: { lt: new Date(actionClaimAt.getTime() - 120_000) } },
+      ],
+    },
+    data: { actionClaim, actionClaimAt },
+  });
+  if (!count) throw badRequest("Another action on this fix is in progress");
+  return owner;
+}
+
+const clearClaim = { actionClaim: null, actionClaimAt: null };
+
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
 export async function mergeFix(fixId: string, actor: string): Promise<void> {
   const fix = await loadFix(fixId);
@@ -206,45 +228,71 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
         : `CI failed on PR #${fix.prNumber}. Look at the checks on GitHub; merge there if you're sure.`,
     );
 
-  const gh = await githubForProject(project);
+  const claim = await claimFixAction(fixId, "merge", "pr_open");
+  let finalized = false;
   try {
-    const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
-    if (pr.merged) {
-      // Merged on GitHub already: just sync state.
-    } else if (pr.state === "closed") {
-      throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
-    } else {
-      if (pr.draft) await gh.markReadyForReview(project.repoOwner, project.repoName, fix.prNumber);
-      await gh.mergePullRequest(
-        project.repoOwner,
-        project.repoName,
-        fix.prNumber,
-        `fix: ${truncate(fix.analysis?.title ?? incident.title, 60)} (#${fix.prNumber})`,
-      );
-      if (fix.branch) await gh.deleteBranch(project.repoOwner, project.repoName, fix.branch);
+    const gh = await githubForProject(project);
+    try {
+      const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
+      if (pr.merged) {
+        // Merged on GitHub already: just sync state.
+      } else if (pr.state === "closed") {
+        throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
+      } else {
+        if (!ciAllowsMerge(fix.ciStatus, fix.ciSha, pr.headSha)) {
+          await prisma.$transaction(async (tx) => {
+            const { count } = await tx.fix.updateMany({
+              where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha },
+              data: { headSha: pr.headSha, ...startCiFields() },
+            });
+            if (count) await startCiWatch(fix.id, pr.headSha, tx);
+          });
+          throw badRequest(
+            `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
+          );
+        }
+        if (pr.draft)
+          await gh.markReadyForReview(project.repoOwner, project.repoName, fix.prNumber);
+        const result = await gh.mergePullRequest(
+          project.repoOwner,
+          project.repoName,
+          fix.prNumber,
+          `fix: ${truncate(fix.analysis?.title ?? incident.title, 60)} (#${fix.prNumber})`,
+          fix.ciSha ?? undefined,
+        );
+        if (!result.merged) throw badRequest("GitHub did not merge the pull request");
+        if (fix.branch) await gh.deleteBranch(project.repoOwner, project.repoName, fix.branch);
+      }
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      const reason =
+        status === 405 || status === 409
+          ? "GitHub refused the merge (failing checks, conflicts or branch protection)"
+          : (err as Error).message;
+      await logActivity(incident.id, "pr.failed", `Merge failed: ${reason}`, { actor });
+      logger.warn("merge failed", { fixId, err });
+      throw badRequest(`Couldn't merge PR #${fix.prNumber}: ${reason}`);
     }
-  } catch (err) {
-    const status = (err as { status?: number }).status;
-    const reason =
-      status === 405 || status === 409
-        ? "GitHub refused the merge (failing checks, conflicts or branch protection)"
-        : (err as Error).message;
-    await logActivity(incident.id, "pr.failed", `Merge failed: ${reason}`, { actor });
-    logger.warn("merge failed", { fixId, err });
-    throw badRequest(`Couldn't merge PR #${fix.prNumber}: ${reason}`);
-  }
 
-  await prisma.fix.update({
-    where: { id: fix.id },
-    data: { status: "merged", mergedAt: new Date() },
-  });
-  await prisma.incident.update({
-    where: { id: incident.id },
-    data: { stage: "merged", status: "resolved", resolvedAt: new Date() },
-  });
+    await prisma.$transaction(async (tx) => {
+      const mergedAt = new Date();
+      const { count } = await tx.fix.updateMany({
+        where: claim,
+        data: { status: "merged", mergedAt, ...clearClaim },
+      });
+      if (!count) throw badRequest("Another action on this fix is in progress");
+      await tx.incident.update({
+        where: { id: incident.id },
+        data: { stage: "merged", status: "resolved", resolvedAt: mergedAt },
+      });
+      await enqueue("notify", { incidentId: incident.id, kind: "merged" }, { db: tx });
+      await scheduleFixVerification(fix.id, tx);
+    });
+    finalized = true;
+  } finally {
+    if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
+  }
   await logActivity(incident.id, "pr.merged", `Merged PR #${fix.prNumber}`, { actor });
-  await enqueue("notify", { incidentId: incident.id, kind: "merged" });
-  await scheduleFixVerification(fix.id);
 }
 
 export async function mergeFixForIncident(workspaceId: string, incidentId: string, actor: string) {
@@ -256,25 +304,38 @@ export async function mergeFixForIncident(workspaceId: string, incidentId: strin
 export async function dismissFix(fixId: string, actor: string) {
   const fix = await loadFix(fixId);
   const { incident } = fix;
-  if (fix.status === "pr_open" && fix.prNumber) {
-    try {
+  if (fix.status === "dismissed" || fix.status === "closed") return;
+  if (fix.status === "merged") throw badRequest("This fix was already merged");
+  if (fix.status !== "pr_open" && fix.status !== "ready" && fix.status !== "failed")
+    throw badRequest("This fix can't be dismissed now");
+
+  const claim = await claimFixAction(fixId, "dismiss", fix.status);
+  let finalized = false;
+  try {
+    if (fix.status === "pr_open" && fix.prNumber) {
       const gh = await githubForProject(incident.project);
-      await gh.closePullRequest(
-        incident.project.repoOwner,
-        incident.project.repoName,
-        fix.prNumber,
-      );
-      if (fix.branch)
-        await gh.deleteBranch(incident.project.repoOwner, incident.project.repoName, fix.branch);
-    } catch (err) {
-      logger.warn("could not close PR", { fixId, err });
+      const { repoOwner, repoName } = incident.project;
+      const pr = await gh.getPullRequest(repoOwner, repoName, fix.prNumber);
+      if (pr.merged) throw badRequest("This fix was already merged");
+      if (pr.state !== "closed") {
+        await gh.closePullRequest(repoOwner, repoName, fix.prNumber);
+        if ((await gh.getPullRequest(repoOwner, repoName, fix.prNumber)).merged)
+          throw badRequest("This fix was already merged");
+      }
+      if (fix.branch) await gh.deleteBranch(repoOwner, repoName, fix.branch);
     }
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.fix.updateMany({
+        where: claim,
+        data: { status: fix.status === "pr_open" ? "closed" : "dismissed", ...clearClaim },
+      });
+      if (!count) throw badRequest("Another action on this fix is in progress");
+      await tx.incident.update({ where: { id: incident.id }, data: { stage: "diagnosed" } });
+    });
+    finalized = true;
+  } finally {
+    if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
   }
-  await prisma.fix.update({
-    where: { id: fix.id },
-    data: { status: fix.status === "pr_open" ? "closed" : "dismissed" },
-  });
-  await prisma.incident.update({ where: { id: incident.id }, data: { stage: "diagnosed" } });
   await logActivity(incident.id, "incident.ignored", "Patch dismissed", { actor });
 }
 

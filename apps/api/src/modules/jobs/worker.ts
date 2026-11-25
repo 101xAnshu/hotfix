@@ -1,7 +1,14 @@
 import { hostname } from "node:os";
 import { env } from "../../config/env";
 import { logger } from "../../lib/logger";
-import { claimNextJob, completeJob, failJob, pruneJobs, recoverStaleJobs } from "./queue";
+import {
+  claimNextJob,
+  completeJob,
+  failJob,
+  pruneJobs,
+  recoverStaleJobs,
+  renewJobLease,
+} from "./queue";
 import { getJobHandler } from "./registry";
 // Side-effect imports: each module registers its job handlers.
 import "../analysis/analysis.jobs";
@@ -41,13 +48,34 @@ export function startWorker(): () => Promise<void> {
       }
       const handler = getJobHandler(job.type);
       const started = Date.now();
+      const claimed = job;
+      let lost = false;
+      const lostLease = () => {
+        if (!lost) logger.warn("lost lease", { id: claimed.id, attempt: claimed.attempts });
+        lost = true;
+      };
+      const heartbeat = setInterval(() => {
+        if (!lost)
+          renewJobLease(claimed)
+            .then((owned) => {
+              if (!owned) lostLease();
+            })
+            .catch((err) => logger.warn("job lease renewal failed", { id: claimed.id, err }));
+      }, 60_000);
       try {
         if (!handler) throw new Error(`No handler registered for job type "${job.type}"`);
         await handler.run(job.payload as never);
-        await completeJob(job.id);
+        if (!(await completeJob(job))) {
+          lostLease();
+          continue;
+        }
         logger.info("job done", { type: job.type, id: job.id, ms: Date.now() - started });
       } catch (err) {
-        const final = await failJob(job, err);
+        if (!(await failJob(job, err))) {
+          lostLease();
+          continue;
+        }
+        const final = job.attempts >= job.maxAttempts;
         logger.warn("job failed", {
           type: job.type,
           id: job.id,
@@ -59,6 +87,8 @@ export function startWorker(): () => Promise<void> {
           await handler
             ?.onFinalFailure?.(job.payload as never, err)
             .catch((e) => logger.error("onFinalFailure", { e }));
+      } finally {
+        clearInterval(heartbeat);
       }
     }
   }

@@ -223,8 +223,12 @@ function minutesBetween(a: Date, b: Date): string {
 }
 
 /** Merge is offered when CI passed, or when the repo has no CI (null = fixes from before CI checks). */
-export function ciAllowsMerge(ciStatus: string | null): boolean {
-  return ciStatus !== "pending" && ciStatus !== "failed";
+export function ciAllowsMerge(
+  ciStatus: string | null,
+  ciSha?: string | null,
+  prHeadSha?: string,
+): boolean {
+  return ciStatus !== "pending" && ciStatus !== "failed" && (!ciSha || ciSha === prHeadSha);
 }
 
 function ciLine(fix: Pick<Fix, "ciStatus" | "ciSummary">): string | null {

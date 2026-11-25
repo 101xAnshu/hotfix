@@ -79,18 +79,34 @@ async function upsertIncident(
         else recurred = { fixId: fix.id, mergedAt: fix.mergedAt };
       }
     }
-    const incident = await prisma.incident.update({
-      where: { id: existing.id },
-      data: {
-        occurrences: { increment: 1 },
-        lastSeenAt: event.occurredAt > existing.lastSeenAt ? event.occurredAt : existing.lastSeenAt,
-        environment: event.environment ?? existing.environment,
-        ...(regressed
-          ? { status: "open", resolvedAt: null, stage: project.autoAnalyze ? "queued" : "idle" }
-          : {}),
-      },
+    return prisma.$transaction(async (tx) => {
+      if (regressed) {
+        const { count } = await tx.incident.updateMany({
+          where: { id: existing.id, status: "resolved" },
+          data: {
+            status: "open",
+            resolvedAt: null,
+            stage: project.autoAnalyze ? "queued" : "idle",
+          },
+        });
+        regressed = count === 1;
+        if (!regressed) recurred = undefined;
+      }
+      if (event.occurredAt > existing.lastSeenAt) {
+        await tx.incident.updateMany({
+          where: { id: existing.id, lastSeenAt: { lt: event.occurredAt } },
+          data: { lastSeenAt: event.occurredAt },
+        });
+      }
+      const incident = await tx.incident.update({
+        where: { id: existing.id },
+        data: {
+          occurrences: { increment: 1 },
+          environment: event.environment ?? undefined,
+        },
+      });
+      return { incident, isNew: false, regressed, recurred };
     });
-    return { incident, isNew: false, regressed, recurred };
   }
 
   try {
@@ -187,13 +203,15 @@ export async function ingestEvents(
       await logActivity(incident.id, "incident.created", `First seen via ${event.source}`);
       if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
       else await enqueue("notify", { incidentId: incident.id, kind: "new" });
-    } else if (recurred) {
-      await markFixRecurred(recurred.fixId, incident.id, recurred.mergedAt);
-      if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
     } else if (regressed) {
-      await logActivity(incident.id, "incident.regressed", "Seen again after being resolved");
+      const judgedRecurred =
+        recurred && (await markFixRecurred(recurred.fixId, incident.id, recurred.mergedAt));
+      if (!judgedRecurred) {
+        await logActivity(incident.id, "incident.regressed", "Seen again after being resolved");
+        if (!project.autoAnalyze)
+          await enqueue("notify", { incidentId: incident.id, kind: "regressed" });
+      }
       if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
-      else await enqueue("notify", { incidentId: incident.id, kind: "regressed" });
     } else if (incident.occurrences % 25 === 0) {
       await pruneEvents(incident.id);
     }
