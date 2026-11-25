@@ -1,0 +1,207 @@
+import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { prisma } from "@hotfix/db";
+import { fix, jobs, race, resetDb } from "./harness";
+
+function github() {
+  let closed = false;
+  const pr = { merged: false, headSha: "A", draft: false };
+  return {
+    pr,
+    getPullRequest: mock(async () => ({ ...pr, state: closed ? "closed" : "open" })),
+    mergePullRequest: mock(async () => ({ merged: true })),
+    closePullRequest: mock(async () => {
+      closed = true;
+    }),
+    deleteBranch: mock(async () => {}),
+    markReadyForReview: mock(async () => {}),
+    listChecks: mock(async (): Promise<unknown[]> => []),
+    getBranchSha: mock(async () => "base"),
+    getFile: mock(async () => "before"),
+    commitFiles: mock(async () => "B"),
+    openPullRequest: mock(async () => ({ number: 1, url: "https://example.test/pull/1" })),
+  };
+}
+
+function gate() {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  return {
+    entered: entered.promise,
+    release: release.resolve,
+    async wait() {
+      entered.resolve();
+      await release.promise;
+    },
+  };
+}
+
+const current = (id: string) => prisma.fix.findUniqueOrThrow({ where: { id } });
+const cleared = { actionClaim: null, actionClaimAt: null };
+describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
+  let gh: ReturnType<typeof github>;
+  let service: typeof import("../../src/modules/fixes/fixes.service");
+  let ci: typeof import("../../src/modules/fixes/ci");
+  beforeAll(async () => {
+    const original = { ...(await import("../../src/modules/github/github.app")) };
+    mock.module("../../src/modules/github/github.app", () => ({
+      ...original,
+      githubForProject: async () => gh,
+    }));
+    service = await import("../../src/modules/fixes/fixes.service");
+    ci = await import("../../src/modules/fixes/ci");
+  });
+  beforeEach(async () => {
+    gh = github();
+    await resetDb();
+  });
+
+  async function expectMerged(id: string, incidentId: string) {
+    expect(await current(id)).toMatchObject({ status: "merged", ...cleared });
+    expect(await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).toMatchObject({
+      status: "resolved",
+    });
+    expect(await jobs()).toEqual([
+      { type: "notify", payload: { incidentId, kind: "merged" } },
+      { type: "verify_fix", payload: { fixId: id } },
+    ]);
+  }
+
+  test("opening a PR starts CI on the committed SHA and blocks merge", async () => {
+    const { id } = await fix({
+      status: "ready",
+      edits: [{ path: "file.ts", search: "before", replace: "after" }],
+    });
+    await service.openPullRequest(id);
+    expect(await current(id)).toMatchObject({
+      status: "pr_open",
+      headSha: "B",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(await jobs()).toEqual([{ type: "watch_ci", payload: { fixId: id, headSha: "B" } }]);
+    await expect(service.mergeFix(id, "owner")).rejects.toThrow("CI is still running");
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  test("changed PR head requires fresh checks and releases the claim", async () => {
+    const { id } = await fix();
+    gh.pr.headSha = "B";
+    await expect(service.mergeFix(id, "owner")).rejects.toThrow("changed since CI");
+    expect(await current(id)).toMatchObject({
+      headSha: "B",
+      ciStatus: "pending",
+      ciSha: null,
+      ...cleared,
+    });
+    expect(await jobs()).toEqual([{ type: "watch_ci", payload: { fixId: id, headSha: "B" } }]);
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  for (const sha of ["A", null]) {
+    test(`merge uses the recorded CI SHA (${sha})`, async () => {
+      const { id, incidentId } = await fix({ ciSha: sha, ciStatus: sha ? "passed" : null });
+      await service.mergeFix(id, "owner");
+      expect(gh.mergePullRequest).toHaveBeenCalledTimes(1);
+      expect(gh.mergePullRequest).toHaveBeenCalledWith(
+        "team",
+        "app",
+        1,
+        expect.any(String),
+        sha ?? undefined,
+      );
+      await expectMerged(id, incidentId);
+    });
+  }
+
+  race("stale watchers cannot finish CI after a repair", async () => {
+    gh = github();
+    const { id } = await fix({ ciStatus: "pending", ciSha: null });
+    await ci.watchCi(id, "older");
+    expect(gh.listChecks).not.toHaveBeenCalled();
+    const barrier = gate();
+    gh.listChecks.mockImplementationOnce(async () => {
+      await barrier.wait();
+      throw Object.assign(new Error("Checks unavailable"), { status: 403 });
+    });
+    const watcher = ci.watchCi(id, "A");
+    await barrier.entered;
+    const repaired = await prisma.fix.update({ where: { id }, data: { headSha: "B" } });
+    barrier.release();
+    await watcher;
+    expect(await current(id)).toEqual(repaired);
+    expect(await jobs()).toEqual([]);
+    expect(await prisma.activity.count()).toBe(0);
+  });
+
+  race("merge and dismissal exclude each other while GitHub is in flight", async (i) => {
+    gh = github();
+    const { id } = await fix();
+    const merging = i % 2 === 0;
+    const barrier = gate();
+    gh.getPullRequest.mockImplementationOnce(async () => {
+      await barrier.wait();
+      return { ...gh.pr, state: "open" };
+    });
+    const winner = merging ? service.mergeFix : service.dismissFix;
+    const loser = merging ? service.dismissFix : service.mergeFix;
+    const running = winner(id, "first");
+    await barrier.entered;
+    try {
+      await expect(loser(id, "second")).rejects.toThrow("in progress");
+    } finally {
+      barrier.release();
+      await running;
+    }
+    expect(await current(id)).toMatchObject({ status: merging ? "merged" : "closed", ...cleared });
+    expect(gh.mergePullRequest).toHaveBeenCalledTimes(merging ? 1 : 0);
+    expect(gh.closePullRequest).toHaveBeenCalledTimes(merging ? 0 : 1);
+  });
+
+  for (const status of ["merged", "closed", "dismissed"] as const) {
+    test(`dismiss preserves a ${status} fix and incident`, async () => {
+      const row = await fix({ status });
+      const where = { id: row.incidentId };
+      const before = await prisma.incident.findUniqueOrThrow({ where });
+      const action = service.dismissFix(row.id, "owner");
+      if (status === "merged") await expect(action).rejects.toThrow("already merged");
+      else await action;
+      expect(await current(row.id)).toEqual(row);
+      expect(await prisma.incident.findUniqueOrThrow({ where })).toEqual(before);
+      expect(gh.getPullRequest).not.toHaveBeenCalled();
+    });
+  }
+
+  test("retry after a remote merge finalizes exactly once", async () => {
+    const { id, incidentId } = await fix();
+    gh.pr.merged = true;
+    await service.mergeFix(id, "owner");
+    await expectMerged(id, incidentId);
+    await service.mergeFix(id, "owner");
+    await expectMerged(id, incidentId);
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  race("expired merge claim cannot finalize after takeover", async () => {
+    gh = github();
+    const { id, incidentId } = await fix();
+    const barrier = gate();
+    gh.pr.merged = true;
+    gh.getPullRequest.mockImplementationOnce(async () => {
+      await barrier.wait();
+      return { ...gh.pr, state: "closed" };
+    });
+    const first = service.mergeFix(id, "first");
+    await barrier.entered;
+    await prisma.fix.update({
+      where: { id },
+      data: { actionClaimAt: new Date(Date.now() - 121000) },
+    });
+    await service.mergeFix(id, "second");
+    const before = await current(id);
+    barrier.release();
+    await expect(first).rejects.toThrow("in progress");
+    expect(await current(id)).toEqual(before);
+    await expectMerged(id, incidentId);
+    expect(await prisma.activity.count({ where: { type: "pr.merged" } })).toBe(1);
+  });
+});

@@ -9,7 +9,8 @@
     "worker": "bun src/worker.ts",
     "worker:dev": "bun --watch --env-file=../../.env src/worker.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test"
+    "test": "bun test",
+    "test:db": "bun scripts/test-db.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.10.0",

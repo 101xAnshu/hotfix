@@ -1,4 +1,4 @@
 {
   "extends": "@hotfix/tsconfig/node.json",
-  "include": ["src", "test"]
+  "include": ["src", "test", "scripts"]
 }
