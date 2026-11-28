@@ -61,7 +61,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
       status: "resolved",
     });
     expect(await jobs()).toEqual([
-      { type: "notify", payload: { incidentId, kind: "merged" } },
+      { type: "notify", payload: { incidentId, kind: "merged", fixId: id } },
       { type: "verify_fix", payload: { fixId: id } },
     ]);
   }
@@ -86,7 +86,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
   test("changed PR head requires fresh checks and releases the claim", async () => {
     const { id } = await fix();
     gh.pr.headSha = "B";
-    await expect(service.mergeFix(id, "owner")).rejects.toThrow("changed since CI");
+    await expect(service.mergeFix(id, "owner")).rejects.toThrow(/^PR #1 changed since CI/);
+    expect(await prisma.activity.count({ where: { type: "pr.merge_blocked" } })).toBe(1);
     expect(await current(id)).toMatchObject({
       headSha: "B",
       ciStatus: "pending",
@@ -95,6 +96,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     });
     expect(await jobs()).toEqual([{ type: "watch_ci", payload: { fixId: id, headSha: "B" } }]);
     expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  test("a closed PR blocks the merge while a GitHub error records a failure", async () => {
+    const { id } = await fix();
+    gh.getPullRequest.mockResolvedValueOnce({ ...gh.pr, state: "closed" });
+    await expect(service.mergeFix(id, "owner")).rejects.toThrow(/^PR #1 was closed on GitHub$/);
+    gh.mergePullRequest.mockRejectedValueOnce(
+      Object.assign(new Error("Conflict"), { status: 409 }),
+    );
+    await expect(service.mergeFix(id, "owner")).rejects.toThrow(
+      /^Couldn't merge PR #1: GitHub refused/,
+    );
+    expect(await prisma.activity.count({ where: { type: "pr.merge_blocked" } })).toBe(1);
+    expect(await prisma.activity.count({ where: { type: "pr.failed" } })).toBe(1);
   });
 
   for (const sha of ["A", null]) {

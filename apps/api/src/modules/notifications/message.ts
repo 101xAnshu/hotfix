@@ -166,7 +166,7 @@ export function buildMessage(input: {
     buttons.push({
       label: "🚀 Open PR",
       callback: `p:${incident.id}`,
-      url: actionUrl("open_pr", incident.workspaceId, incident.id),
+      url: actionUrl("open_pr", incident.workspaceId, incident.id, fix.id),
       style: "primary",
     });
   } else if (
@@ -182,8 +182,7 @@ export function buildMessage(input: {
       url: actionUrl("resolve", incident.workspaceId, incident.id),
     });
   }
-  if (prUrl) buttons.push({ label: `🔗 PR #${fix?.prNumber}`, url: prUrl });
-  buttons.push({ label: "📋 Details", url: incidentUrl });
+  buttons.push(...notificationLinks(incidentUrl, fix));
 
   return {
     kind,
@@ -244,4 +243,14 @@ function ciLine(fix: Pick<Fix, "ciStatus" | "ciSummary">): string | null {
     default:
       return null;
   }
+}
+
+export function notificationLinks(
+  incidentUrl: string,
+  fix: Pick<Fix, "prNumber" | "prUrl"> | null,
+): NotificationButton[] {
+  const links = [];
+  if (fix?.prUrl) links.push({ label: `🔗 PR #${fix.prNumber}`, url: fix.prUrl });
+  links.push({ label: "📋 Details", url: incidentUrl });
+  return links;
 }

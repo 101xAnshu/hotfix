@@ -230,3 +230,31 @@ describe("generic normalizer", () => {
     ).toBe("getUser (src/lib/auth.ts:42)");
   });
 });
+
+test("a pathless Bun frame leaves the application frame as the culprit", async () => {
+  const { formatCulprit, topFrame } = await import("../src/logs");
+  const [error] = extractErrors(
+    "TypeError: reduce of empty array with no initial value\n      at reduce (1:11)\n      at <anonymous> (/repo/checkout-sim.ts:5:24)",
+  );
+  expect(error!.frames).toHaveLength(1);
+  expect(formatCulprit(topFrame(error!.frames))).toContain("checkout-sim.ts:5");
+  expect(fingerprint(error!)).toBe(
+    fingerprint({
+      ...error!,
+      frames: [
+        { file: "/repo/checkout-sim.ts", fn: "<anonymous>", line: 5, column: 24, inApp: true },
+      ],
+    }),
+  );
+});
+
+test("generic ingestion keeps current and legacy CLI sources", async () => {
+  const { normalizeGeneric } = await import("../src/logs");
+  const { genericEventSchema } = await import("../src/schemas");
+  for (const metadata of [{ source: "cli" }, { context: { source: "cli" } }]) {
+    expect(
+      normalizeGeneric(genericEventSchema.parse({ message: "Error", ...metadata })).source,
+    ).toBe("cli");
+  }
+  expect(normalizeGeneric({ message: "Error" }).source).toBe("http");
+});

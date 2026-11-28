@@ -60,3 +60,25 @@ describe("buildFixPrompt", () => {
     expect(p).toContain("http://localhost:3000/incidents/1");
   });
 });
+
+test("writeRc confirms whether git ignores the key", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { writeRc } = await import("../src/config");
+  const dir = mkdtempSync(join(tmpdir(), "hotfix-init-"));
+  const config = { url: "http://localhost", key: "test" };
+  try {
+    expect(writeRc(dir, config).ignored).toBe(false);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: dir });
+    git("init", "-q");
+    expect(writeRc(dir, config).ignored).toBe(true);
+    expect(writeRc(dir, config).ignored).toBe(true);
+    expect(readFileSync(join(dir, ".gitignore"), "utf8")).toBe(".hotfixrc\n");
+    git("add", "-f", ".hotfixrc");
+    expect(writeRc(dir, config).ignored).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,4 @@
-import { prisma } from "@hotfix/db";
+import { type Fix, prisma } from "@hotfix/db";
 import type { ActionLinkDTO } from "@hotfix/shared";
 import { appUrl } from "../../config/env";
 import { signToken, verifyToken } from "../../lib/crypto";
@@ -10,6 +10,7 @@ import {
   toIncidentSummaryDTO,
 } from "../incidents/incidents.mapper";
 import { setIncidentStatus } from "../incidents/incidents.service";
+import { ciAllowsMerge } from "../notifications/message";
 
 export type ActionKind = ActionLinkDTO["action"];
 interface ActionPayload {
@@ -41,16 +42,63 @@ function decode(token: string): ActionPayload & { exp: number } {
   return payload;
 }
 
+function unavailableReason(action: ActionKind, status: string, stage: string, fix: Fix | null) {
+  if (action === "resolve")
+    return status === "resolved" ? "This incident is already resolved." : null;
+  if (!fix) return "There is no patch available for this action.";
+  if (["merged", "dismissed", "closed"].includes(fix.status))
+    return `This patch was already ${fix.status}.`;
+  if (fix.actionClaim && fix.actionClaimAt && Date.now() - fix.actionClaimAt.getTime() < 120_000)
+    return "Another action on this fix is in progress.";
+  if (action === "open_pr") {
+    if (stage === "fixing") return "The pull request is being opened.";
+    if (fix.status === "pr_open") return "The pull request is already open.";
+    return ["ready", "failed"].includes(fix.status) ? null : "The patch is not ready.";
+  }
+  if (action === "dismiss")
+    return ["pr_open", "ready", "failed"].includes(fix.status)
+      ? null
+      : "This patch cannot be dismissed yet.";
+  if (fix.status !== "pr_open" || !fix.prNumber) return "There is no open pull request to merge.";
+  if (!ciAllowsMerge(fix.ciStatus))
+    return fix.ciStatus === "pending"
+      ? "CI is still running."
+      : "CI failed. Review the checks on GitHub.";
+  return null;
+}
+
 export async function describeAction(token: string): Promise<ActionLinkDTO> {
   const p = decode(token);
   const incident = await prisma.incident.findFirst({
     where: { id: p.i, workspaceId: p.w },
-    include: incidentSummaryInclude,
+    include: {
+      ...incidentSummaryInclude,
+      project: { select: { name: true, repoOwner: true, repoName: true } },
+      analyses: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { rootCause: true, confidence: true },
+      },
+    },
   });
   if (!incident) throw notFound("Incident");
-  const fix = p.f ? await prisma.fix.findUnique({ where: { id: p.f } }) : null;
+  const fix =
+    p.f || p.a === "open_pr"
+      ? await prisma.fix.findFirst({
+          where: { id: p.f, incidentId: p.i },
+          orderBy: { createdAt: "desc" },
+          include: { analysis: { select: { rootCause: true, confidence: true } } },
+        })
+      : null;
+  const reason = unavailableReason(p.a, incident.status, incident.stage, fix);
+  const analysis = fix ? fix.analysis : incident.analyses[0];
   return {
     action: p.a,
+    available: reason === null,
+    unavailableReason: reason,
+    rootCause: analysis?.rootCause ?? null,
+    confidence: analysis?.confidence ?? null,
+    repo: `${incident.project.repoOwner}/${incident.project.repoName}`,
     incident: toIncidentSummaryDTO(incident),
     fix: fix ? toFixDTO(fix) : null,
     expiresAt: new Date(p.exp * 1000).toISOString(),
@@ -59,6 +107,8 @@ export async function describeAction(token: string): Promise<ActionLinkDTO> {
 
 export async function executeAction(token: string, actor = "Action link"): Promise<ActionLinkDTO> {
   const p = decode(token);
+  const action = await describeAction(token);
+  if (!action.available) throw badRequest(action.unavailableReason!);
   switch (p.a) {
     case "merge":
       if (!p.f) throw badRequest("Missing fix");
@@ -69,7 +119,7 @@ export async function executeAction(token: string, actor = "Action link"): Promi
       await dismissFix(p.f, actor);
       break;
     case "open_pr":
-      await requestOpenPullRequest(p.w, p.i, actor);
+      await requestOpenPullRequest(p.w, p.i, actor, action.fix!.id);
       break;
     case "resolve":
       await setIncidentStatus(p.w, p.i, "resolved", actor);

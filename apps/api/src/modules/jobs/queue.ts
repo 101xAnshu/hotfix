@@ -5,7 +5,7 @@ export interface JobPayloads {
   analyze_incident: { incidentId: string };
   open_pull_request: { fixId: string };
   merge_pull_request: { fixId: string; actor?: string };
-  notify: { incidentId: string; kind: NotifyKind };
+  notify: { incidentId: string; kind: NotifyKind; fixId?: string };
   verify_fix: { fixId: string };
   watch_ci: { fixId: string; headSha?: string };
 }

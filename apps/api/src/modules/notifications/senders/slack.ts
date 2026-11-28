@@ -119,3 +119,32 @@ export function verifySlackSignature(
 export function canActInSlack(config: SlackAppConfig, userId: string): boolean {
   return (config.allowedUserIds ?? []).includes(userId);
 }
+
+/** Older deliveries have no saved blocks. Read the exact message before editing it. */
+export async function slackLinksOnly(token: string, channel: string, ts: string) {
+  const query = new URLSearchParams({
+    channel,
+    oldest: ts,
+    latest: ts,
+    inclusive: "true",
+    limit: "1",
+  });
+  const response = await fetch(`https://slack.com/api/conversations.history?${query}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  type Block = { type: string; elements?: { url?: string }[] };
+  const result = (await response.json()) as {
+    ok: boolean;
+    messages?: { ts: string; blocks?: Block[]; text: string }[];
+  };
+  const message = result.messages?.find((m) => m.ts === ts);
+  if (!result.ok || !message?.blocks) throw new Error("Could not read original Slack message");
+  return {
+    text: message.text,
+    blocks: message.blocks.flatMap((block) => {
+      if (block.type !== "actions") return [block];
+      const elements = block.elements?.filter((button) => button.url);
+      return elements?.length ? [{ ...block, elements }] : [];
+    }),
+  };
+}

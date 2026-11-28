@@ -140,7 +140,7 @@ async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summa
   if (state === "failed") {
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
     await logActivity(incidentId, "ci.failed", `CI failed on PR #${fix.prNumber}: needs a human`);
-    await enqueue("notify", { incidentId, kind: "ci_failed" });
+    await enqueue("notify", { incidentId, fixId: fix.id, kind: "ci_failed" });
     return;
   }
   await logActivity(
@@ -150,7 +150,7 @@ async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summa
       ? `CI passed on PR #${fix.prNumber}`
       : `PR #${fix.prNumber} is untested: ${summary}`,
   );
-  await enqueue("notify", { incidentId, kind: "pr_opened" });
+  await enqueue("notify", { incidentId, fixId: fix.id, kind: "pr_opened" });
 }
 
 export async function failCiWatch(fixId: string, headSha: string | undefined, error: unknown) {

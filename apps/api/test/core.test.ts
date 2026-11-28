@@ -15,8 +15,12 @@ import {
 } from "@hotfix/shared/logs";
 import { protectedPathReason, suspiciousAdditions } from "@hotfix/shared/patch";
 import { decrypt, encrypt, signToken, verifyToken } from "../src/lib/crypto";
-import { stripLineNumbers, validateEdits } from "../src/modules/analysis/analysis.service";
-import type { RepoContext } from "../src/modules/analysis/context";
+import {
+  needsFileEvidence,
+  stripLineNumbers,
+  validateEdits,
+} from "../src/modules/analysis/analysis.service";
+import { buildRepoContext, type RepoContext } from "../src/modules/analysis/context";
 import { parseFileRef, verifyEvidence } from "../src/modules/analysis/evidence";
 import { buildUserPrompt } from "../src/modules/analysis/prompt";
 import { introducedSyntaxErrors, syntaxErrors } from "../src/modules/analysis/syntax";
@@ -28,6 +32,7 @@ import {
   summarizeChecks,
 } from "../src/modules/fixes/ci";
 import { branchName, pullRequestBody } from "../src/modules/fixes/fixes.service";
+import type { GithubClient } from "../src/modules/github/github.client";
 import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
 import { baselineWindows, describeFinding } from "../src/modules/metrics/detector";
@@ -56,6 +61,7 @@ describe("crypto", () => {
 });
 
 const ctx = (content: string): RepoContext => ({
+  mappedStack: true,
   baseSha: "abc",
   files: [
     { path: "src/a.ts", content, shown: content, startLine: 1, partial: false, frameLines: [2] },
@@ -402,6 +408,33 @@ describe("verifyEvidence", () => {
     expect(check({ kind: "file", ref: "src/a.ts", excerpt: "return u.email;" }).verified).toBe(
       false,
     );
+  });
+
+  test("verifies multiline quotes from either side of the same hunk", () => {
+    const added = [
+      '  const [first, last] = full.trim().split(" ") as [string, string];',
+      "  return { first, last };",
+    ];
+    const removed = ["  const name = full;", "  return name;"];
+    const patch = [
+      "--- a/name.ts",
+      "+++ b/name.ts",
+      "@@ -1,2 +1,2 @@",
+      ...removed.map((line) => `-${line}`),
+      ...added.map((line) => `+${line}`),
+    ].join("\n");
+    const diffContext = { ...context, suspectDiffs: [{ ...context.suspectDiffs[0]!, patch }] };
+    const matches = (excerpt: string) =>
+      verifyEvidence(
+        [{ kind: "commit", claim: "quote", ref: "abcdef1", excerpt }],
+        diffContext,
+        [],
+      )[0]!.verified;
+    expect(matches(added.join("\n"))).toBe(true);
+    expect(matches(removed.join("\n"))).toBe(true);
+    expect(matches([removed[1], added[0]].join("\n"))).toBe(false);
+    expect(matches(`-${removed[1]}\n+${added[0]}`)).toBe(true);
+    expect(matches("b/name.ts")).toBe(false);
   });
 
   test("commits must be ones Hotfix read, and the quote must be in them", () => {
@@ -886,4 +919,41 @@ describe("house style: no em or en dashes", async () => {
     expect(d.evidence[0]?.excerpt).toBe(`x ${EM} y`);
     expect(STYLE_RULE).not.toContain(EM);
   });
+});
+
+test("unmapped frames use recent source changes and require verified file evidence", async () => {
+  const path = "src/lib/cart.ts";
+  const paths = [".github/test.ts", "setup.py", "bun.lock", "image.png", path];
+  const patch = "+return cart.reduce(add)";
+  const commit = { sha: "abcdef1", message: "Update total", date: null, author: null };
+  const gh = {
+    getBranchSha: async () => commit.sha,
+    listFiles: async () => paths,
+    listCommits: async () => [commit],
+    getCommit: async () => ({
+      ...commit,
+      files: paths.map((filename) => ({ filename, status: "modified", patch })),
+    }),
+    getFile: async (_owner: string, _repo: string, filename: string) => {
+      expect(filename).toBe(path);
+      return "return cart.reduce(add)";
+    },
+  };
+  const context = await buildRepoContext(
+    gh as unknown as GithubClient,
+    { repoOwner: "team", repoName: "shop", defaultBranch: "main", pathPrefix: "" },
+    [{ file: "/tmp/x/checkout-sim.ts", line: 5, inApp: true }],
+    "/checkout",
+  );
+  expect(context.files.map((f) => f.path)).toEqual([path]);
+  expect(context.suspectDiffs).toEqual([{ ...commit, path, patch }]);
+  expect(context.notes.join(" ")).toContain("error message and diff");
+  expect(context.trace.some((step) => step.label.includes("unmapped stack frames"))).toBe(true);
+  expect(
+    needsFileEvidence(context, [
+      { kind: "event", verified: true },
+      { kind: "file", verified: false },
+    ]),
+  ).toBe(true);
+  expect(needsFileEvidence(context, [{ kind: "file", verified: true }])).toBe(false);
 });

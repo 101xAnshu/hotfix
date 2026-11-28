@@ -1,6 +1,7 @@
 import type { Project } from "@hotfix/db";
 import type { StackFrame, TraceStep } from "@hotfix/shared";
 import { filesForRoute, resolveRepoPath } from "@hotfix/shared/logs";
+import { protectedPathReason } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
 
@@ -16,6 +17,7 @@ export interface ContextFile {
 }
 
 export interface RepoContext {
+  mappedStack: boolean;
   baseSha: string;
   files: ContextFile[];
   allPaths: string[];
@@ -102,7 +104,8 @@ export async function buildRepoContext(
     byPath.set(path, lines);
     if (byPath.size >= MAX_FILES) break;
   }
-  if (byPath.size === 0 && route) {
+  const mappedStack = byPath.size > 0;
+  if (!mappedStack && route) {
     const scoped = project.pathPrefix
       ? allPaths.filter((p) => p.startsWith(`${project.pathPrefix}/`))
       : allPaths;
@@ -110,26 +113,64 @@ export async function buildRepoContext(
       byPath.set(path, []);
     notes.push(
       byPath.size
-        ? `The error has no stack trace. These files were picked because they handle the route ${route}; the failing line is unknown, so only propose edits you can tie to the error message.`
-        : `The error has no stack trace, and no file in the repository could be matched to the route ${route}. Diagnose from the error messages; set fix to null unless the cause is certain.`,
+        ? `No stack frame points into the repository. These files were picked because they handle the route ${route}; the failing line is unknown, so only propose edits you can tie to the error message.`
+        : `No stack frame points into the repository, and no file in the repository could be matched to the route ${route}. Diagnose from the error messages; set fix to null unless the cause is certain.`,
     );
   }
-  if (frames.length > 0 && byPath.size === 0) {
+  const recentFallback = frames.length > 0 && byPath.size === 0;
+  const recentChanges = new Map<string, RepoContext["suspectDiffs"][number]>();
+  let recentCommits: CommitSummary[] = [];
+  try {
+    recentCommits = await gh.listCommits(owner, repo, { sha: baseSha, perPage: 10 });
+    if (recentFallback) {
+      const paths = new Set(allPaths);
+      for (const commit of recentCommits.slice(0, 3)) {
+        const detail = await gh.getCommit(owner, repo, commit.sha);
+        for (const { filename, status, patch } of detail.files) {
+          if (
+            !patch ||
+            status === "removed" ||
+            byPath.has(filename) ||
+            !paths.has(filename) ||
+            (project.pathPrefix && !filename.startsWith(`${project.pathPrefix}/`)) ||
+            protectedPathReason(filename) ||
+            !/\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|cs|cpp|cc|c|h|php|swift|vue|svelte)$/i.test(
+              filename,
+            )
+          )
+            continue;
+          byPath.set(filename, []);
+          recentChanges.set(filename, { ...commit, path: filename, patch: patch.slice(0, 8000) });
+          if (recentChanges.size >= MAX_FILES) break;
+        }
+        if (recentChanges.size >= MAX_FILES) break;
+      }
+    }
+  } catch (err) {
+    logger.warn("could not load recent changes", { err });
+  }
+  if (recentFallback) {
     notes.push(
-      "None of the stack frames could be mapped to files in the repository (minified/bundled paths or wrong repo). Diagnose from the error message; only propose edits if you are confident which file is involved.",
+      "No stack frame points into the repository. Files selected from recent changes are candidates only. Propose edits only when the error message and diff support them.",
     );
+    trace.push({
+      kind: "check",
+      label: "Checked recent changes for unmapped stack frames",
+      ms: lap(),
+    });
   }
   if (frames.length === 0 && !route) notes.push("The event has no stack trace.");
 
   const files: ContextFile[] = [];
   await Promise.all(
     [...byPath.entries()].map(async ([path, lines]) => {
-      const content = await gh.getFile(owner, repo, path, baseSha);
-      if (content === null || content.length > MAX_FILE_BYTES) return;
+      const content = await gh.getFile(owner, repo, path, baseSha, MAX_FILE_BYTES);
+      if (content === null || Buffer.byteLength(content) > MAX_FILE_BYTES) return;
       files.push({ path, content, frameLines: lines, ...windowAround(content, lines) });
     }),
   );
   files.sort((a, b) => [...byPath.keys()].indexOf(a.path) - [...byPath.keys()].indexOf(b.path));
+  const suspectDiffs = files.flatMap((file) => recentChanges.get(file.path) ?? []);
   const fileMs = lap();
   for (const f of files) {
     const end = f.startLine + f.shown.split("\n").length - 1;
@@ -158,13 +199,10 @@ export async function buildRepoContext(
     }
   }
 
-  let recentCommits: CommitSummary[] = [];
-  const suspectDiffs: RepoContext["suspectDiffs"] = [];
   try {
-    recentCommits = await gh.listCommits(owner, repo, { sha: baseSha, perPage: 10 });
     // The most recent change to the failing file is the #1 regression suspect.
     const cutoff = Date.now() - RECENT_COMMIT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-    for (const file of files.slice(0, 2)) {
+    for (const file of recentFallback ? [] : files.slice(0, 2)) {
       const [latest] = await gh.listCommits(owner, repo, {
         sha: baseSha,
         path: file.path,
@@ -205,10 +243,10 @@ export async function buildRepoContext(
         // Diffs of deployed changes to the files we're looking at (or the first few changed).
         const shown = new Set(files.map((f) => f.path));
         const relevant = range.files.filter((f) => f.patch && shown.has(f.filename));
-        for (const f of (relevant.length ? relevant : range.files.filter((x) => x.patch)).slice(
-          0,
-          3,
-        )) {
+        for (const f of (relevant.length || recentFallback
+          ? relevant
+          : range.files.filter((x) => x.patch)
+        ).slice(0, 3)) {
           if (suspectDiffs.some((d) => d.path === f.filename)) continue;
           suspectDiffs.push({
             sha: deploy.sha,
@@ -253,6 +291,7 @@ export async function buildRepoContext(
 
   return {
     baseSha,
+    mappedStack,
     files,
     allPaths,
     recentCommits,

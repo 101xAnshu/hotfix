@@ -93,7 +93,25 @@ function checkCommit(item: EvidenceItem, context: RepoContext | null): VerifiedE
   const fullSha = commit?.sha ?? diffs[0]?.sha ?? sha;
   if (normalizeText(item.excerpt).length < MIN_EXCERPT_CHARS)
     return { ...item, ref: fullSha, verified: true, reason: "Commit exists" };
-  const sources = [commit?.message ?? "", ...diffs.flatMap((d) => [d.message, d.patch])];
+  const sources = [
+    commit?.message ?? "",
+    ...diffs.flatMap((d) => {
+      const hunks = d.patch.split(/^(?:@@|--- |\+\+\+ |diff --git).*$/m);
+      return [
+        d.message,
+        // A quote copied straight from the diff, markers and all, may span both sides.
+        ...hunks,
+        ...hunks.flatMap((hunk) =>
+          ["+", "-"].flatMap((marker) => {
+            const lines = hunk
+              .split("\n")
+              .filter((line) => line.startsWith(marker) || line.startsWith(" "));
+            return [lines.join("\n"), lines.map((line) => line.slice(1)).join("\n")];
+          }),
+        ),
+      ];
+    }),
+  ];
   return sources.some((s) => quoted(item.excerpt, s))
     ? { ...item, ref: fullSha, verified: true, reason: "Quote matches the commit" }
     : { ...item, ref: fullSha, verified: false, reason: "The quote isn't in that commit" };

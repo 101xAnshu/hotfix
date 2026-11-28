@@ -33,6 +33,7 @@ export class HotfixClient {
       signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
         message: relative(error.message),
+        source: "cli",
         errorType: error.errorType ?? undefined,
         stack: relative(error.stack),
         level: error.level,

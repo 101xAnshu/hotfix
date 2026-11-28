@@ -69,18 +69,22 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
   // Telegram rejects non-public URLs in buttons, so fall back to a text link for localhost.
   if (!isPublicAppUrl) lines.push("", `${esc(msg.incidentUrl)}`);
 
-  const actionRow = msg.buttons
+  return {
+    text: lines.join("\n").slice(0, 4000),
+    reply_markup: telegramKeyboard(msg.buttons),
+  };
+}
+
+export function telegramKeyboard(buttons: NotificationMessage["buttons"]) {
+  const actionRow = buttons
     .filter((b) => b.callback)
     .map((b) => ({ text: b.label, callback_data: b.callback }));
-  const linkRow = msg.buttons
+  const linkRow = buttons
     .filter((b) => !b.callback && b.url && isTelegramSafeUrl(b.url))
     .map((b) => ({ text: b.label, url: b.url }));
   const keyboard = [actionRow, linkRow].filter((r) => r.length > 0);
 
-  return {
-    text: lines.join("\n").slice(0, 4000),
-    reply_markup: keyboard.length ? { inline_keyboard: keyboard } : undefined,
-  };
+  return keyboard.length ? { inline_keyboard: keyboard } : undefined;
 }
 
 export async function sendTelegram(

@@ -159,6 +159,7 @@ export const channelTypeSchema = z.enum(CHANNEL_TYPES);
 
 // ── Ingest ────────────────────────────────────────────────────────────────
 export const genericEventSchema = z.object({
+  source: z.enum(["cli", "docker", "http"]).optional(),
   message: z.string().min(1).max(20_000),
   stack: z.string().max(100_000).optional(),
   errorType: z.string().max(200).optional(),

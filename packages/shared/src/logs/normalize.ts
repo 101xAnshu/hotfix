@@ -40,7 +40,7 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? 
 // ── Generic JSON ───────────────────────────────────────────────────────────
 export function normalizeGeneric(
   input: GenericEventInput,
-  source: EventSource = "http",
+  source: EventSource = input.source ?? (input.context?.source === "cli" ? "cli" : "http"),
 ): NormalizedEvent {
   const stack = input.stack ?? null;
   let errorType = input.errorType ?? null;

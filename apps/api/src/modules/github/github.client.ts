@@ -70,10 +70,17 @@ export class GithubClient {
   }
 
   /** File contents as UTF-8, or null when missing / binary / too large. */
-  async getFile(owner: string, repo: string, path: string, ref: string): Promise<string | null> {
+  async getFile(
+    owner: string,
+    repo: string,
+    path: string,
+    ref: string,
+    maxBytes?: number,
+  ): Promise<string | null> {
     try {
       const { data } = await this.octokit.repos.getContent({ owner, repo, path, ref });
       if (Array.isArray(data) || data.type !== "file") return null;
+      if (maxBytes !== undefined && data.size > maxBytes) return null;
       if ("content" in data && data.content && data.encoding === "base64") {
         const text = Buffer.from(data.content, "base64").toString("utf8");
         return text.includes("\u0000") ? null : text;

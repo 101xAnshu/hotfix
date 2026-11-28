@@ -34,8 +34,12 @@ export async function init(args: ParsedArgs) {
   } catch (err) {
     fail(`Couldn't verify: ${(err as Error).message}`);
   }
-  const path = writeRc(process.cwd(), { url, key, environment });
+  const { path, ignored } = writeRc(process.cwd(), { url, key, environment });
   say(`connected to ${c.bold(project.name)} ${c.dim(`(${project.repo})`)}`);
-  say(`saved ${c.dim(path)} ${c.dim(`(${RC_FILE} is git-ignored)`)}`);
+  say(`saved ${c.dim(path)}${ignored ? c.dim(` (${RC_FILE} is git-ignored)`) : ""}`);
+  if (!ignored)
+    say(
+      `Warning: keep ${RC_FILE} out of version control. Add it to .gitignore and ensure it is untracked.`,
+    );
   say(`next: ${c.cyan("npx hotfix-cli run -- npm run dev")}`);
 }

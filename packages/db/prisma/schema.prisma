@@ -488,6 +488,9 @@ model Notification {
   incidentId String
   incident   Incident            @relation(fields: [incidentId], references: [id], onDelete: Cascade)
   kind       String
+  fixId      String?
+  /// Original chat payload with only link buttons, for edits after a fix becomes inactive.
+  inactiveMarkup Json?
   /// e.g. Telegram "chatId:messageId", so we can edit the message after a merge.
   externalId String?
   error      String?

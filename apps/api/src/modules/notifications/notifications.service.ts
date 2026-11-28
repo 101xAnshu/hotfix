@@ -1,4 +1,4 @@
-import { type Incident, type NotificationChannel, prisma } from "@hotfix/db";
+import { type Incident, type NotificationChannel, type Prisma, prisma } from "@hotfix/db";
 import {
   type ChannelDTO,
   type CreateChannelInput,
@@ -6,12 +6,13 @@ import {
   maskSecret,
   type UpdateChannelInput,
 } from "@hotfix/shared";
+import { appUrl } from "../../config/env";
 import { decryptJson, encryptJson, randomToken } from "../../lib/crypto";
 import { badRequest, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import type { NotifyKind } from "../jobs/queue";
-import { buildMessage, type NotificationMessage } from "./message";
+import { buildMessage, type NotificationMessage, notificationLinks } from "./message";
 import { sendDiscord } from "./senders/discord";
 import {
   type PagerDutyConfig,
@@ -20,13 +21,21 @@ import {
   sendPagerDuty,
 } from "./senders/pagerduty";
 import {
+  renderSlack,
   type SlackAppConfig,
   sendSlack,
   sendSlackApp,
   slackApi,
+  slackLinksOnly,
   updateSlackApp,
 } from "./senders/slack";
-import { editTelegram, sendTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
+import {
+  editTelegram,
+  sendTelegram,
+  type TelegramConfig,
+  telegramApi,
+  telegramKeyboard,
+} from "./senders/telegram";
 import { sendWebhook } from "./senders/webhook";
 import { knownTelegramChats, rememberTelegramChat, type TelegramChatInfo } from "./telegram-chats";
 
@@ -203,21 +212,85 @@ export async function testChannel(workspaceId: string, id: string) {
   }
 }
 
+export async function removeFixActions(incidentId: string, fixIds: string[], messageId?: string) {
+  if (!fixIds.length) return;
+  try {
+    const messages = await prisma.notification.findMany({
+      where: { id: messageId, incidentId, fixId: { in: fixIds }, externalId: { not: null } },
+      include: { channel: true },
+    });
+    for (const message of messages) {
+      const [channel, id] = message.externalId!.split(":");
+      if (!channel || !id) continue;
+      try {
+        const saved = message.inactiveMarkup as Record<string, unknown> | null;
+        if (message.channel.type === "telegram") {
+          const config = decryptJson<TelegramConfig>(message.channel.configEnc);
+          let markup = saved;
+          if (!markup) {
+            const fix = await prisma.fix.findUnique({ where: { id: message.fixId! } });
+            const links = notificationLinks(`${appUrl}/incidents/${incidentId}`, fix);
+            markup = telegramKeyboard(links) ?? { inline_keyboard: [] };
+          }
+          await telegramApi(config.botToken, "editMessageReplyMarkup", {
+            chat_id: channel,
+            message_id: Number(id),
+            reply_markup: markup,
+          });
+        } else if (message.channel.type === "slack") {
+          const { botToken } = decryptJson<SlackAppConfig>(message.channel.configEnc);
+          if (botToken)
+            await slackApi(botToken, "chat.update", {
+              ...(saved ?? (await slackLinksOnly(botToken, channel, id))),
+              channel,
+              ts: id,
+            });
+        }
+      } catch (err) {
+        logger.warn("could not remove notification actions", { notificationId: message.id, err });
+      }
+    }
+  } catch (err) {
+    logger.warn("could not load fix messages", { incidentId, err });
+  }
+}
+
 /** Fan a pipeline event out to every enabled channel in the workspace. */
-export async function notifyIncident(incidentId: string, kind: NotifyKind): Promise<void> {
+export async function notifyIncident(
+  incidentId: string,
+  kind: NotifyKind,
+  fixId?: string,
+): Promise<void> {
   const incident = await prisma.incident.findUnique({
     where: { id: incidentId },
     include: {
       project: true,
       analyses: { orderBy: { createdAt: "desc" }, take: 1 },
-      fixes: { orderBy: { createdAt: "desc" }, take: 1 },
-      notifications: { where: { externalId: { not: null } }, include: { channel: true } },
+      fixes: {
+        where: fixId ? { id: fixId } : kind === "merged" ? { status: "merged" } : {},
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
     },
   });
   if (!incident) return;
   const channels = await prisma.notificationChannel.findMany({
     where: { workspaceId: incident.workspaceId, enabled: true },
   });
+  if (kind === "merged" && incident.fixes[0]) {
+    const siblings = await prisma.fix.findMany({
+      where: {
+        incidentId,
+        id: { not: incident.fixes[0].id },
+        createdAt: { lte: incident.fixes[0].mergedAt ?? undefined },
+      },
+      select: { id: true },
+    });
+    await removeFixActions(
+      incidentId,
+      siblings.map((fix) => fix.id),
+    );
+  }
   if (channels.length === 0) return;
 
   const msg = buildMessage({
@@ -240,9 +313,13 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
   };
 
   // After a merge, strip the buttons from earlier chat messages so nobody double-taps.
-  if (kind === "merged") {
+  if (kind === "merged" && incident.fixes[0]) {
+    const notifications = await prisma.notification.findMany({
+      where: { incidentId, fixId: incident.fixes[0].id, externalId: { not: null } },
+      include: { channel: true },
+    });
     const stripped = { ...msg, buttons: msg.buttons.filter((b) => !b.callback) };
-    for (const n of incident.notifications) {
+    for (const n of notifications) {
       if (!n.externalId) continue;
       if (n.channel.type === "telegram") {
         const config = decryptJson<TelegramConfig>(n.channel.configEnc);
@@ -251,10 +328,17 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
         );
       } else if (n.channel.type === "slack") {
         const config = decryptJson<SlackAppConfig>(n.channel.configEnc);
-        if (config.botToken)
-          await updateSlackApp(config, n.externalId, stripped).catch((err) =>
-            logger.debug("slack update failed", { err }),
-          );
+        if (config.botToken) {
+          try {
+            await updateSlackApp(config, n.externalId, stripped);
+            await prisma.notification.update({
+              where: { id: n.id },
+              data: { inactiveMarkup: renderSlack(stripped, true) as Prisma.InputJsonObject },
+            });
+          } catch (err) {
+            logger.debug("slack update failed", { err });
+          }
+        }
       }
     }
   }
@@ -267,9 +351,42 @@ export async function notifyIncident(incidentId: string, kind: NotifyKind): Prom
     try {
       const externalId = await deliver(channel, msg, extra, incident);
       delivered++;
-      await prisma.notification.create({
-        data: { channelId: channel.id, incidentId, kind, externalId },
+      const stripped = { ...msg, buttons: msg.buttons.filter((b) => !b.callback) };
+      const inactiveMarkup =
+        externalId && channel.type === "telegram"
+          ? (telegramKeyboard(stripped.buttons) ?? { inline_keyboard: [] })
+          : externalId && channel.type === "slack"
+            ? renderSlack(stripped, true)
+            : undefined;
+      const notification = await prisma.notification.create({
+        data: {
+          channelId: channel.id,
+          incidentId,
+          kind,
+          externalId,
+          fixId: incident.fixes[0]?.id,
+          inactiveMarkup: inactiveMarkup as Prisma.InputJsonObject | undefined,
+        },
       });
+      // A fix can become inactive while the chat provider is accepting the message.
+      const fix = incident.fixes[0];
+      if (
+        externalId &&
+        fix &&
+        msg.buttons.some((button) => button.callback && !button.callback.startsWith("r:"))
+      ) {
+        const inactive = await prisma.fix.findFirst({
+          where: {
+            incidentId,
+            OR: [
+              { id: fix.id, status: { in: ["merged", "closed", "dismissed"] } },
+              { mergedAt: { gte: fix.createdAt }, status: "merged" },
+            ],
+          },
+          select: { id: true },
+        });
+        if (inactive) await removeFixActions(incidentId, [fix.id], notification.id);
+      }
       await prisma.notificationChannel.update({
         where: { id: channel.id },
         data: { lastDeliveredAt: new Date(), lastError: null },

@@ -91,6 +91,7 @@ export const ACTIVITY_TYPES = [
   "pr.opened",
   "pr.merged",
   "pr.failed",
+  "pr.merge_blocked",
   "fix.verified",
   "fix.recurred",
   "ci.passed",

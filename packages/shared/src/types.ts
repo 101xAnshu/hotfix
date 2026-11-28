@@ -145,6 +145,7 @@ export interface CiCheckDTO {
 }
 
 export interface FixDTO {
+  analysisId: string | null;
   id: string;
   status: FixStatus;
   explanation: string | null;
@@ -298,6 +299,11 @@ export interface IngestResultDTO {
 }
 
 export interface ActionLinkDTO {
+  available: boolean;
+  unavailableReason: string | null;
+  repo: string;
+  rootCause: string | null;
+  confidence: number | null;
   action: "merge" | "dismiss" | "open_pr" | "resolve";
   incident: IncidentSummaryDTO;
   fix: FixDTO | null;

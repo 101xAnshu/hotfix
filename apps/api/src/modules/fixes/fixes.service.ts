@@ -2,12 +2,13 @@ import { type FixStatus, prisma } from "@hotfix/db";
 import { type FileEdit, formatShortId, slugify, truncate } from "@hotfix/shared";
 import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
-import { badRequest, notFound } from "../../lib/errors";
+import { badRequest, HttpError, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
 import { ciAllowsMerge } from "../notifications/message";
+import { removeFixActions } from "../notifications/notifications.service";
 import { startCiFields, startCiWatch } from "./ci";
 import { scheduleFixVerification } from "./verify";
 
@@ -178,8 +179,18 @@ export async function requestOpenPullRequest(
   workspaceId: string,
   incidentId: string,
   actor: string,
+  fixId?: string,
 ) {
-  const fix = await latestFix(workspaceId, incidentId, ["ready", "failed"]);
+  const fix = fixId
+    ? await prisma.fix.findFirst({
+        where: {
+          id: fixId,
+          incidentId,
+          incident: { workspaceId },
+          status: { in: ["ready", "failed"] },
+        },
+      })
+    : await latestFix(workspaceId, incidentId, ["ready", "failed"]);
   if (!fix) throw badRequest("There is no patch ready to open as a pull request");
   const incidentRow = await prisma.incident.findUniqueOrThrow({
     where: { id: incidentId },
@@ -260,10 +271,14 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
           `fix: ${truncate(fix.analysis?.title ?? incident.title, 60)} (#${fix.prNumber})`,
           fix.ciSha ?? undefined,
         );
-        if (!result.merged) throw badRequest("GitHub did not merge the pull request");
+        if (!result.merged) throw new Error("GitHub did not merge the pull request");
         if (fix.branch) await gh.deleteBranch(project.repoOwner, project.repoName, fix.branch);
       }
     } catch (err) {
+      if (err instanceof HttpError) {
+        await logActivity(incident.id, "pr.merge_blocked", err.message, { actor });
+        throw err;
+      }
       const status = (err as { status?: number }).status;
       const reason =
         status === 405 || status === 409
@@ -285,7 +300,11 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
         where: { id: incident.id },
         data: { stage: "merged", status: "resolved", resolvedAt: mergedAt },
       });
-      await enqueue("notify", { incidentId: incident.id, kind: "merged" }, { db: tx });
+      await enqueue(
+        "notify",
+        { incidentId: incident.id, kind: "merged", fixId: fix.id },
+        { db: tx },
+      );
       await scheduleFixVerification(fix.id, tx);
     });
     finalized = true;
@@ -336,6 +355,7 @@ export async function dismissFix(fixId: string, actor: string) {
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
   }
+  await removeFixActions(incident.id, [fixId]);
   await logActivity(incident.id, "incident.ignored", "Patch dismissed", { actor });
 }
 
@@ -343,8 +363,18 @@ export async function dismissFixForIncident(
   workspaceId: string,
   incidentId: string,
   actor: string,
+  fixId?: string,
 ) {
-  const fix = await latestFix(workspaceId, incidentId, ["ready", "pr_open", "failed"]);
+  const fix = fixId
+    ? await prisma.fix.findFirst({
+        where: {
+          id: fixId,
+          incidentId,
+          incident: { workspaceId },
+          status: { in: ["ready", "failed"] },
+        },
+      })
+    : await latestFix(workspaceId, incidentId, ["ready", "pr_open", "failed"]);
   if (!fix) throw badRequest("There is no patch to dismiss");
   await dismissFix(fix.id, actor);
 }

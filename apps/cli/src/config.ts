@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -45,16 +46,22 @@ export function resolveConfig(
   return { url, key, environment, rcPath };
 }
 
-export function writeRc(dir: string, config: HotfixConfig): string {
+export function writeRc(dir: string, config: HotfixConfig) {
   const path = join(dir, RC_FILE);
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
-  // The ingest key is a secret: keep it out of git.
+  const git = (...args: string[]) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  const inWorkTree = git("rev-parse", "--is-inside-work-tree").stdout?.trim() === "true";
   const gitignore = join(dir, ".gitignore");
-  if (existsSync(gitignore)) {
+  const exists = existsSync(gitignore);
+  const isIgnored = () => inWorkTree && git("check-ignore", "-q", "--", RC_FILE).status === 0;
+  if (inWorkTree && !exists) {
+    appendFileSync(gitignore, `${RC_FILE}\n`);
+  } else if (exists && !isIgnored()) {
     const content = readFileSync(gitignore, "utf8");
-    if (!content.split("\n").some((l) => l.trim() === RC_FILE)) {
-      writeFileSync(gitignore, `${content.replace(/\n?$/, "\n")}${RC_FILE}\n`);
+    if (content.trimEnd().split("\n").at(-1)?.trim() !== RC_FILE) {
+      const separator = content && !content.endsWith("\n") ? "\n" : "";
+      appendFileSync(gitignore, `${separator}${RC_FILE}\n`);
     }
   }
-  return path;
+  return { path, ignored: isIgnored() };
 }

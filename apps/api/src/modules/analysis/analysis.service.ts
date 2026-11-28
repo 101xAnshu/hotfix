@@ -15,6 +15,7 @@ import { deployLabel, findRecentDeploy } from "../deploys/deploys.service";
 import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient, type LlmClient, LlmError } from "../llm";
+import { removeFixActions } from "../notifications/notifications.service";
 import { getSecrets } from "../settings/settings.service";
 import { buildRepoContext, type RepoContext } from "./context";
 import { evidenceSummary, UNVERIFIED_CONFIDENCE_CAP, verifyEvidence } from "./evidence";
@@ -87,6 +88,18 @@ export async function validateEdits(
     if (err instanceof PatchError) return { ok: false, errors: [err.message] };
     throw err;
   }
+}
+
+export async function setFirstAnalysisTitle(
+  tx: Prisma.TransactionClient,
+  incidentId: string,
+  title: string,
+) {
+  if (title)
+    await tx.incident.updateMany({
+      where: { id: incidentId, analyses: { none: { status: "completed" } } },
+      data: { title: title.slice(0, 140) },
+    });
 }
 
 async function failAnalysis(
@@ -307,13 +320,10 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     fixNotes.push(
       `Held for review: the patch ${heldFor.join(", ")}. Read the diff before opening a PR.`,
     );
-  // Without a stack trace the failing line is a guess, so a PR needs evidence from the code itself.
-  const noStack = !(incident.events[0]?.frames as unknown[] | undefined)?.length;
-  const codeEvidence = evidence.some((e) => e.verified && e.kind === "file");
-  const stacklessGuess = noStack && !codeEvidence && !unverified;
-  if (fix && stacklessGuess)
+  const stacklessGuess = needsFileEvidence(context, evidence);
+  if (fix && stacklessGuess && !unverified)
     fixNotes.push(
-      "Not opened automatically: this error has no stack trace and none of the evidence points at your code. Check the diagnosis before opening a PR.",
+      "Not opened automatically: no stack frame points into the repository and no file evidence verified. Check the diagnosis before opening a PR.",
     );
   if (fix && unverified)
     fixNotes.push(
@@ -321,38 +331,39 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     );
 
   // 4. Persist.
-  await prisma.analysis.update({
-    where: { id: analysis.id },
-    data: {
-      status: "completed",
-      model: modelUsed,
-      title: diagnosis.title,
-      summary: diagnosis.summary,
-      rootCause: diagnosis.rootCause,
-      category: diagnosis.category,
-      confidence,
-      suspectCommit: diagnosis.suspectCommit,
-      manualSteps: [...diagnosis.manualSteps, ...fixNotes],
-      filesInspected: context?.files.map((f) => f.path) ?? [],
-      raw: diagnosis as unknown as Prisma.InputJsonValue,
-      evidence: evidence as unknown as Prisma.InputJsonValue,
-      trace: trace as unknown as Prisma.InputJsonValue,
-      durationMs: Date.now() - started,
-      inputTokens,
-      outputTokens,
-      completedAt: new Date(),
-    },
-  });
-
   const willOpenPr =
     !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified && !stacklessGuess;
-  await prisma.incident.update({
-    where: { id: incidentId },
-    data: {
-      title: diagnosis.title.slice(0, 140) || incident.title,
-      severity: diagnosis.severity,
-      stage: fix ? (willOpenPr ? "fixing" : "fix_ready") : "diagnosed",
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.incident.update({
+      where: { id: incidentId },
+      data: {
+        severity: diagnosis.severity,
+        stage: fix ? (willOpenPr ? "fixing" : "fix_ready") : "diagnosed",
+      },
+    });
+    await setFirstAnalysisTitle(tx, incidentId, diagnosis.title);
+    await tx.analysis.update({
+      where: { id: analysis.id },
+      data: {
+        status: "completed",
+        model: modelUsed,
+        title: diagnosis.title,
+        summary: diagnosis.summary,
+        rootCause: diagnosis.rootCause,
+        category: diagnosis.category,
+        confidence,
+        suspectCommit: diagnosis.suspectCommit,
+        manualSteps: [...diagnosis.manualSteps, ...fixNotes],
+        filesInspected: context?.files.map((f) => f.path) ?? [],
+        raw: diagnosis as unknown as Prisma.InputJsonValue,
+        evidence: evidence as unknown as Prisma.InputJsonValue,
+        trace: trace as unknown as Prisma.InputJsonValue,
+        durationMs: Date.now() - started,
+        inputTokens,
+        outputTokens,
+        completedAt: new Date(),
+      },
+    });
   });
   await logActivity(
     incidentId,
@@ -363,10 +374,15 @@ export async function runAnalysis(incidentId: string): Promise<void> {
 
   if (fix && diagnosis.fix) {
     // Supersede older unshipped fixes.
-    await prisma.fix.updateMany({
+    const superseded = await prisma.fix.updateManyAndReturn({
+      select: { id: true },
       where: { incidentId, status: { in: ["ready", "pending"] } },
       data: { status: "dismissed" },
     });
+    await removeFixActions(
+      incidentId,
+      superseded.map((fix) => fix.id),
+    );
     const created = await prisma.fix.create({
       data: {
         incidentId,
@@ -384,4 +400,11 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     }
   }
   await enqueue("notify", { incidentId, kind: "diagnosed" });
+}
+
+export function needsFileEvidence(
+  context: RepoContext | null,
+  evidence: { kind: string; verified: boolean }[],
+) {
+  return !context?.mappedStack && !evidence.some((item) => item.kind === "file" && item.verified);
 }

@@ -61,6 +61,7 @@ export function toAnalysisDTO(a: Analysis): AnalysisDTO {
 export function toFixDTO(f: Fix): FixDTO {
   return {
     id: f.id,
+    analysisId: f.analysisId,
     status: f.status,
     explanation: f.explanation,
     edits: (f.edits as unknown as FileEdit[]) ?? [],

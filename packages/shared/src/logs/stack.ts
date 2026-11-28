@@ -35,7 +35,7 @@ export function parseFrameLine(line: string, prevLine?: string): StackFrame | nu
   let m = V8_FRAME.exec(line);
   if (m) {
     const file = m[2]!.trim();
-    if (!file || file === "native") return null;
+    if (!file || file === "native" || (!m[4] && /^\d+$/.test(file))) return null;
     return {
       fn: m[1]?.trim() || undefined,
       file,
