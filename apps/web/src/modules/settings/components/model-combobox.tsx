@@ -70,7 +70,7 @@ export function ModelCombobox({
           type="button"
           role="combobox"
           aria-expanded={open}
-          className="flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-input/30 px-2.5 text-left font-mono text-[12.5px] text-foreground outline-none transition-colors duration-150 hover:bg-input/50 focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 aria-expanded:border-ring/60"
+          className="flex h-8 w-full items-center gap-2 rounded-lg border border-input bg-input/30 px-2.5 text-left font-mono text-[12.5px] text-foreground outline-none transition-colors duration-150 hover:bg-input/50 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/45 aria-expanded:border-ring/60"
         >
           <span className={cn("min-w-0 flex-1 truncate", !value && "text-faint")}>
             {value || "Choose a model"}
@@ -109,9 +109,9 @@ export function ModelCombobox({
                       key={o.id}
                       value={o.id}
                       onSelect={() => choose(o.id)}
-                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 data-[selected=true]:bg-white/[0.06]"
+                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-muted-foreground data-selected:bg-highlight data-selected:text-foreground"
                     >
-                      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-foreground">
+                      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">
                         {o.id}
                         {o.name && o.name !== o.id && (
                           <span className="block truncate font-sans text-xs text-faint">
@@ -145,7 +145,7 @@ export function ModelCombobox({
               <CommandPrimitive.Item
                 value={`__custom ${typed}`}
                 onSelect={() => choose(typed)}
-                className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] text-muted-foreground data-[selected=true]:bg-white/[0.06] data-[selected=true]:text-foreground"
+                className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] text-muted-foreground data-selected:bg-highlight data-selected:text-foreground"
               >
                 <PlusIcon className="size-3.5 shrink-0" />
                 Use <span className="truncate font-mono text-foreground">{typed}</span>

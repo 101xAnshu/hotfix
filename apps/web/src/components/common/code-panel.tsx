@@ -97,10 +97,10 @@ function Tree({
             type="button"
             onClick={() => onSelect(n.path)}
             className={cn(
-              "flex w-full items-center gap-2 py-1.5 pr-2 text-left font-mono text-[12px] transition-colors",
+              "flex w-full items-center gap-2 py-1.5 pr-2 text-left font-mono text-[12px] hover:bg-highlight focus-visible:bg-highlight",
               active === n.path
                 ? "bg-mint/10 text-mint"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                : "text-muted-foreground hover:text-foreground focus-visible:text-foreground",
             )}
             style={{ paddingLeft: 12 + depth * 14 }}
           >

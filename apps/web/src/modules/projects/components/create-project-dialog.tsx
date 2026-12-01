@@ -144,7 +144,7 @@ export function CreateProjectDialog({
                         <label
                           key={full}
                           className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted",
+                            "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-highlight has-focus-visible:bg-highlight",
                             selected === r &&
                               "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
                           )}

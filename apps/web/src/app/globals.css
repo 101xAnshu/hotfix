@@ -32,6 +32,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-highlight: var(--highlight);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -91,6 +92,7 @@
   --secondary: #1d1d20;
   --secondary-foreground: #ececee;
   --muted: #1c1c1f;
+  --highlight: #2a2a2d;
   --muted-foreground: #a0a0a7;
   --faint: #6d6d75;
   --accent: #202023;
@@ -146,6 +148,7 @@
   --primary: #22d68c;
   --primary-foreground: #03140c;
   --muted: #efefed;
+  --highlight: #e7e7e5;
   --muted-foreground: #55555d;
   --faint: #8a8a92;
   --accent: #f1f1ef;
@@ -166,6 +169,7 @@
 .marketing .night,
 .marketing .ink {
   --cta-edge: #000000;
+  --highlight: #2a2a2d;
 }
 .marketing .ink {
   --background: #09090a;

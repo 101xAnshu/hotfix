@@ -524,7 +524,7 @@ function TelegramChatPicker({
                 onApprovers(c.type === "group" ? c.members.map((m) => m.id) : []);
               }}
               className={cn(
-                "flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-2 text-left text-sm shadow-[0_0_0_1px_rgb(255_255_255/0.05)] hover:bg-muted",
+                "flex items-center justify-between rounded-lg bg-white/[0.03] px-3 py-2 text-left text-sm shadow-[0_0_0_1px_rgb(255_255_255/0.05)] hover:bg-highlight focus-visible:bg-highlight",
                 c.id === chatId && "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
               )}
             >
