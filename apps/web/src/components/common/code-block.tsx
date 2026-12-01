@@ -27,7 +27,9 @@ export function CodeBlock({
       {(title || copy) && (
         <div className="flex h-9 items-center justify-between border-b border-border pl-3 pr-1">
           <span className="text-xs text-faint">{title ?? language ?? ""}</span>
-          {copy && <CopyButton value={code} size="icon-xs" />}
+          {copy && (
+            <CopyButton value={code} size="icon-xs" label={`Copy ${title ?? language ?? "code"}`} />
+          )}
         </div>
       )}
       <pre

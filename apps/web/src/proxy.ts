@@ -13,6 +13,17 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const hasSession = SESSION_COOKIES.some((c) => request.cookies.has(c));
 
+  // The API rejected this session (revoked, database reset, new secret). Drop the cookies so the
+  // login page can render instead of bouncing straight back to the app.
+  if (AUTH_ROUTES.includes(pathname) && request.nextUrl.searchParams.has("expired")) {
+    const url = request.nextUrl.clone();
+    url.searchParams.delete("expired");
+    const response = NextResponse.redirect(url);
+    for (const { name } of request.cookies.getAll())
+      if (/^(__Secure-)?hotfix\./.test(name)) response.cookies.delete(name);
+    return response;
+  }
+
   if (!hasSession && APP_ROUTES.some((r) => pathname === r || pathname.startsWith(`${r}/`))) {
     const url = new URL("/login", request.url);
     url.searchParams.set("next", pathname + search);

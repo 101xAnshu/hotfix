@@ -10,6 +10,8 @@ export interface ModelOption {
   id: string;
   /** A few words on when to pick it. */
   hint?: string;
+  name?: string;
+  free?: boolean;
 }
 
 /**
@@ -21,16 +23,32 @@ export function ModelCombobox({
   value,
   onChange,
   options,
+  catalog,
+  saved,
 }: {
   id?: string;
   value: string;
   onChange: (value: string) => void;
   options: ModelOption[];
+  catalog?: ModelOption[];
+  saved?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const typed = query.trim();
-  const exact = options.some((o) => o.id === typed);
+  const byId = new Map(catalog?.map((option) => [option.id, option]));
+  const suggested = new Map(
+    options.map((option) => [option.id, { ...byId.get(option.id), ...option }]),
+  );
+  for (const id of [value, saved]) {
+    if (id && !suggested.has(id) && !byId.has(id)) suggested.set(id, { id });
+  }
+  const groups = [
+    { title: "Suggested", items: [...suggested.values()] },
+    { title: "All models", items: (catalog ?? []).filter((option) => !suggested.has(option.id)) },
+  ];
+  const exact = suggested.has(typed) || byId.has(typed);
+  const terms = typed.toLowerCase().split(/\s+/).filter(Boolean);
 
   function choose(next: string) {
     onChange(next);
@@ -64,12 +82,7 @@ export function ModelCombobox({
         align="start"
         className="w-(--radix-popover-trigger-width) min-w-72 gap-0 overflow-hidden p-0"
       >
-        <CommandPrimitive
-          // Our own filter: match anywhere, case-insensitive; free text is always allowed.
-          filter={(itemValue, search) =>
-            itemValue.toLowerCase().includes(search.toLowerCase()) ? 1 : 0
-          }
-        >
+        <CommandPrimitive shouldFilter={false}>
           <div className="border-b border-border/70 px-2.5">
             <CommandPrimitive.Input
               value={query}
@@ -78,7 +91,56 @@ export function ModelCombobox({
               className="h-9 w-full bg-transparent font-mono text-[12.5px] text-foreground outline-none placeholder:font-sans placeholder:text-faint"
             />
           </div>
-          <CommandPrimitive.List className="max-h-64 overflow-y-auto p-1 scrollbar-thin">
+          <CommandPrimitive.List className="max-h-80 overflow-y-auto p-1 scrollbar-thin">
+            {groups.map(({ title, items }) => {
+              const matches = items.filter((o) => {
+                const text = `${o.id} ${o.name ?? ""}`.toLowerCase();
+                return terms.every((term) => text.includes(term));
+              });
+              if (!matches.length) return null;
+              return (
+                <CommandPrimitive.Group
+                  key={title}
+                  heading={catalog ? title : undefined}
+                  className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-faint"
+                >
+                  {matches.map((o) => (
+                    <CommandPrimitive.Item
+                      key={o.id}
+                      value={o.id}
+                      onSelect={() => choose(o.id)}
+                      className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 data-[selected=true]:bg-white/[0.06]"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-foreground">
+                        {o.id}
+                        {o.name && o.name !== o.id && (
+                          <span className="block truncate font-sans text-xs text-faint">
+                            {o.name}
+                          </span>
+                        )}
+                      </span>
+                      {o.free && (
+                        <span className="rounded bg-mint/10 px-1 text-xs text-mint">Free</span>
+                      )}
+                      {saved === o.id && saved !== value && (
+                        <span className="text-xs text-faint">Saved</span>
+                      )}
+                      {o.hint && (
+                        <span className="shrink-0 text-[11.5px] text-faint">{o.hint}</span>
+                      )}
+                      <CheckIcon
+                        weight="bold"
+                        className={cn(
+                          "size-3.5 shrink-0 text-foreground",
+                          o.id === value ? "opacity-100" : "opacity-0",
+                        )}
+                      />
+                    </CommandPrimitive.Item>
+                  ))}
+                </CommandPrimitive.Group>
+              );
+            })}
+            {/* Last, so Enter picks a real model when one matches. */}
             {typed && !exact && (
               <CommandPrimitive.Item
                 value={`__custom ${typed}`}
@@ -89,26 +151,6 @@ export function ModelCombobox({
                 Use <span className="truncate font-mono text-foreground">{typed}</span>
               </CommandPrimitive.Item>
             )}
-            {options.map((o) => (
-              <CommandPrimitive.Item
-                key={o.id}
-                value={o.id}
-                onSelect={() => choose(o.id)}
-                className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 data-[selected=true]:bg-white/[0.06]"
-              >
-                <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-foreground">
-                  {o.id}
-                </span>
-                {o.hint && <span className="shrink-0 text-[11.5px] text-faint">{o.hint}</span>}
-                <CheckIcon
-                  weight="bold"
-                  className={cn(
-                    "size-3.5 shrink-0 text-foreground",
-                    o.id === value ? "opacity-100" : "opacity-0",
-                  )}
-                />
-              </CommandPrimitive.Item>
-            ))}
             <CommandPrimitive.Empty className="px-2 py-3 text-[12.5px] text-faint">
               Type the exact model id your provider uses.
             </CommandPrimitive.Empty>

@@ -1,9 +1,10 @@
 "use client";
 
 import type { IncidentDetailDTO } from "@hotfix/shared";
-import { ArrowUpIcon, ChatsCircleIcon, SparkleIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, ChatsCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { SectionHeading } from "@/components/app/primitives";
+import { LogoMark } from "@/components/common/logo";
 import { MarkdownText } from "@/components/common/markdown-text";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -27,16 +28,20 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  // Only follow the thread once the user has asked something here. Scrolling on load would drag
+  // the page past the diagnosis to an old conversation at the bottom.
+  const following = useRef(false);
   const list = messages.data ?? [];
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the thread grows
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
+    if (following.current) endRef.current?.scrollIntoView({ block: "nearest" });
   }, [list.length, pending]);
 
   function send(text: string) {
     const content = text.trim();
     if (!content || ask.isPending) return;
+    following.current = true;
     setPending(content);
     setDraft("");
     ask.mutate(content, { onSettled: () => setPending(null) });
@@ -127,9 +132,9 @@ function Bubble({ from: role, content }: { from: "user" | "assistant"; content: 
     <div className="flex gap-3">
       <span
         aria-hidden
-        className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-mint/12 text-mint"
+        className="mt-px flex size-5 shrink-0 items-center justify-center rounded-md bg-mint/12 text-mint"
       >
-        <SparkleIcon weight="fill" className="size-3" />
+        <LogoMark className="size-3" />
       </span>
       <MarkdownText text={content} className="min-w-0 flex-1 text-[13.5px] text-foreground/85" />
     </div>

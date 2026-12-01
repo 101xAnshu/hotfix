@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const HEADLINE: Record<NonNullable<FixDTO["ciStatus"]>, { text: string; className: string }> = {
+  unknown: { text: "CI status unknown", className: "text-warning" },
   pending: { text: "Waiting for your CI", className: "text-warning" },
   passed: { text: "CI passed", className: "text-mint" },
   failed: { text: "CI failed", className: "text-destructive" },
@@ -20,7 +21,7 @@ const HEADLINE: Record<NonNullable<FixDTO["ciStatus"]>, { text: string; classNam
   },
 };
 
-function StateIcon({ state }: { state: "pending" | "passed" | "failed" | "none" }) {
+function StateIcon({ state }: { state: NonNullable<FixDTO["ciStatus"]> }) {
   if (state === "pending") return <CircleNotchIcon className="size-4 animate-spin text-warning" />;
   if (state === "passed") return <CheckCircleIcon weight="fill" className="size-4 text-mint" />;
   if (state === "failed") return <XCircleIcon weight="fill" className="size-4 text-destructive" />;
@@ -48,7 +49,7 @@ export function CiPanel({ fix }: { fix: FixDTO }) {
           </span>
         )}
       </div>
-      {fix.ciStatus === "failed" && fix.ciSummary && (
+      {(fix.ciStatus === "failed" || fix.ciStatus === "unknown") && fix.ciSummary && (
         <pre className="scrollbar-thin mt-2 max-h-40 overflow-auto rounded-md bg-surface px-2.5 py-1.5 font-mono text-[11.5px] whitespace-pre-wrap text-muted-foreground">
           {fix.ciSummary}
         </pre>

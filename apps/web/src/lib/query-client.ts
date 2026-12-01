@@ -6,7 +6,8 @@ function redirectToLogin() {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
   if (pathname.startsWith("/login") || pathname.startsWith("/signup")) return;
-  window.location.href = `/login?next=${encodeURIComponent(pathname + search)}`;
+  // `expired` tells the proxy to drop the dead session cookie, or it would bounce us back here.
+  window.location.href = `/login?expired=1&next=${encodeURIComponent(pathname + search)}`;
 }
 
 /** A 401 that means "your Hotfix session is gone", not "your GitHub token expired". */

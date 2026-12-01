@@ -2,14 +2,19 @@
 
 import { GitBranchIcon, GithubLogoIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { Notice } from "@/components/app/primitives";
 import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { replaceUrl } from "@/lib/shallow-url";
 import { cn } from "@/lib/utils";
-import { IncidentListHeader, IncidentRow } from "@/modules/incidents/components/incident-row";
+import {
+  INCIDENT_LIST,
+  IncidentListHeader,
+  IncidentRow,
+} from "@/modules/incidents/components/incident-row";
 import { useIncidents } from "@/modules/incidents/hooks/use-incidents";
 import { useProject } from "../hooks/use-projects";
 import { IngestSetup } from "./ingest-setup";
@@ -32,7 +37,7 @@ function ProjectIncidents({ projectId }: { projectId: string }) {
     );
   }
   return (
-    <div className="surface-card">
+    <div className={INCIDENT_LIST}>
       <IncidentListHeader />
       {items.map((i) => (
         <IncidentRow key={i.id} incident={i} showProject={false} />
@@ -44,7 +49,6 @@ function ProjectIncidents({ projectId }: { projectId: string }) {
 export function ProjectDetailView() {
   const { id } = useParams<{ id: string }>();
   const params = useSearchParams();
-  const router = useRouter();
   const { data: project, isLoading } = useProject(id);
   const raw = params.get("tab");
   const tab = raw === "connect" || raw === "settings" ? raw : "incidents";
@@ -95,7 +99,7 @@ export function ProjectDetailView() {
       >
         <HeaderTabs
           value={tab}
-          onChange={(t) => router.replace(`/projects/${project.id}?tab=${t}`)}
+          onChange={(t) => replaceUrl(`/projects/${project.id}?tab=${t}`)}
           tabs={[
             { key: "incidents", label: "Incidents", count: project.openIncidents },
             { key: "connect", label: "Connect" },

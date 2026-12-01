@@ -18,6 +18,7 @@ export function useExecuteAction(token: string) {
   return useMutation({
     mutationFn: () =>
       api.post<{ action: ActionLinkDTO }>(`/actions/${token}`).then((r) => r.action),
+    onError: () => qc.invalidateQueries({ queryKey: qk.action(token) }),
     meta: { silent: true },
     onSuccess: (action) => qc.setQueryData(qk.action(token), action),
   });

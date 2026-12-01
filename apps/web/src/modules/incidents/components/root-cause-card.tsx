@@ -116,7 +116,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
         <div className="space-y-6 py-5">
           <div className="space-y-4">
             {a.summary && (
-              <p className="text-[15px] leading-relaxed text-pretty text-foreground">
+              <p className="t-14 leading-relaxed text-pretty text-foreground/90">
                 <InlineMarkdown text={a.summary} />
               </p>
             )}

@@ -56,7 +56,8 @@ export function useSetupSteps() {
       href: "/settings?tab=notifications",
     },
   ];
-  const loading = settings.isLoading || projects.isLoading || channels.isLoading;
+  const loading =
+    settings.isLoading || projects.isLoading || channels.isLoading || installs.isLoading;
   return { steps, loading, done: steps.filter((s) => s.done).length };
 }
 
@@ -101,7 +102,7 @@ export function SetupChecklist({ force = false }: { force?: boolean }) {
               <div className="flex items-start gap-2">
                 <span
                   className={cn(
-                    "mt-px flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px]",
+                    "flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px]",
                     s.done
                       ? "bg-mint text-primary-foreground"
                       : "bg-white/[0.06] text-muted-foreground",

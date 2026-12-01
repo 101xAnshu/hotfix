@@ -2,7 +2,7 @@
 
 import { FolderIcon, GitBranchIcon, GithubLogoIcon, PlusIcon } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Tag } from "@/components/app/primitives";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
@@ -16,15 +16,15 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
+import { replaceUrl } from "@/lib/shallow-url";
 import { useProjects } from "../hooks/use-projects";
 import { CreateProjectDialog } from "./create-project-dialog";
 
 export function ProjectsView() {
   const projects = useProjects();
   const params = useSearchParams();
-  const router = useRouter();
   const isNew = params.get("new") === "1";
-  const setNew = (open: boolean) => router.replace(open ? "/projects?new=1" : "/projects");
+  const setNew = (open: boolean) => replaceUrl(open ? "/projects?new=1" : "/projects");
 
   return (
     <>

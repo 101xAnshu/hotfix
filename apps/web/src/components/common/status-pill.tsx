@@ -74,7 +74,7 @@ export function StatusPill({ stage, className }: { stage: IncidentStage; classNa
       )}
     >
       {p.icon}
-      {p.label}
+      <span className="cap-trim">{p.label}</span>
     </span>
   );
 }

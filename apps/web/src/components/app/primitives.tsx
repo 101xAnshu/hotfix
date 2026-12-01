@@ -27,14 +27,21 @@ export function CardHeader({
   return (
     <header
       className={cn(
-        "flex min-h-[52px] items-center gap-3 border-b border-border/70 px-4 py-2.5",
+        // The text's ink sits just above its box's center, so the icon is lifted to match it.
+        "flex items-center gap-3 px-5 pt-4 pb-4",
         className,
       )}
     >
       {icon}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h3 className="t-14 truncate font-medium text-foreground">{title}</h3>
-        {description ? <p className="t-12 truncate text-muted-foreground">{description}</p> : null}
+      {/* Title and a smaller description together exactly as tall as the 32px tile (17 + 1 + 14),
+          so both lines sit inside the tile's top and bottom edges. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-px">
+        <h3 className="t-14 truncate leading-[17px] font-medium text-foreground">{title}</h3>
+        {description ? (
+          <p className="truncate text-[12.5px] leading-[14px] tracking-[-0.005em] text-muted-foreground">
+            {description}
+          </p>
+        ) : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
     </header>
@@ -61,18 +68,20 @@ export function SectionHeading({
   return (
     <header
       className={cn(
-        "flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 pb-2.5",
+        "flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/70 pb-3",
         className,
       )}
     >
-      <h2 className="t-14 flex min-w-0 items-center gap-2 font-medium text-foreground">
+      <h2 className="t-16 flex min-w-0 items-center gap-2 font-semibold text-foreground">
         {icon ? (
           <span aria-hidden className="flex text-faint [&_svg]:size-4">
             {icon}
           </span>
         ) : null}
         <span className="truncate">{title}</span>
-        {meta ? <span className="shrink-0 font-normal text-muted-foreground">{meta}</span> : null}
+        {meta ? (
+          <span className="t-13 shrink-0 font-normal text-muted-foreground">{meta}</span>
+        ) : null}
       </h2>
       {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
     </header>
@@ -82,12 +91,18 @@ export function SectionHeading({
 /* ── Notice (inline banner) ─────────────────────────────────────────────── */
 
 const NOTICE = {
-  neutral:
-    "bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)] [&>svg]:text-muted-foreground",
-  warning:
-    "bg-warning/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_16%,transparent)] [&>svg]:text-warning",
-  danger:
-    "bg-destructive/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_16%,transparent)] [&>svg]:text-destructive",
+  neutral: [
+    "bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]",
+    "text-muted-foreground",
+  ],
+  warning: [
+    "bg-warning/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_16%,transparent)]",
+    "text-warning",
+  ],
+  danger: [
+    "bg-destructive/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_16%,transparent)]",
+    "text-destructive",
+  ],
 } as const;
 
 /** One banner style for every "heads up" in the app: icon, one line of what and why, one action. */
@@ -110,17 +125,25 @@ export function Notice({
     <div
       role={tone === "neutral" ? undefined : "status"}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-3 [&>svg]:size-4 [&>svg]:shrink-0",
-        NOTICE[tone],
+        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-4 py-3",
+        NOTICE[tone][0],
         className,
       )}
     >
-      {icon}
-      <p className="t-13 min-w-0 flex-1 basis-60 text-pretty text-muted-foreground">
-        {title ? <span className="font-medium text-foreground">{title}</span> : null}
-        {title && children ? " " : null}
-        {children}
-      </p>
+      <div className="flex min-w-0 flex-1 basis-60 items-start gap-3">
+        {/* A box one text line tall, so the icon centers on the first line when the text wraps. */}
+        <span
+          aria-hidden
+          className={cn("flex h-[18px] shrink-0 items-center [&_svg]:size-4", NOTICE[tone][1])}
+        >
+          {icon}
+        </span>
+        <p className="t-13 min-w-0 flex-1 leading-[18px] text-pretty text-muted-foreground">
+          {title ? <span className="font-medium text-foreground">{title}</span> : null}
+          {title && children ? " " : null}
+          {children}
+        </p>
+      </div>
       {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
     </div>
   );
@@ -133,12 +156,12 @@ export type Tone = "neutral" | "mint" | "red" | "amber" | "blue" | "violet";
 /* One neutral tile everywhere; the tone only tints the glyph. A row of differently
    colored tiles reads as decoration and competes with the status colors that matter. */
 const TILE: Record<Tone, string> = {
-  neutral: "text-muted-foreground",
-  mint: "text-mint",
-  red: "text-destructive",
-  amber: "text-warning",
-  blue: "text-info",
-  violet: "text-[#b9a3ff]",
+  neutral: "text-[#b9b9c0]",
+  mint: "bg-mint/10 text-mint shadow-[inset_0_0_0_1px_rgb(62_235_163/0.14)]",
+  red: "bg-destructive/10 text-destructive shadow-[inset_0_0_0_1px_rgb(255_107_110/0.14)]",
+  amber: "bg-warning/10 text-warning shadow-[inset_0_0_0_1px_rgb(242_180_80/0.14)]",
+  blue: "bg-info/10 text-info shadow-[inset_0_0_0_1px_rgb(106_168_248/0.14)]",
+  violet: "bg-[#a78bfa]/10 text-[#b9a3ff] shadow-[inset_0_0_0_1px_rgb(167_139_250/0.14)]",
 };
 
 /** Small tinted square that carries a section's icon. */
@@ -157,8 +180,10 @@ export function IconTile({
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-md bg-white/[0.05] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.04)]",
-        size === "md" ? "size-7 [&_svg]:size-4" : "size-5 [&_svg]:size-3",
+        "flex shrink-0 items-center justify-center bg-white/[0.05] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.05)]",
+        size === "md"
+          ? "size-8 rounded-[9px] [&_svg]:size-[18px]"
+          : "size-[18px] rounded-[5px] [&_svg]:size-3",
         TILE[tone],
         className,
       )}
@@ -200,7 +225,7 @@ export function Tag({
       )}
     >
       {icon}
-      {children}
+      <span className="cap-trim">{children}</span>
     </span>
   );
 }
@@ -276,4 +301,72 @@ export function Eyebrow({
   className?: string;
 }) {
   return <div className={cn("t-12 px-2 font-medium text-faint", className)}>{children}</div>;
+}
+
+/* ── Stat well ──────────────────────────────────────────────────────────── */
+
+/* A stat label's icon: the plain glyph in its color. A filled square behind a 12px glyph turns it into a blob on dark. */
+const CHIP: Record<Tone, string> = {
+  neutral: "text-muted-foreground",
+  mint: "text-mint",
+  red: "text-destructive",
+  amber: "text-warning",
+  blue: "text-info",
+  violet: "text-[#b9a3ff]",
+};
+
+export function Chip({ tone = "neutral", children }: { tone?: Tone; children: React.ReactNode }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-[15px] shrink-0 -translate-y-px items-center justify-center [&_svg]:size-[15px]",
+        CHIP[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A number in a well: the label sits on the card, the value sits one depth lower, low in a
+ * roomy panel. Two depths and empty space above the number do the work, not more chrome.
+ */
+export function StatWell({
+  icon,
+  tone = "neutral",
+  label,
+  value,
+  delta,
+  className,
+}: {
+  icon?: React.ReactNode;
+  tone?: Tone;
+  label: React.ReactNode;
+  value: React.ReactNode;
+  delta?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    // One frame everywhere it appears: label on the frame, the number in a well 4px inside it,
+    // radii concentric (14 = 10 + 4).
+    <div
+      className={cn(
+        "flex min-w-0 flex-col rounded-[14px] bg-card p-1 pt-0 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.055)]",
+        className,
+      )}
+    >
+      <div className="t-13 flex h-10 min-w-0 items-center gap-2 px-3.5 text-muted-foreground">
+        {icon ? <Chip tone={tone}>{icon}</Chip> : null}
+        <span className="truncate">{label}</span>
+      </div>
+      <div className="surface-well flex min-w-0 items-end justify-between gap-2 px-3.5 pt-5 pb-3.5">
+        <span className="truncate text-[36px] leading-[36px] font-medium tracking-[-0.035em] text-foreground tabular-nums">
+          {value}
+        </span>
+        {delta ? <span className="mb-[2px] flex shrink-0">{delta}</span> : null}
+      </div>
+    </div>
+  );
 }

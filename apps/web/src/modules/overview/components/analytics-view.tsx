@@ -5,7 +5,7 @@ import { DownloadSimpleIcon, FolderIcon, PlugsIcon, PulseIcon } from "@phosphor-
 import { format, parseISO } from "date-fns";
 import Link from "next/link";
 import { useState } from "react";
-import { Card, CardHeader, IconTile } from "@/components/app/primitives";
+import { Card, CardHeader, IconTile, StatWell } from "@/components/app/primitives";
 import { DeltaPill, PixelChart, Ring, StripedBar } from "@/components/common/metrics";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +13,7 @@ import { compactNumber, formatDuration, percent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SOURCE_COLORS, SOURCE_LABELS } from "../constants";
 import { useAnalytics } from "../hooks/use-analytics";
-import { RangeSwitch } from "./dashboard-cards";
+import { KPI_ICON, RangeSwitch } from "./dashboard-cards";
 
 const RANGE_LABEL: Record<AnalyticsRange, string> = {
   "24h": "24 hours",
@@ -29,36 +29,28 @@ function fmtKpi(k: AnalyticsKpiDTO, v: number | null) {
   return compactNumber(v);
 }
 
-function KpiRow({ data, range }: { data?: AnalyticsDTO; range: AnalyticsRange }) {
+function KpiRow({ data }: { data?: AnalyticsDTO }) {
   const kpis = data?.kpis.filter((k) => ["events", "incidents", "merged", "mttf"].includes(k.key));
   return (
-    <Card className="grid grid-cols-2 divide-border/70 xl:grid-cols-4 xl:divide-x [&>*:nth-child(-n+2)]:max-xl:border-b [&>*:nth-child(-n+2)]:max-xl:border-border/70 [&>*:nth-child(odd)]:max-xl:border-r [&>*:nth-child(odd)]:max-xl:border-border/70">
-      {(kpis ?? [null, null, null, null]).map((k, i) => (
-        <div key={k?.key ?? i} className="flex min-w-0 flex-col gap-3 p-4">
-          {k ? (
-            <>
-              <span className="t-13 text-muted-foreground">{k.label}</span>
-              <span className="flex items-center justify-between gap-2">
-                <span className="t-28 font-medium text-foreground">{fmtKpi(k, k.value)}</span>
-                <DeltaPill value={k.value} previous={k.previous} lowerIsBetter={k.lowerIsBetter} />
-              </span>
-              <span className="t-12 truncate text-faint">
-                {k.previous == null ? (
-                  <>No data for the previous {RANGE_LABEL[range]}</>
-                ) : (
-                  <>
-                    from <span className="text-muted-foreground">{fmtKpi(k, k.previous)}</span> ·
-                    previous {RANGE_LABEL[range]}
-                  </>
-                )}
-              </span>
-            </>
-          ) : (
-            <Skeleton className="h-[86px]" />
-          )}
-        </div>
-      ))}
-    </Card>
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      {(kpis ?? [null, null, null, null]).map((k, i) =>
+        k ? (
+          <StatWell
+            key={k.key}
+            icon={KPI_ICON[k.key]?.icon}
+            tone={KPI_ICON[k.key]?.tone}
+            label={k.label}
+            value={fmtKpi(k, k.value)}
+            delta={
+              <DeltaPill value={k.value} previous={k.previous} lowerIsBetter={k.lowerIsBetter} />
+            }
+            className="shadow-(--shadow-card)"
+          />
+        ) : (
+          <Skeleton key={i} className="h-[112px] rounded-[14px]" />
+        ),
+      )}
+    </div>
   );
 }
 
@@ -183,7 +175,7 @@ function SourcesCard({ data }: { data?: AnalyticsDTO }) {
       <CardHeader
         icon={
           <IconTile>
-            <PlugsIcon weight="bold" />
+            <PlugsIcon weight="fill" />
           </IconTile>
         }
         title="Where errors come from"
@@ -227,10 +219,10 @@ function ProjectsCard({ data }: { data?: AnalyticsDTO }) {
       {!data ? (
         <Skeleton className="m-4 h-32" />
       ) : (
-        <div className="overflow-x-auto p-1.5">
+        <div className="overflow-x-auto px-3 pb-3">
           <table className="t-13 w-full min-w-[400px] text-left">
-            <thead className="text-faint">
-              <tr>
+            <thead className="t-12 text-muted-foreground">
+              <tr className="[&>th]:bg-(--well) [&>th:first-child]:rounded-l-lg [&>th:last-child]:rounded-r-lg">
                 <th className="px-2.5 py-2 font-normal">Project</th>
                 <th className="px-2.5 py-2 text-right font-normal">Events</th>
                 <th className="px-2.5 py-2 text-right font-normal">Open</th>
@@ -288,7 +280,7 @@ export function AnalyticsView() {
         </p>
         <RangeSwitch value={range} onChange={setRange} options={["24h", "7d", "14d", "30d"]} />
       </div>
-      <KpiRow data={data} range={range} />
+      <KpiRow data={data} />
       <TrendCard data={data} range={range} />
       <div className="grid gap-4 lg:grid-cols-2">
         <SourcesCard data={data} />

@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
-import { compactNumber } from "@/lib/format";
+import { ArrowDownRightIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /* ── Delta pill ─────────────────────────────────────────────────────────── */
@@ -19,44 +18,34 @@ export function DeltaPill({
   lowerIsBetter?: boolean;
   className?: string;
 }) {
-  if (value == null || previous == null) {
-    return (
-      <span
-        className={cn(
-          "inline-flex h-[22px] items-center rounded-md bg-white/[0.06] px-1.5 text-[11.5px] text-faint",
-          className,
-        )}
-      >
-        new
-      </span>
-    );
-  }
-  const change = previous === 0 ? (value === 0 ? 0 : 1) : (value - previous) / previous;
+  // Always a percentage. With no earlier number to compare to (none, or zero) there is no
+  // honest percentage, so there is no pill: the number stands on its own.
+  if (value == null || previous == null || previous === 0) return null;
+  const change = (value - previous) / previous;
   const up = change > 0;
   const flat = Math.abs(change) < 0.005;
   const good = flat ? null : up !== lowerIsBetter;
   return (
     <span
       className={cn(
-        "inline-flex h-[22px] items-center gap-0.5 rounded-md px-1.5 text-[11.5px] font-medium tabular-nums",
-        good === null && "bg-white/[0.06] text-muted-foreground",
-        good === true && "bg-mint/10 text-mint",
-        good === false && "bg-destructive/10 text-destructive",
+        "inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-md px-1.5 text-[12px] font-medium tabular-nums",
+        good === null &&
+          "bg-white/[0.06] text-muted-foreground shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]",
+        good === true && "bg-mint/10 text-mint shadow-[inset_0_0_0_1px_rgb(62_235_163/0.12)]",
+        good === false &&
+          "bg-destructive/10 text-destructive shadow-[inset_0_0_0_1px_rgb(255_107_110/0.12)]",
         className,
       )}
     >
       {!flat &&
         (up ? (
-          <ArrowUpIcon className="size-3" weight="bold" />
+          <ArrowUpRightIcon className="size-3" weight="bold" />
         ) : (
-          <ArrowDownIcon className="size-3" weight="bold" />
+          <ArrowDownRightIcon className="size-3" weight="bold" />
         ))}
-      {/* A percentage from zero is meaningless ("+100%" for 1 or for 1,000): show the count. */}
-      {flat
-        ? "0%"
-        : previous === 0
-          ? `${compactNumber(value)}`
-          : `${Math.min(999, Math.round(Math.abs(change) * 100))}%`}
+      <span className="cap-trim">
+        {flat ? "0%" : `${Math.min(999, Math.round(Math.abs(change) * 100))}%`}
+      </span>
     </span>
   );
 }
@@ -162,9 +151,11 @@ export function PixelChart({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  useEffect(() => {
+  // Measure before the first paint, so the chart never shows up empty and then pops in.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    setWidth(el.getBoundingClientRect().width);
     const ro = new ResizeObserver(([e]) => setWidth(e!.contentRect.width));
     ro.observe(el);
     return () => ro.disconnect();
@@ -183,7 +174,12 @@ export function PixelChart({
   const labelEvery = buckets > 16 ? Math.ceil(buckets / 8) : buckets > 10 ? 2 : 1;
 
   return (
-    <div ref={ref} className={cn("w-full", className)}>
+    <div
+      ref={ref}
+      className={cn("w-full", className)}
+      // Reserve the chart's final height (grid + date row) so nothing below it jumps.
+      style={{ minHeight: rows * CELL + (rows - 1) * GAP + 12 + 15 }}
+    >
       {width > 0 && (
         <>
           <div className="flex items-end justify-between" style={{ gap: BUCKET_GAP }}>
@@ -236,9 +232,6 @@ export function PixelChart({
                 {i % labelEvery === 0 ? label : ""}
               </span>
             ))}
-          </div>
-          <div className="mt-2 text-right font-mono text-[10.5px] text-faint">
-            1 square = {unit}
           </div>
         </>
       )}

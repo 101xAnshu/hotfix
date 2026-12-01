@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircleIcon, GithubLogoIcon, LockSimpleIcon, PlusIcon } from "@phosphor-icons/react";
+import { GithubLogoIcon, LockSimpleIcon, PlusIcon } from "@phosphor-icons/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,6 +30,13 @@ export function parseRepo(input: string): { owner: string; repo: string } | null
   return m ? { owner: m[1]!, repo: m[2]! } : null;
 }
 
+export function selectedRepository<T extends { owner: string; name: string }>(
+  repos: T[],
+  selected: string,
+) {
+  return repos.length === 1 ? repos[0] : repos.find((r) => `${r.owner}/${r.name}` === selected);
+}
+
 export function CreateProjectDialog({
   open,
   onOpenChange,
@@ -46,27 +53,26 @@ export function CreateProjectDialog({
   const [repo, setRepo] = useState("");
   const [branch, setBranch] = useState("");
   const [filter, setFilter] = useState("");
-  const parsed = parseRepo(repo);
   const all = (installs.data?.installations ?? []).flatMap((i) => i.repos);
+  const selected = selectedRepository(all, repo);
   const shown = all.filter((r) =>
     `${r.owner}/${r.name}`.toLowerCase().includes(filter.trim().toLowerCase()),
   );
 
   function pick(r: { owner: string; name: string; defaultBranch: string }) {
     setRepo(`${r.owner}/${r.name}`);
-    setBranch(r.defaultBranch);
-    setName(r.name);
+    setBranch("");
   }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!parsed) return;
+    if (!selected) return;
     create.mutate(
       {
-        name: name || parsed.repo,
-        repoOwner: parsed.owner,
-        repoName: parsed.repo,
-        defaultBranch: branch || undefined,
+        name: name.trim() || selected.name,
+        repoOwner: selected.owner,
+        repoName: selected.name,
+        defaultBranch: branch.trim() || selected.defaultBranch,
       },
       {
         onSuccess: (project) => {
@@ -135,22 +141,26 @@ export function CreateProjectDialog({
                     {shown.map((r) => {
                       const full = `${r.owner}/${r.name}`;
                       return (
-                        <button
+                        <label
                           key={full}
-                          type="button"
-                          onClick={() => pick(r)}
                           className={cn(
-                            "flex items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-muted",
-                            repo === full &&
+                            "flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-muted",
+                            selected === r &&
                               "bg-mint/10 outline outline-1 -outline-offset-1 outline-mint",
                           )}
                         >
+                          <input
+                            type="radio"
+                            name="repository"
+                            checked={selected === r}
+                            onChange={() => pick(r)}
+                            className="accent-mint"
+                          />
                           <span className="inline-flex items-center gap-2 font-mono text-[13px]">
                             {r.private && <LockSimpleIcon className="size-3.5 text-faint" />}
                             {full}
                           </span>
-                          {repo === full && <CheckCircleIcon className="text-mint" />}
-                        </button>
+                        </label>
                       );
                     })}
                   </div>
@@ -171,7 +181,7 @@ export function CreateProjectDialog({
                 <FieldLabel htmlFor="name">Display name</FieldLabel>
                 <Input
                   id="name"
-                  placeholder={parsed?.repo ?? "acme-web"}
+                  placeholder={selected?.name ?? "acme-web"}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -180,7 +190,7 @@ export function CreateProjectDialog({
                 <FieldLabel htmlFor="branch">Base branch</FieldLabel>
                 <Input
                   id="branch"
-                  placeholder="Repository default"
+                  placeholder={selected?.defaultBranch || "Repository default"}
                   value={branch}
                   onChange={(e) => setBranch(e.target.value)}
                 />
@@ -188,7 +198,10 @@ export function CreateProjectDialog({
             </div>
           </FieldGroup>
           <DialogFooter>
-            <Button type="submit" disabled={!parsed || create.isPending}>
+            {!selected && (
+              <span className="self-center text-xs text-muted-foreground">Pick a repository</span>
+            )}
+            <Button type="submit" disabled={!selected || create.isPending}>
               {create.isPending && <Spinner />} Create project
             </Button>
           </DialogFooter>

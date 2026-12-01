@@ -21,7 +21,7 @@ export function PageHeader({
         <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
           <h1 className="t-20 text-pretty font-medium text-foreground">{title}</h1>
           {description ? (
-            <p className="t-13 text-pretty text-muted-foreground">{description}</p>
+            <div className="t-13 text-pretty text-muted-foreground">{description}</div>
           ) : null}
         </div>
         {actions ? (

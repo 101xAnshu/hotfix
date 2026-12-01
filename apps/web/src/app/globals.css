@@ -40,6 +40,7 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-well: var(--well);
   --color-faint: var(--faint);
   --color-mint: var(--mint);
   --color-mint-dim: var(--mint-dim);
@@ -121,6 +122,9 @@
   --grid-line: rgb(255 255 255 / 0.055);
   /* Depth on dark: a hairline ring plus a top highlight, never a big drop shadow. */
   --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.055), 0 1px 2px rgb(0 0 0 / 0.35);
+  /* Third depth: a panel set inside a card (stat values, table headers). */
+  --well: #1a1a1c;
+  --shadow-well: inset 0 0 0 1px rgb(255 255 255 / 0.04), inset 0 1px 0 rgb(255 255 255 / 0.04);
   --shadow-raised:
     0 0 0 1px rgb(255 255 255 / 0.07), 0 4px 12px -2px rgb(0 0 0 / 0.5),
     inset 0 1px 0 rgb(255 255 255 / 0.04);
@@ -357,6 +361,8 @@
   html {
     @apply font-sans;
     -webkit-font-smoothing: antialiased;
+    /* Always reserve the scrollbar's space, so short and long pages line up. */
+    scrollbar-gutter: stable;
   }
   body {
     @apply bg-background text-foreground;
@@ -413,13 +419,23 @@
 @utility surface-card {
   background-color: var(--card);
   border: 1px solid transparent;
-  border-radius: calc(var(--radius) * 1.2);
+  border-radius: 14px;
   box-shadow: var(--shadow-card);
+}
+/* Radius 10px inside a card's 14px with a 4-6px inset, so the corners stay concentric. */
+@utility surface-well {
+  background-color: var(--well);
+  border-radius: 10px;
+  box-shadow: var(--shadow-well);
 }
 @utility surface-raised {
   background-color: var(--popover);
   border: 1px solid transparent;
   box-shadow: var(--shadow-raised);
+}
+/* Center a label on its capitals: a plain line box leaves capitals sitting low in a pill. */
+@utility cap-trim {
+  text-box: trim-both cap alphabetic;
 }
 @utility press {
   transition-property: background-color, border-color, color, box-shadow, opacity, scale;
@@ -503,4 +519,10 @@
   to {
     stroke-dashoffset: 0;
   }
+}
+
+/* The gutter is already reserved, so dialogs must not add their own scrollbar compensation. */
+html body[data-scroll-locked] {
+  /* biome-ignore lint/complexity/noImportantStyles: react-remove-scroll sets this margin with !important */
+  margin-right: 0 !important;
 }

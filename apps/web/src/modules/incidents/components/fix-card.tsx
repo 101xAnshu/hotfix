@@ -27,7 +27,12 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Toggle } from "@/components/ui/toggle";
 import { useUiStore } from "@/stores/ui-store";
-import { useDismissFix, useMergeFix, useOpenPullRequest } from "../hooks/use-incidents";
+import {
+  useDismissFix,
+  useMergeFix,
+  useOpenPullRequest,
+  useSyncPullRequest,
+} from "../hooks/use-incidents";
 import { CiPanel } from "./ci-panel";
 
 export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
@@ -36,12 +41,17 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
   const toggleWrap = useUiStore((s) => s.toggleWrapCode);
   const openPr = useOpenPullRequest(incident.id);
   const merge = useMergeFix(incident.id);
+  const sync = useSyncPullRequest(incident.id);
   const dismiss = useDismissFix(incident.id);
 
   if (!fix || fix.status === "dismissed") return null;
 
   const busy =
-    openPr.isPending || merge.isPending || dismiss.isPending || incident.stage === "fixing";
+    openPr.isPending ||
+    sync.isPending ||
+    merge.isPending ||
+    dismiss.isPending ||
+    incident.stage === "fixing";
 
   return (
     <section>
@@ -106,18 +116,24 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
                 {incident.stage === "fixing" ? "Opening PR…" : "Open pull request"}
               </Button>
             )}
+            {fix.status === "pr_open" &&
+              (fix.ciStatus === "unknown" || fix.ciStatus === "failed") && (
+                <Button size="sm" disabled={busy} onClick={() => sync.mutate(undefined)}>
+                  {fix.ciStatus === "unknown" ? "Check CI again" : "Sync pull request"}
+                </Button>
+              )}
             {fix.status === "pr_open" && fix.ciStatus === "pending" && (
               <Button size="sm" disabled>
                 <Spinner /> Waiting for CI
               </Button>
             )}
             {fix.status === "pr_open" &&
-              fix.ciStatus !== "pending" &&
-              fix.ciStatus !== "failed" && (
+              (fix.ciStatus === null || fix.ciStatus === "passed" || fix.ciStatus === "none") && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button size="sm" disabled={busy}>
-                      {merge.isPending ? <Spinner /> : <GitMergeIcon />} Merge PR
+                      {merge.isPending ? <Spinner /> : <GitMergeIcon />}{" "}
+                      {fix.ciStatus === "none" ? "Merge (untested)" : "Merge PR"}
                     </Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
@@ -136,7 +152,7 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
                       <AlertDialogAction onClick={() => merge.mutate(undefined)}>
-                        Merge
+                        {fix.ciStatus === "none" ? "Merge (untested)" : "Merge"}
                       </AlertDialogAction>
                     </AlertDialogFooter>
                   </AlertDialogContent>

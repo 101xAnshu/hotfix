@@ -10,7 +10,13 @@ import type {
   Paginated,
   RouteMetricPointDTO,
 } from "@hotfix/shared";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, qs } from "@/lib/api-client";
 import { qk } from "@/lib/query-keys";
@@ -28,6 +34,9 @@ export const isWorking = (stage: IncidentStage) => WORKING_STAGES.includes(stage
 export function useIncidents(filters: IncidentQuery, opts: { limit?: number } = {}) {
   return useInfiniteQuery({
     queryKey: qk.incidents({ ...filters, limit: opts.limit }),
+    // Changing a filter keeps the current rows on screen until the new ones arrive,
+    // instead of flashing a skeleton or "nothing matches" in between.
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.get<Paginated<IncidentSummaryDTO>>(
@@ -98,6 +107,10 @@ export function useOpenPullRequest(id: string) {
 
 export function useMergeFix(id: string) {
   return useIncidentMutation(id, () => api.post(`/incidents/${id}/fix/merge`), "Merged 🎉");
+}
+
+export function useSyncPullRequest(id: string) {
+  return useIncidentMutation(id, () => api.post(`/incidents/${id}/fix/merge`, { syncOnly: true }));
 }
 
 export function useDismissFix(id: string) {

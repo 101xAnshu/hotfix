@@ -11,6 +11,7 @@ const TONE: Partial<Record<ActivityType, string>> = {
   "fix.ready": "bg-mint",
   "pr.opened": "bg-mint",
   "pr.merged": "bg-mint",
+  "pr.merge_blocked": "bg-warning",
   "pr.failed": "bg-destructive",
   "incident.resolved": "bg-mint",
   "notification.failed": "bg-warning",

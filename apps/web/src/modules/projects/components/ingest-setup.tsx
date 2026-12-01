@@ -11,7 +11,7 @@ import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { API_BASE } from "@/lib/api-client";
+import { API_BASE, api } from "@/lib/api-client";
 
 function useOrigin() {
   const [origin, setOrigin] = useState("http://localhost:3000");
@@ -24,10 +24,10 @@ function Steps({ items }: { items: React.ReactNode[] }) {
     <ol className="space-y-2.5 text-sm text-muted-foreground">
       {items.map((item, i) => (
         <li key={i} className="flex gap-3">
-          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-white/[0.06] font-mono text-[10px] text-muted-foreground">
+          <span className="mt-px flex size-5 shrink-0 items-center justify-center rounded-md bg-white/[0.06] font-mono text-[10px] text-muted-foreground">
             {i + 1}
           </span>
-          <span className="leading-relaxed">{item}</span>
+          <span className="leading-[22px]">{item}</span>
         </li>
       ))}
     </ol>
@@ -48,9 +48,9 @@ function UrlField({ label, url }: { label: string; url: string }) {
   );
 }
 
-const SAMPLE_ERROR = `TypeError: Cannot read properties of undefined (reading 'email')
-    at getUser (/var/task/src/lib/auth.ts:42:18)
-    at async DashboardPage (/var/task/src/app/dashboard/page.tsx:12:16)`;
+export function sendConnectSample(projectId: string) {
+  return api.post<IngestResultDTO>(`/projects/${projectId}/sample`);
+}
 
 export function IngestSetup({ project }: { project: ProjectDTO }) {
   const origin = useOrigin();
@@ -62,19 +62,13 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
   async function sendTest() {
     setSending(true);
     try {
-      const res = await fetch(`${API_BASE}/ingest/${project.ingestKey}/events`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          message: "Cannot read properties of undefined (reading 'email')",
-          stack: SAMPLE_ERROR,
-          environment: "test",
-        }),
-      });
-      const data = (await res.json()) as IngestResultDTO;
-      if (!res.ok) throw new Error("Ingest failed");
+      const data = await sendConnectSample(project.id);
       setLastTest(data);
-      toast.success("Test error received. Hotfix is on it.");
+      if (data.accepted)
+        toast.success(
+          "Sample received. The pipeline usually ends with a diagnosis and no pull request.",
+        );
+      else toast.info("Project filters ignored the sample error.");
     } catch {
       toast.error("Couldn't send the test error");
     } finally {
@@ -89,7 +83,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
           <div className="text-[15px] font-medium">Send a test error</div>
           <p className="mt-1 text-sm text-muted-foreground">
             Fires a sample <code className="font-mono text-xs">TypeError</code> into this project to
-            see the whole pipeline run.
+            show the pipeline. It usually ends with a diagnosis and no pull request.
           </p>
           {lastTest?.incidents[0] && (
             <Link

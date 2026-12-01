@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowRightIcon,
   ArrowUpRightIcon,
   BookOpenIcon,
   CaretUpDownIcon,
@@ -39,16 +38,13 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
-import { compactNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
-import { useAnalytics } from "@/modules/overview/hooks/use-analytics";
 import { useOverview } from "@/modules/overview/hooks/use-overview";
 import { useProjects } from "@/modules/projects/hooks/use-projects";
-import { useSettings } from "@/modules/settings/hooks/use-settings";
 
-const groupLabel = "h-7 px-2 text-[12px] font-medium text-faint";
+const groupLabel = "h-7 px-2 font-mono text-[11px] tracking-normal text-faint";
 
 function initials(name?: string) {
   return (
@@ -66,7 +62,7 @@ function WorkspaceHeader() {
   return (
     <Link
       href="/overview"
-      className="flex h-11 items-center gap-2.5 rounded-lg px-1.5 transition-colors duration-150 hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+      className="flex h-10 items-center gap-2.5 rounded-lg px-1.5 transition-colors duration-150 hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
     >
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-mint/10 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_0_0_1px_rgb(62_235_163/0.15)]">
         <LogoMark className="size-4" />
@@ -77,47 +73,6 @@ function WorkspaceHeader() {
           {me.data?.workspaceName ?? "…"}
         </span>
       </span>
-    </Link>
-  );
-}
-
-/** Tokens spent on your own key over the last 7 days. */
-function UsageMeter() {
-  const { data } = useAnalytics("7d");
-  const settings = useSettings();
-  if (!data || !settings.data) return null;
-  const model = settings.data.llm.model;
-  if (!settings.data.llm.provider) {
-    return (
-      <Link
-        href="/settings?tab=ai"
-        className="mx-1 flex items-center gap-2.5 rounded-lg p-2.5 text-[12.5px] text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.06)] transition-colors duration-150 hover:bg-white/[0.04] hover:text-foreground group-data-[collapsible=icon]:hidden"
-      >
-        <span className="size-1.5 shrink-0 rounded-full bg-warning" />
-        <span className="flex-1">Connect an AI model</span>
-        <ArrowRightIcon className="size-3.5" />
-      </Link>
-    );
-  }
-  const { inputTokens, outputTokens, analyses } = data.usage;
-  return (
-    <Link
-      href="/overview?tab=analytics"
-      className="mx-1 block rounded-lg px-2.5 py-2 transition-colors duration-150 hover:bg-white/[0.04] group-data-[collapsible=icon]:hidden"
-    >
-      <div className="flex items-baseline justify-between gap-2 text-[12px] text-faint">
-        <span>AI usage, 7 days</span>
-        <span className="tabular-nums">
-          {analyses} {analyses === 1 ? "run" : "runs"}
-        </span>
-      </div>
-      <div className="mt-1 text-[14px] font-medium tabular-nums text-foreground">
-        {compactNumber(inputTokens + outputTokens)}{" "}
-        <span className="text-[12px] font-normal text-faint">tokens</span>
-      </div>
-      <div className="mt-0.5 truncate font-mono text-[11px] text-faint" title={model ?? ""}>
-        {model}
-      </div>
     </Link>
   );
 }
@@ -145,11 +100,11 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="border-sidebar-border">
-      <SidebarHeader className="px-2 pt-3 pb-1">
+      <SidebarHeader className="h-[52px] shrink-0 justify-center px-2 py-0">
         <WorkspaceHeader />
       </SidebarHeader>
 
-      <SidebarContent className="gap-1 px-1">
+      <SidebarContent className="gap-1 px-1 group-data-[collapsible=icon]:px-0">
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu className="gap-0.5">
@@ -177,10 +132,12 @@ export function AppSidebar() {
           <SidebarGroupAction
             asChild
             title="New project"
-            className="rounded-md text-faint hover:text-foreground"
+            // Centered on the label's line (group padding 8 + half of its 28px row = 22px), with a
+            // 12px glyph to match the 11px label instead of a 16px one towering over it.
+            className="top-3 rounded-md text-faint hover:text-foreground [&>svg]:size-3"
           >
             <Link href="/projects?new=1">
-              <PlusIcon />
+              <PlusIcon weight="bold" />
             </Link>
           </SidebarGroupAction>
           <SidebarGroupContent>
@@ -242,7 +199,6 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="gap-2 px-2 pb-3">
-        <UsageMeter />
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>

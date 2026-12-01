@@ -1,6 +1,11 @@
 "use client";
 
-import { DEFAULT_MODELS, LLM_PROVIDERS, type LlmProvider } from "@hotfix/shared";
+import {
+  DEFAULT_MODELS,
+  LLM_PROVIDERS,
+  type LlmProvider,
+  OPENROUTER_SUGGESTIONS,
+} from "@hotfix/shared";
 import { CaretRightIcon, CheckCircleIcon, CheckIcon, LightningIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { BrandLogo, type BrandName } from "@/modules/marketing/components/brand-logo";
-import { useClearLlm, useSettings, useTestLlm, useUpdateLlm } from "../hooks/use-settings";
+import {
+  useClearLlm,
+  useOpenRouterModels,
+  useSettings,
+  useTestLlm,
+  useUpdateLlm,
+} from "../hooks/use-settings";
 import { ModelCombobox, type ModelOption } from "./model-combobox";
 import { SettingsCard } from "./settings-card";
 
@@ -25,13 +36,7 @@ const MODELS: Record<LlmProvider, ModelOption[]> = {
     { id: "gpt-5" },
     { id: "gpt-5-mini", hint: "Fastest, cheapest" },
   ],
-  openrouter: [
-    { id: "anthropic/claude-opus-5-5", hint: "Most thorough" },
-    { id: "anthropic/claude-sonnet-5-5", hint: "Balanced" },
-    { id: "openai/gpt-5.1" },
-    { id: "qwen/qwen3-coder", hint: "Open weights" },
-    { id: "deepseek/deepseek-chat", hint: "Low cost" },
-  ],
+  openrouter: OPENROUTER_SUGGESTIONS,
   openai_compatible: [
     { id: "qwen3-coder" },
     { id: "qwen2.5-coder:32b" },
@@ -93,6 +98,7 @@ export function LlmSettings() {
     if (data.llm.baseUrl && data.llm.provider !== "openai_compatible") setAdvanced(true);
   }, [data?.llm.provider, data?.llm.model, data?.llm.baseUrl]);
 
+  const catalog = useOpenRouterModels(provider === "openrouter");
   const saved = data?.llm;
   const sameProvider = saved?.provider === provider;
   const hasSavedKey = sameProvider && !!saved?.apiKeyPreview;
@@ -189,6 +195,8 @@ export function LlmSettings() {
               id="llm-model"
               value={model}
               onChange={setModel}
+              catalog={provider === "openrouter" ? catalog.data : undefined}
+              saved={sameProvider ? saved?.model : null}
               options={MODELS[provider]}
             />
             <FieldDescription>

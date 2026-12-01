@@ -88,7 +88,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setCommandOpen = useUiStore((s) => s.setCommandOpen);
   const hydrated = useHydrated();
   // Everything in the app is per-user client data (behind auth, no SEO), so render it after hydration.
-  if (!hydrated) return <div className="min-h-screen bg-background" aria-busy="true" />;
+  // Before hydration, draw the shell's frame (sidebar and top bar) so the first paint isn't a
+  // blank page that then snaps into the app.
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-screen bg-background" aria-busy="true">
+        <div className="hidden w-[15rem] shrink-0 border-r border-sidebar-border bg-sidebar md:block" />
+        <div className="h-[52px] flex-1 border-b border-border/70" />
+      </div>
+    );
+  }
   return (
     <SidebarProvider>
       <AppSidebar />

@@ -7,6 +7,7 @@ import type {
   GithubSettingsDTO,
   LlmSettingsDTO,
   LlmSettingsInput,
+  OpenRouterModel,
   SandboxSettingsDTO,
   UpdateChannelInput,
 } from "@hotfix/shared";
@@ -19,6 +20,15 @@ type Settings = { llm: LlmSettingsDTO; github: GithubSettingsDTO; sandbox: Sandb
 
 export function useSettings() {
   return useQuery({ queryKey: qk.settings, queryFn: () => api.get<Settings>("/settings") });
+}
+
+export function useOpenRouterModels(enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: ["openrouter-models"],
+    queryFn: () => api.get<OpenRouterModel[]>("/settings/openrouter/models"),
+    staleTime: 3_600_000,
+  });
 }
 
 export function useUpdateLlm() {

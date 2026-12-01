@@ -26,7 +26,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useProjects } from "@/modules/projects/hooks/use-projects";
 import { useIncidentFilters } from "@/stores/incident-filters-store";
 import { useIncidents } from "../hooks/use-incidents";
-import { IncidentListHeader, IncidentRow } from "./incident-row";
+import { INCIDENT_LIST, IncidentListHeader, IncidentRow } from "./incident-row";
 
 function useDebounced<T>(value: T, ms = 300): T {
   const [v, setV] = useState(value);
@@ -113,12 +113,15 @@ export function IncidentsView() {
           </div>
         </div>
 
-        <div className="surface-card">
+        <div className={INCIDENT_LIST}>
           <IncidentListHeader />
           {query.isLoading ? (
-            <div className="space-y-2 p-4">
+            // Same box as a real row, so the list doesn't resize when the rows arrive.
+            <div>
               {Array.from({ length: 6 }, (_, i) => (
-                <Skeleton key={i} className="h-12" />
+                <div key={i} className="px-3 py-3">
+                  <Skeleton className="h-[42px]" />
+                </div>
               ))}
             </div>
           ) : items.length === 0 ? (

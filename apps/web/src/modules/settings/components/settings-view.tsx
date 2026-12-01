@@ -1,9 +1,10 @@
 "use client";
 
 import { SignOutIcon } from "@phosphor-icons/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
+import { replaceUrl } from "@/lib/shallow-url";
 import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { ChannelsSettings } from "./channels-settings";
 import { GithubSettings } from "./github-settings";
@@ -33,7 +34,6 @@ function AccountSettings() {
 
 export function SettingsView() {
   const params = useSearchParams();
-  const router = useRouter();
   const raw = params.get("tab");
   const tab = raw === "github" || raw === "notifications" || raw === "account" ? raw : "ai";
 
@@ -45,7 +45,7 @@ export function SettingsView() {
       >
         <HeaderTabs
           value={tab}
-          onChange={(t) => router.replace(`/settings?tab=${t}`)}
+          onChange={(t) => replaceUrl(`/settings?tab=${t}`)}
           tabs={[
             { key: "ai", label: "AI provider" },
             { key: "github", label: "GitHub" },

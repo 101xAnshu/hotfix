@@ -12,7 +12,9 @@ import {
   GitMergeIcon,
   GitPullRequestIcon,
   SirenIcon,
+  TimerIcon,
   WarningCircleIcon,
+  WrenchIcon,
 } from "@phosphor-icons/react";
 import { addDays, format, isSameDay, startOfDay } from "date-fns";
 import Link from "next/link";
@@ -22,6 +24,7 @@ import {
   CardHeader,
   EmptyState,
   IconTile,
+  StatWell,
   Tag,
   type Tone,
 } from "@/components/app/primitives";
@@ -29,6 +32,7 @@ import { CodePanel, filesFromDiff } from "@/components/common/code-panel";
 import { InlineMarkdown } from "@/components/common/markdown-text";
 import { DeltaPill, PixelChart } from "@/components/common/metrics";
 import { StatusPill } from "@/components/common/status-pill";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { compactNumber, formatDuration, percent, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -90,10 +94,11 @@ function fmt(k: AnalyticsKpiDTO, v: number | null) {
   return compactNumber(v);
 }
 
-const KPI_ICON: Record<string, React.ReactNode> = {
-  events: <WarningCircleIcon className="size-4 text-destructive" weight="fill" />,
-  incidents: <SirenIcon className="size-4 text-warning" weight="fill" />,
-  merged: <GitMergeIcon className="size-4 text-mint" weight="fill" />,
+export const KPI_ICON: Record<string, { icon: React.ReactNode; tone: Tone }> = {
+  events: { icon: <WarningCircleIcon weight="fill" />, tone: "red" },
+  incidents: { icon: <SirenIcon weight="fill" />, tone: "amber" },
+  merged: { icon: <GitMergeIcon weight="fill" />, tone: "mint" },
+  mttf: { icon: <TimerIcon weight="fill" />, tone: "blue" },
 };
 
 export function OverviewCard() {
@@ -119,40 +124,25 @@ export function OverviewCard() {
         description={`Compared with the previous ${range === "24h" ? "24 hours" : range === "7d" ? "7 days" : "30 days"}`}
         actions={<RangeSwitch value={range} onChange={setRange} />}
       />
-      <div className="grid grid-cols-1 divide-y divide-border/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        {(kpis ?? [null, null, null]).map((k, i) => (
-          <div key={k?.key ?? i} className="flex flex-col gap-3 px-4 py-4">
-            {k ? (
-              <>
-                <span className="t-13 flex items-center gap-2 text-muted-foreground">
-                  {KPI_ICON[k.key]}
-                  {k.label}
-                </span>
-                <span className="t-28 font-medium text-foreground">{fmt(k, k.value)}</span>
-                <span className="t-12 flex items-center gap-1.5 text-faint">
-                  <DeltaPill
-                    value={k.value}
-                    previous={k.previous}
-                    lowerIsBetter={k.lowerIsBetter}
-                  />
-                  from {fmt(k, k.previous)}
-                </span>
-              </>
-            ) : (
-              <Skeleton className="h-[86px]" />
-            )}
-          </div>
-        ))}
+      <div className="grid grid-cols-1 gap-3 px-5 sm:grid-cols-3">
+        {(kpis ?? [null, null, null]).map((k, i) =>
+          k ? (
+            <StatWell
+              key={k.key}
+              icon={KPI_ICON[k.key]?.icon}
+              tone={KPI_ICON[k.key]?.tone}
+              label={k.label}
+              value={fmt(k, k.value)}
+              delta={
+                <DeltaPill value={k.value} previous={k.previous} lowerIsBetter={k.lowerIsBetter} />
+              }
+            />
+          ) : (
+            <Skeleton key={i} className="h-[112px] rounded-[14px]" />
+          ),
+        )}
       </div>
-      <div className="border-t border-border/70 px-4 pt-4 pb-3">
-        <div className="mb-3 flex items-center gap-4 text-[12px] text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-[2px] bg-[#ff6b6e]" /> Errors
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-[2px] bg-mint" /> Fixes
-          </span>
-        </div>
+      <div className="px-5 pt-5 pb-4">
         {data ? (
           <PixelChart
             rows={9}
@@ -174,6 +164,22 @@ export function OverviewCard() {
           />
         ) : (
           <Skeleton className="h-[130px]" />
+        )}
+        {data && (
+          <div className="t-12 mt-4 flex items-center justify-center gap-5 text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <span className="size-2 rounded-[2px] bg-[#ff6b6e]" /> Errors
+              <span className="text-foreground tabular-nums">
+                {compactNumber(data.buckets.reduce((a, b) => a + b.events, 0))}
+              </span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="size-2 rounded-[2px] bg-mint" /> Fixes
+              <span className="text-foreground tabular-nums">
+                {compactNumber(data.buckets.reduce((a, b) => a + b.prs + b.merged, 0))}
+              </span>
+            </span>
+          </div>
         )}
       </div>
     </Card>
@@ -226,23 +232,20 @@ export function WorkingOnCard({ stats }: { stats?: OverviewStatsDTO }) {
     <Card>
       <CardHeader
         icon={
-          <IconTile tone={stats?.workingCount ? "amber" : "neutral"}>
-            <CircleNotchIcon className={cn(stats?.workingCount ? "animate-spin" : "")} />
+          <IconTile>
+            <WrenchIcon weight="fill" />
           </IconTile>
         }
         title="Hotfix is working on"
         description={
           stats
-            ? `${items.length} incident${items.length === 1 ? "" : "s"} in the pipeline`
+            ? `${stats.workingCount} incident${stats.workingCount === 1 ? "" : "s"} in the pipeline`
             : undefined
         }
         actions={
-          <Link
-            href="/incidents"
-            className="t-12 flex items-center gap-1 text-muted-foreground hover:text-foreground"
-          >
-            View all <ArrowRightIcon className="size-3" />
-          </Link>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/incidents">View all</Link>
+          </Button>
         }
       />
       {!stats ? (
@@ -408,7 +411,7 @@ export function SignalsCard({ stats }: { stats?: OverviewStatsDTO }) {
       <CardHeader
         icon={
           <IconTile>
-            <BroadcastIcon weight="bold" />
+            <BroadcastIcon weight="fill" />
           </IconTile>
         }
         title="Signals"
@@ -433,7 +436,7 @@ export function SignalsCard({ stats }: { stats?: OverviewStatsDTO }) {
                 className="flex items-start gap-3 rounded-lg px-2.5 py-2 transition-colors duration-150 hover:bg-white/[0.03]"
               >
                 <span
-                  className="mt-1.5 size-2 shrink-0 rounded-full"
+                  className="mt-[5.5px] size-2 shrink-0 rounded-full"
                   style={{ backgroundColor: SOURCE_COLORS[s.source] }}
                 />
                 <span className="min-w-0 flex-1">

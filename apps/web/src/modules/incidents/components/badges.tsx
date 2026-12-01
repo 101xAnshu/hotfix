@@ -28,7 +28,7 @@ export function StageBadge({ stage, className }: { stage: IncidentStage; classNa
   return (
     <span className={cn(base, s.className, className)}>
       {s.live && <span className="size-1.5 animate-pulse rounded-full bg-current" />}
-      {s.label}
+      <span className="cap-trim">{s.label}</span>
     </span>
   );
 }
@@ -45,7 +45,7 @@ export function SeverityBadge({ severity, className }: { severity: Severity; cla
   return (
     <span className={cn(base, s.className, className)}>
       <SeverityDot severity={severity} />
-      {s.label}
+      <span className="cap-trim">{s.label}</span>
     </span>
   );
 }
@@ -75,5 +75,9 @@ const STATUS: Record<IncidentStatus, { label: string; className: string }> = {
 
 export function StatusBadge({ status }: { status: IncidentStatus }) {
   const s = STATUS[status];
-  return <span className={cn(base, s.className)}>{s.label}</span>;
+  return (
+    <span className={cn(base, s.className)}>
+      <span className="cap-trim">{s.label}</span>
+    </span>
+  );
 }
