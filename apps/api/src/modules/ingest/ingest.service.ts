@@ -59,6 +59,64 @@ type Outcome = {
   recurred?: { fixId: string; mergedAt: Date };
 };
 
+async function saveEvent(
+  tx: Prisma.TransactionClient,
+  project: Project,
+  event: NormalizedEvent,
+  outcome: Outcome,
+) {
+  const { incident, isNew, regressed, recurred } = outcome;
+  await tx.event.create({
+    data: {
+      incidentId: incident.id,
+      projectId: project.id,
+      level: event.level,
+      source: event.source,
+      message: truncate(event.message, 20_000),
+      errorType: event.errorType,
+      stack: event.stack ? truncate(event.stack, 100_000) : null,
+      frames: event.frames.slice(0, 100) as unknown as Prisma.InputJsonValue,
+      environment: event.environment,
+      release: event.release,
+      service: event.service,
+      url: event.url,
+      metadata: {
+        ...event.metadata,
+        ...(event.route ? { route: event.route } : {}),
+        ...(event.method ? { method: event.method } : {}),
+      } as Prisma.InputJsonValue,
+      occurredAt: event.occurredAt,
+    },
+  });
+
+  if (isNew) {
+    await logActivity(
+      incident.id,
+      "incident.created",
+      incident.fingerprint.startsWith("sample:")
+        ? "Sample error sent from Connect. The pipeline usually ends with a diagnosis and no pull request."
+        : `First seen via ${event.source}`,
+      { db: tx },
+    );
+    if (project.autoAnalyze)
+      await enqueue("analyze_incident", { incidentId: incident.id }, { db: tx });
+    else await enqueue("notify", { incidentId: incident.id, kind: "new" }, { db: tx });
+  } else if (regressed) {
+    const judgedRecurred =
+      recurred && (await markFixRecurred(recurred.fixId, incident.id, recurred.mergedAt, tx));
+    if (!judgedRecurred) {
+      await logActivity(incident.id, "incident.regressed", "Seen again after being resolved", {
+        db: tx,
+      });
+      if (!project.autoAnalyze)
+        await enqueue("notify", { incidentId: incident.id, kind: "regressed" }, { db: tx });
+    }
+    if (project.autoAnalyze)
+      await enqueue("analyze_incident", { incidentId: incident.id }, { db: tx });
+  }
+  return outcome;
+}
+
 async function upsertIncident(
   project: Project,
   event: NormalizedEvent,
@@ -105,18 +163,18 @@ async function upsertIncident(
           environment: event.environment ?? undefined,
         },
       });
-      return { incident, isNew: false, regressed, recurred };
+      return saveEvent(tx, project, event, { incident, isNew: false, regressed, recurred });
     });
   }
 
   try {
-    const incident = await prisma.$transaction(async (tx) => {
+    return await prisma.$transaction(async (tx) => {
       const ws = await tx.workspace.update({
         where: { id: project.workspaceId },
         data: { incidentSeq: { increment: 1 } },
         select: { incidentSeq: true },
       });
-      return tx.incident.create({
+      const incident = await tx.incident.create({
         data: {
           workspaceId: project.workspaceId,
           projectId: project.id,
@@ -136,8 +194,8 @@ async function upsertIncident(
           lastSeenAt: event.occurredAt,
         },
       });
+      return saveEvent(tx, project, event, { incident, isNew: true, regressed: false });
     });
-    return { incident, isNew: true, regressed: false };
   } catch (err) {
     // Two requests raced to create the same incident; fall back to the update path.
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
@@ -162,6 +220,7 @@ async function pruneEvents(incidentId: string) {
 export async function ingestEvents(
   project: Project,
   events: NormalizedEvent[],
+  { sample = false }: { sample?: boolean } = {},
 ): Promise<IngestResultDTO> {
   const result: IngestResultDTO = { accepted: 0, ignored: 0, incidents: [] };
   const seen = new Map<string, IngestResultDTO["incidents"][number]>();
@@ -172,49 +231,11 @@ export async function ingestEvents(
       continue;
     }
     event.route ??= normalizeRoute(event.url);
-    const fp = fingerprint(event);
-    const { incident, isNew, regressed, recurred } = await upsertIncident(project, event, fp);
+    const fp = sample ? `sample:${fingerprint(event)}` : fingerprint(event);
+    const { incident, isNew, regressed } = await upsertIncident(project, event, fp);
 
-    await prisma.event.create({
-      data: {
-        incidentId: incident.id,
-        projectId: project.id,
-        level: event.level,
-        source: event.source,
-        message: truncate(event.message, 20_000),
-        errorType: event.errorType,
-        stack: event.stack ? truncate(event.stack, 100_000) : null,
-        frames: event.frames.slice(0, 100) as unknown as Prisma.InputJsonValue,
-        environment: event.environment,
-        release: event.release,
-        service: event.service,
-        url: event.url,
-        metadata: {
-          ...event.metadata,
-          ...(event.route ? { route: event.route } : {}),
-          ...(event.method ? { method: event.method } : {}),
-        } as Prisma.InputJsonValue,
-        occurredAt: event.occurredAt,
-      },
-    });
     result.accepted++;
-
-    if (isNew) {
-      await logActivity(incident.id, "incident.created", `First seen via ${event.source}`);
-      if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
-      else await enqueue("notify", { incidentId: incident.id, kind: "new" });
-    } else if (regressed) {
-      const judgedRecurred =
-        recurred && (await markFixRecurred(recurred.fixId, incident.id, recurred.mergedAt));
-      if (!judgedRecurred) {
-        await logActivity(incident.id, "incident.regressed", "Seen again after being resolved");
-        if (!project.autoAnalyze)
-          await enqueue("notify", { incidentId: incident.id, kind: "regressed" });
-      }
-      if (project.autoAnalyze) await enqueue("analyze_incident", { incidentId: incident.id });
-    } else if (incident.occurrences % 25 === 0) {
-      await pruneEvents(incident.id);
-    }
+    if (!isNew && !regressed && incident.occurrences % 25 === 0) await pruneEvents(incident.id);
 
     const prev = seen.get(incident.id);
     seen.set(incident.id, {

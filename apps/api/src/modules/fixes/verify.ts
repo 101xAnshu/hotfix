@@ -25,20 +25,26 @@ export async function pendingMergedFix(incidentId: string) {
 }
 
 /** The error came back after the grace period: the fix didn't work. */
-export async function markFixRecurred(fixId: string, incidentId: string, mergedAt: Date) {
+export async function markFixRecurred(
+  fixId: string,
+  incidentId: string,
+  mergedAt: Date,
+  db: Prisma.TransactionClient,
+) {
   const minutes = Math.max(1, Math.round((Date.now() - mergedAt.getTime()) / MIN));
-  const { count } = await prisma.fix.updateMany({
+  const { count } = await db.fix.updateMany({
     where: { id: fixId, outcome: null },
     data: { outcome: "recurred", outcomeAt: new Date() },
   });
   if (!count) return false;
-  const fix = await prisma.fix.findUnique({ where: { id: fixId } });
+  const fix = await db.fix.findUnique({ where: { id: fixId } });
   await logActivity(
     incidentId,
     "fix.recurred",
     `The error came back ${minutes} min after PR #${fix?.prNumber} was merged. The fix didn't hold.`,
+    { db },
   );
-  await enqueue("notify", { incidentId, kind: "recurred" });
+  await enqueue("notify", { incidentId, kind: "recurred" }, { db });
   return true;
 }
 

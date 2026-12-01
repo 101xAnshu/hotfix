@@ -1,7 +1,9 @@
 import { createProjectSchema, updateProjectSchema } from "@hotfix/shared";
+import { normalizeGeneric } from "@hotfix/shared/logs";
 import { Router } from "express";
 import { param, parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
+import { ingestEvents } from "../ingest/ingest.service";
 import * as projects from "./projects.service";
 
 export const projectsRouter = Router();
@@ -22,6 +24,20 @@ projectsRouter.post("/", async (req, res) => {
 
 projectsRouter.get("/:id", async (req, res) => {
   res.json({ project: await projects.getProjectDTO(workspaceId(req), param(req, "id")) });
+});
+
+const SAMPLE_ERROR = `TypeError: Cannot read properties of undefined (reading 'email')
+    at getUser (/var/task/src/lib/auth.ts:42:18)
+    at async DashboardPage (/var/task/src/app/dashboard/page.tsx:12:16)`;
+
+projectsRouter.post("/:id/sample", async (req, res) => {
+  const project = await projects.getProject(workspaceId(req), param(req, "id"));
+  const event = normalizeGeneric({
+    message: "Cannot read properties of undefined (reading 'email')",
+    stack: SAMPLE_ERROR,
+    environment: "test",
+  });
+  res.json(await ingestEvents(project, [event], { sample: true }));
 });
 
 projectsRouter.patch("/:id", async (req, res) => {

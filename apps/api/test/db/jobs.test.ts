@@ -7,10 +7,64 @@ import {
   recoverStaleJobs,
   renewJobLease,
 } from "../../src/modules/jobs/queue";
-import { job, resetDb } from "./harness";
+import "../../src/modules/analysis/analysis.jobs";
+import "../../src/modules/fixes/fixes.jobs";
+import { getJobHandler } from "../../src/modules/jobs/registry";
+import { fix, job, jobs, resetDb } from "./harness";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("job lease recovery", () => {
   beforeEach(resetDb);
+  test("only requeues stale jobs with attempts remaining", async () => {
+    const running = {
+      status: "running" as const,
+      lockedAt: new Date(0),
+      lockedBy: "gone",
+      maxAttempts: 2,
+    };
+    const exhausted = await job();
+    const retry = await job();
+    await prisma.job.update({ where: { id: exhausted.id }, data: { ...running, attempts: 2 } });
+    await prisma.job.update({ where: { id: retry.id }, data: { ...running, attempts: 1 } });
+    expect(await recoverStaleJobs()).toBe(2);
+    expect(await prisma.job.findUniqueOrThrow({ where: { id: exhausted.id } })).toMatchObject({
+      status: "failed",
+      lockedAt: null,
+      lockedBy: null,
+      lastError: "worker stopped during the job",
+    });
+    expect(await prisma.job.findUniqueOrThrow({ where: { id: retry.id } })).toMatchObject({
+      status: "queued",
+      lockedAt: null,
+      lockedBy: null,
+    });
+  });
+
+  test("final failure only reports unfinished analysis and PR work", async () => {
+    const { id, incidentId } = await fix();
+    const where = { id: incidentId };
+    await prisma.incident.update({ where, data: { stage: "pr_open" } });
+    const failAnalysis = () =>
+      getJobHandler("analyze_incident")!.onFinalFailure!({ incidentId }, "timeout");
+    const failPr = () =>
+      getJobHandler("open_pull_request")!.onFinalFailure!({ fixId: id }, "timeout");
+    await failAnalysis();
+    await failPr();
+    expect(await jobs()).toEqual([]);
+    expect(await prisma.activity.count()).toBe(0);
+    expect((await prisma.fix.findUniqueOrThrow({ where: { id } })).status).toBe("pr_open");
+    expect((await prisma.incident.findUniqueOrThrow({ where })).stage).toBe("pr_open");
+    await prisma.incident.update({ where, data: { stage: "analyzing" } });
+    await failAnalysis();
+    expect((await prisma.incident.findUniqueOrThrow({ where })).stage).toBe("failed");
+    await prisma.incident.update({ where, data: { stage: "fixing" } });
+    await prisma.fix.update({ where: { id }, data: { status: "ready" } });
+    await failPr();
+    expect((await prisma.fix.findUniqueOrThrow({ where: { id } })).status).toBe("failed");
+    expect((await prisma.incident.findUniqueOrThrow({ where })).stage).toBe("fix_ready");
+    expect(await prisma.activity.count()).toBe(2);
+    expect(await jobs()).toHaveLength(2);
+  });
+
   for (const result of ["done", "failed"] as const) {
     test(`only the current worker may renew and finish a recovered job (${result})`, async () => {
       const { id } = await job();

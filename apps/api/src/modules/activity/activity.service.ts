@@ -5,9 +5,13 @@ export async function logActivity(
   incidentId: string,
   type: ActivityType,
   message: string,
-  opts: { actor?: string | null; metadata?: Prisma.InputJsonValue } = {},
+  opts: {
+    actor?: string | null;
+    metadata?: Prisma.InputJsonValue;
+    db?: Prisma.TransactionClient;
+  } = {},
 ) {
-  await prisma.activity.create({
+  await (opts.db ?? prisma).activity.create({
     data: { incidentId, type, message, actor: opts.actor ?? null, metadata: opts.metadata },
   });
 }

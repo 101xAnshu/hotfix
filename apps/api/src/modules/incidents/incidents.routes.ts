@@ -114,6 +114,7 @@ incidentsRouter.post("/:id/fix/merge", async (req, res) => {
     workspaceId(req),
     param(req, "id"),
     await actorName(req.auth!.userId),
+    req.body?.syncOnly === true,
   );
   res.json({ incident: await incidents.getIncidentDetail(workspaceId(req), param(req, "id")) });
 });

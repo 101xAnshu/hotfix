@@ -3,7 +3,7 @@ set -e
 case "$1" in
   api)
     echo "hotfix: applying database migrations…"
-    (cd /app/packages/db && bun --bun x prisma migrate deploy)
+    (cd /app/packages/db && PRISMA_HIDE_UPDATE_MESSAGE=1 bun --bun x prisma migrate deploy)
     exec bun /app/apps/api/src/index.ts
     ;;
   worker)

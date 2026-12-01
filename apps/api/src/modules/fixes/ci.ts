@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@hotfix/db";
-import type { FileEdit } from "@hotfix/shared";
+import type { FileEdit, FixDTO } from "@hotfix/shared";
 import { applyEdits, suspiciousAdditions, toUnifiedDiff } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
@@ -25,7 +25,7 @@ import { getSecrets } from "../settings/settings.service";
  * a second failure goes to a human. No code runs on Hotfix's side.
  */
 
-export type CiState = "pending" | "passed" | "failed" | "none";
+export type CiState = NonNullable<FixDTO["ciStatus"]>;
 
 /** Poll interval while CI runs. */
 export const CI_POLL_MS = 30_000;
@@ -130,7 +130,7 @@ function pendingHead(fix: LoadedFix) {
   return { id: fix.id, status: "pr_open" as const, headSha: fix.headSha, ciStatus: "pending" };
 }
 
-async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summary: string) {
+async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summary: string) {
   const { count } = await prisma.fix.updateMany({
     where: pendingHead(fix),
     data: { ciStatus: state, ciSummary: summary, ciSha: fix.headSha },
@@ -145,10 +145,12 @@ async function finish(fix: LoadedFix, state: "passed" | "none" | "failed", summa
   }
   await logActivity(
     incidentId,
-    "ci.passed",
+    state === "unknown" ? "ci.unknown" : "ci.passed",
     state === "passed"
       ? `CI passed on PR #${fix.prNumber}`
-      : `PR #${fix.prNumber} is untested: ${summary}`,
+      : state === "unknown"
+        ? `CI status unknown on PR #${fix.prNumber}: ${summary}`
+        : `PR #${fix.prNumber} is untested: ${summary}`,
   );
   await enqueue("notify", { incidentId, fixId: fix.id, kind: "pr_opened" });
 }
@@ -158,7 +160,7 @@ export async function failCiWatch(fixId: string, headSha: string | undefined, er
   if (!fix || (headSha && fix.headSha !== headSha)) return;
   await finish(
     fix,
-    "failed",
+    "unknown",
     `Hotfix couldn't read the CI results: ${(error as Error)?.message ?? error}`,
   );
 }
@@ -181,10 +183,9 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     checks = await gh.listChecks(project.repoOwner, project.repoName, fix.headSha);
   } catch (err) {
     if ((err as { status?: number }).status === 403) {
-      // Installed before Hotfix asked for checks:read. Don't block: treat it as "no CI".
       return finish(
         fix,
-        "none",
+        "unknown",
         "Hotfix can't read CI results yet (accept the updated permissions of its GitHub App)",
       );
     }
@@ -212,7 +213,7 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     });
     if (!sandboxWritten.count) return;
     if (sandbox.result.status === "passed") return finish(fix, "passed", summary);
-    if (sandbox.result.status === "error" || !failure) return finish(fix, "none", summary);
+    if (sandbox.result.status === "error" || !failure) return finish(fix, "unknown", summary);
     return handleFailure(fix, gh, `Sandbox (${sandbox.runner})`, failure);
   }
   if (state === "pending") {

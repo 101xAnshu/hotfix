@@ -159,7 +159,7 @@ export interface FixDTO {
   outcome: "verified" | "recurred" | null;
   outcomeAt: string | null;
   /** The repo's own CI on the PR. null for fixes from before CI checks. */
-  ciStatus: "pending" | "passed" | "failed" | "none" | null;
+  ciStatus: "pending" | "passed" | "failed" | "none" | "unknown" | null;
   ciSummary: string | null;
   ciChecks: CiCheckDTO[];
   ciAttempts: number;
@@ -350,4 +350,11 @@ export interface RouteMetricPointDTO {
   requests: number;
   errors: number;
   p95Ms: number | null;
+}
+
+export interface OpenRouterModel {
+  id: string;
+  name: string;
+  contextLength: number | null;
+  free: boolean;
 }

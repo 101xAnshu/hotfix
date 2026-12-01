@@ -9,7 +9,7 @@ import {
   recoverStaleJobs,
   renewJobLease,
 } from "./queue";
-import { getJobHandler } from "./registry";
+import { getJobHandler, handleFinalFailure } from "./registry";
 // Side-effect imports: each module registers its job handlers.
 import "../analysis/analysis.jobs";
 import "../fixes/fixes.jobs";
@@ -83,10 +83,7 @@ export function startWorker(): () => Promise<void> {
           final,
           err,
         });
-        if (final)
-          await handler
-            ?.onFinalFailure?.(job.payload as never, err)
-            .catch((e) => logger.error("onFinalFailure", { e }));
+        if (final) await handleFinalFailure(job, err);
       } finally {
         clearInterval(heartbeat);
       }
@@ -100,7 +97,7 @@ export function startWorker(): () => Promise<void> {
 
   const maintenance = setInterval(() => {
     recoverStaleJobs()
-      .then((n) => n && logger.warn(`requeued ${n} stale job(s)`))
+      .then((n) => n && logger.warn(`recovered ${n} stale job(s)`))
       .catch(() => {});
     pruneJobs().catch(() => {});
   }, 60_000);

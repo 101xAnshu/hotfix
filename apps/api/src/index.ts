@@ -1,10 +1,15 @@
 import { prisma } from "@hotfix/db";
 import { createApp } from "./app";
-import { env } from "./config/env";
+import { env, isProd, trustProxy } from "./config/env";
 import { logger } from "./lib/logger";
 
 const app = createApp();
 const server = app.listen(env.API_PORT, () => {
+  if (isProd && !trustProxy) {
+    logger.warn(
+      "Hotfix sign-in rate limits are shared per path. Set TRUST_PROXY=1 behind an HTTPS reverse proxy that overwrites X-Forwarded-For.",
+    );
+  }
   logger.info(`hotfix api listening on http://localhost:${env.API_PORT}`);
 });
 

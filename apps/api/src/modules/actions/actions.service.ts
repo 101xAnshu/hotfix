@@ -60,6 +60,7 @@ function unavailableReason(action: ActionKind, status: string, stage: string, fi
       ? null
       : "This patch cannot be dismissed yet.";
   if (fix.status !== "pr_open" || !fix.prNumber) return "There is no open pull request to merge.";
+  if (fix.ciStatus === "unknown") return null;
   if (!ciAllowsMerge(fix.ciStatus))
     return fix.ciStatus === "pending"
       ? "CI is still running."

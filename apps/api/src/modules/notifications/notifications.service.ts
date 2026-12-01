@@ -273,7 +273,13 @@ export async function notifyIncident(
       },
     },
   });
-  if (!incident) return;
+  // A sample still sends its first message (new, or diagnosed when analysis runs right away) so
+  // people can see their channel works; later pipeline messages are skipped.
+  if (
+    !incident ||
+    (incident.fingerprint.startsWith("sample:") && kind !== "new" && kind !== "diagnosed")
+  )
+    return;
   const channels = await prisma.notificationChannel.findMany({
     where: { workspaceId: incident.workspaceId, enabled: true },
   });

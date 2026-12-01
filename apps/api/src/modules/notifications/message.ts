@@ -54,7 +54,8 @@ export function buildMessage(input: {
   fix: Fix | null;
 }): NotificationMessage {
   const { kind, incident, project, analysis, fix } = input;
-  const [emoji, heading, color] = HEADINGS[kind];
+  const unknownCi = kind === "pr_opened" && fix?.ciStatus === "unknown";
+  const [emoji, heading, color] = HEADINGS[unknownCi ? "failed" : kind];
   if (kind === "test") {
     return {
       kind,
@@ -151,7 +152,7 @@ export function buildMessage(input: {
     // required checks and branch protection on top of this.
     if (kind === "pr_opened" && ciAllowsMerge(fix.ciStatus))
       buttons.push({
-        label: "✅ Merge",
+        label: fix.ciStatus === "none" ? "✅ Merge (untested)" : "✅ Merge",
         callback: `m:${fix.id}`,
         url: actionUrl("merge", incident.workspaceId, incident.id, fix.id),
         style: "primary",
@@ -187,7 +188,7 @@ export function buildMessage(input: {
   return {
     kind,
     emoji,
-    heading,
+    heading: unknownCi ? "CI status unknown" : heading,
     title: `${shortId} · ${truncate(analysis?.title ?? incident.title, 100)}`,
     subtitle,
     sections,
@@ -227,7 +228,10 @@ export function ciAllowsMerge(
   ciSha?: string | null,
   prHeadSha?: string,
 ): boolean {
-  return ciStatus !== "pending" && ciStatus !== "failed" && (!ciSha || ciSha === prHeadSha);
+  return (
+    (ciStatus === null || ciStatus === "passed" || ciStatus === "none") &&
+    (!ciSha || ciSha === prHeadSha)
+  );
 }
 
 function ciLine(fix: Pick<Fix, "ciStatus" | "ciSummary">): string | null {
@@ -238,6 +242,8 @@ function ciLine(fix: Pick<Fix, "ciStatus" | "ciSummary">): string | null {
       return `⚪ Untested: ${fix.ciSummary ?? "no CI checks ran on this PR"}. Review the diff.`;
     case "failed":
       return `❌ ${truncate(fix.ciSummary ?? "CI failed", 600)}`;
+    case "unknown":
+      return `⚠️ CI status unknown: ${fix.ciSummary ?? "Review the checks on GitHub."}`;
     case "pending":
       return "⏳ Waiting for CI";
     default:

@@ -112,6 +112,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await prisma.activity.count({ where: { type: "pr.failed" } })).toBe(1);
   });
 
+  test("syncing an open pull request never merges it when CI has since passed", async () => {
+    const { id } = await fix();
+    await service.mergeFix(id, "owner", true);
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+    expect(await current(id)).toMatchObject({ status: "pr_open", ...cleared });
+    expect(await jobs()).toEqual([]);
+  });
+
   for (const sha of ["A", null]) {
     test(`merge uses the recorded CI SHA (${sha})`, async () => {
       const { id, incidentId } = await fix({ ciSha: sha, ciStatus: sha ? "passed" : null });
@@ -127,6 +135,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
       await expectMerged(id, incidentId);
     });
   }
+
+  test("unreadable checks block merge and preserve the permissions hint", async () => {
+    const { id, incidentId } = await fix({ ciStatus: "pending", ciSha: null });
+    const { workspaceId } = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    const { actionUrl, executeAction } = await import("../../src/modules/actions/actions.service");
+    const token = actionUrl("merge", workspaceId, incidentId, id).split("/").pop()!;
+    gh.listChecks.mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { status: 403 }));
+    await ci.watchCi(id, "A");
+    expect(await current(id)).toMatchObject({
+      ciStatus: "unknown",
+      ciSummary: expect.stringContaining("permissions"),
+    });
+    gh.pr.headSha = "B";
+    await expect(executeAction(token)).rejects.toThrow("Checking CI again");
+    expect(await current(id)).toMatchObject({
+      ciStatus: "pending",
+      ciSha: null,
+      headSha: "B",
+      ...cleared,
+    });
+    expect(await jobs()).toContainEqual({ type: "watch_ci", payload: { fixId: id, headSha: "B" } });
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  });
 
   race("stale watchers cannot finish CI after a repair", async () => {
     gh = github();
@@ -186,14 +217,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     });
   }
 
-  test("retry after a remote merge finalizes exactly once", async () => {
-    const { id, incidentId } = await fix();
-    gh.pr.merged = true;
-    await service.mergeFix(id, "owner");
-    await expectMerged(id, incidentId);
-    await service.mergeFix(id, "owner");
-    await expectMerged(id, incidentId);
-    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  for (const ciStatus of ["unknown", "failed", "pending", "passed"]) {
+    test(`a remote merge finalizes exactly once with CI ${ciStatus}`, async () => {
+      const { id, incidentId } = await fix({ ciStatus });
+      gh.pr.merged = true;
+      await service.mergeFix(id, "owner");
+      await service.mergeFix(id, "owner");
+      await expectMerged(id, incidentId);
+      expect(gh.mergePullRequest).not.toHaveBeenCalled();
+    });
+  }
+
+  test("exhausted CI reports unreadable results only for the pending head", async () => {
+    const { id, incidentId } = await fix({ ciStatus: "pending", ciSha: null });
+    const incident = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    await ci.failCiWatch(id, "older", "timeout");
+    expect(await jobs()).toEqual([]);
+    await ci.failCiWatch(id, "A", "timeout");
+    await ci.failCiWatch(id, "A", "later");
+    expect(await current(id)).toMatchObject({
+      ciStatus: "unknown",
+      ciSummary: "Hotfix couldn't read the CI results: timeout",
+    });
+    expect(await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).toEqual(
+      incident,
+    );
+    expect(await jobs()).toEqual([
+      { type: "notify", payload: { incidentId, fixId: id, kind: "pr_opened" } },
+    ]);
   });
 
   race("expired merge claim cannot finalize after takeover", async () => {

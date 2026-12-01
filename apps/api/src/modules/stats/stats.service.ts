@@ -1,4 +1,4 @@
-import { prisma } from "@hotfix/db";
+import { type Prisma, prisma } from "@hotfix/db";
 import { formatShortId, type OverviewStatsDTO, type Severity } from "@hotfix/shared";
 import { incidentSummaryInclude, toIncidentSummaryDTO } from "../incidents/incidents.mapper";
 
@@ -106,11 +106,16 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
   const bySeverity: Record<Severity, number> = { low: 0, medium: 0, high: 0, critical: 0 };
   for (const row of bySeverityRows) bySeverity[row.severity] = row._count._all;
 
-  const WORKING = ["queued", "analyzing", "diagnosed", "fixing", "fix_ready", "pr_open"] as const;
+  const workingWhere: Prisma.IncidentWhereInput = {
+    workspaceId,
+    status: "open",
+    stage: { in: ["queued", "analyzing", "fixing", "pr_open"] },
+  };
   const weekAgo = new Date(now - 7 * DAY);
-  const [inFlight, signalRows, openedWeek, fixesWeek, lastEvent] = await Promise.all([
+  const [workingCount, inFlight, signalRows, openedWeek, fixesWeek, lastEvent] = await Promise.all([
+    prisma.incident.count({ where: workingWhere }),
     prisma.incident.findMany({
-      where: { workspaceId, status: "open", stage: { in: [...WORKING] } },
+      where: workingWhere,
       orderBy: { lastSeenAt: "desc" },
       take: 4,
       include: incidentSummaryInclude,
@@ -193,9 +198,7 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
     })),
     timeline,
     lastEventAt: lastEvent?.receivedAt.toISOString() ?? null,
-    workingCount: inFlight.filter(
-      (i) => i.stage === "queued" || i.stage === "analyzing" || i.stage === "fixing",
-    ).length,
+    workingCount,
     openIncidents,
     eventsLast24h,
     prsOpened7d,

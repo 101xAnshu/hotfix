@@ -1,4 +1,6 @@
+import type { Job } from "@hotfix/db";
 import type { JobType } from "@hotfix/shared";
+import { logger } from "../../lib/logger";
 import type { JobPayloads } from "./queue";
 
 export interface JobHandler<T extends JobType> {
@@ -15,4 +17,10 @@ export function registerJobHandler<T extends JobType>(type: T, handler: JobHandl
 
 export function getJobHandler(type: string): JobHandler<JobType> | undefined {
   return handlers.get(type as JobType);
+}
+
+export async function handleFinalFailure(job: Job, error: unknown) {
+  await getJobHandler(job.type)
+    ?.onFinalFailure?.(job.payload as never, error)
+    .catch((err) => logger.error("onFinalFailure", { err }));
 }

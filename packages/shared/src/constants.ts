@@ -96,6 +96,7 @@ export const ACTIVITY_TYPES = [
   "fix.recurred",
   "ci.passed",
   "ci.failed",
+  "ci.unknown",
   "ci.repaired",
   "notification.sent",
   "notification.failed",
@@ -104,3 +105,11 @@ export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 /** Max events retained per incident (older samples are pruned). */
 export const MAX_EVENTS_PER_INCIDENT = 50;
+
+export const OPENROUTER_SUGGESTIONS = [
+  { id: "anthropic/claude-opus-5-5", hint: "Most thorough" },
+  { id: "anthropic/claude-sonnet-5-5", hint: "Balanced" },
+  { id: "openai/gpt-5.1" },
+  { id: "qwen/qwen3-coder", hint: "Open weights" },
+  { id: "deepseek/deepseek-chat", hint: "Low cost" },
+];

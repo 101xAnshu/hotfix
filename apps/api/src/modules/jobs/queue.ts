@@ -1,5 +1,6 @@
 import { type Job, type Prisma, prisma } from "@hotfix/db";
 import type { JobType } from "@hotfix/shared";
+import { handleFinalFailure } from "./registry";
 
 export interface JobPayloads {
   analyze_incident: { incidentId: string };
@@ -98,13 +99,26 @@ export async function failJob(job: Job, error: unknown): Promise<boolean> {
   return count === 1;
 }
 
-/** Requeue jobs whose worker died mid-run. */
+/** Recover jobs whose worker died mid-run. */
 export async function recoverStaleJobs(staleAfterMs = 10 * 60_000) {
-  const { count } = await prisma.job.updateMany({
-    where: { status: "running", lockedAt: { lt: new Date(Date.now() - staleAfterMs) } },
-    data: { status: "queued", lockedAt: null, lockedBy: null },
-  });
-  return count;
+  const where = {
+    status: "running" as const,
+    lockedAt: { lt: new Date(Date.now() - staleAfterMs) },
+  };
+  const data = { lockedAt: null, lockedBy: null };
+  const lastError = "worker stopped during the job";
+  const [failed, queued] = await prisma.$transaction([
+    prisma.job.updateManyAndReturn({
+      where: { ...where, attempts: { gte: prisma.job.fields.maxAttempts } },
+      data: { ...data, status: "failed", lastError },
+    }),
+    prisma.job.updateMany({
+      where: { ...where, attempts: { lt: prisma.job.fields.maxAttempts } },
+      data: { ...data, status: "queued" },
+    }),
+  ]);
+  for (const job of failed) await handleFinalFailure(job, new Error(lastError));
+  return failed.length + queued.count;
 }
 
 /** Drop finished jobs older than a week to keep the table small. */

@@ -300,13 +300,13 @@ describe("slack app", () => {
 });
 
 describe("pagerduty", () => {
-  test("triggers on errors and resolves when the fix lands", async () => {
+  test("triggers on errors and resolves after verification or manual resolution", async () => {
     const { pagerDutyAction, renderPagerDuty } = await import(
       "../src/modules/notifications/senders/pagerduty"
     );
     expect(pagerDutyAction("new")).toBe("trigger");
     expect(pagerDutyAction("recurred")).toBe("trigger");
-    expect(pagerDutyAction("merged")).toBe("resolve");
+    expect(pagerDutyAction("merged")).toBeNull();
     expect(pagerDutyAction("verified")).toBe("resolve");
     expect(pagerDutyAction("resolved")).toBe("resolve");
     const body = renderPagerDuty(
@@ -535,6 +535,7 @@ describe("CI results", () => {
     expect(ciAllowsMerge("passed", "a", "a")).toBe(true);
     expect(ciAllowsMerge(null, null, "b")).toBe(true);
     expect(ciAllowsMerge("passed")).toBe(true);
+    expect(ciAllowsMerge("unknown")).toBe(false);
     expect(ciAllowsMerge("none")).toBe(true);
     expect(ciAllowsMerge(null)).toBe(true);
     expect(ciAllowsMerge("pending")).toBe(false);
@@ -570,7 +571,12 @@ describe("CI results", () => {
       });
     const hasMerge = (m: ReturnType<typeof msg>) => m.buttons.some((b) => b.callback === "m:fix1");
     expect(hasMerge(msg("pr_opened", "passed"))).toBe(true);
-    expect(hasMerge(msg("pr_opened", "none"))).toBe(true);
+    expect(msg("pr_opened", "none").buttons.find((b) => b.callback === "m:fix1")?.label).toBe(
+      "✅ Merge (untested)",
+    );
+    const unknown = msg("pr_opened", "unknown");
+    expect(hasMerge(unknown)).toBe(false);
+    expect(unknown).toMatchObject({ emoji: "⚠️", heading: "CI status unknown", color: 0xf59e0b });
     expect(hasMerge(msg("pr_opened", "pending"))).toBe(false);
     const failed = msg("ci_failed", "failed");
     expect(hasMerge(failed)).toBe(false);

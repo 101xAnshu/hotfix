@@ -7,14 +7,19 @@ import { runAnalysis } from "./analysis.service";
 registerJobHandler("analyze_incident", {
   run: ({ incidentId }) => runAnalysis(incidentId),
   async onFinalFailure({ incidentId }, error) {
-    await prisma.incident
-      .update({ where: { id: incidentId }, data: { stage: "failed" } })
-      .catch(() => {});
-    await logActivity(
-      incidentId,
-      "analysis.failed",
-      `Gave up after retries: ${(error as Error)?.message ?? error}`,
-    );
-    await enqueue("notify", { incidentId, kind: "failed" });
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.incident.updateMany({
+        where: { id: incidentId, stage: { in: ["queued", "analyzing"] } },
+        data: { stage: "failed" },
+      });
+      if (count !== 1) return;
+      await logActivity(
+        incidentId,
+        "analysis.failed",
+        `Gave up after retries: ${(error as Error)?.message ?? error}`,
+        { db: tx },
+      );
+      await enqueue("notify", { incidentId, kind: "failed" }, { db: tx });
+    });
   },
 });

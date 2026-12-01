@@ -113,7 +113,7 @@ Every project has its own ingest key. **Project → Connect** shows each URL rea
 | Raw logs         | `POST /api/v1/ingest/<key>/text`   | Any log text. Hotfix finds the stack traces.                                                 |
 | CLI              | `npx hotfix-cli run -- <cmd>`      | Wraps a command and reports its crashes                                                      |
 
-A JSON event needs only `message`. Add `stack`, `errorType`, `level`, `environment`, `release`, `service`, `url` or `context` when you have them. To track error rates and latency per route, also send `route`, `method`, `status` and `durationMs`. Requests that succeed are counted, not stored.
+A JSON event needs only `message`. Add `stack`, `errorType`, `level`, `environment`, `release`, `service`, `url` or `context` when you have them. Send your deployed Git commit SHA as `release` so Hotfix can link errors to the deploy that introduced them. To track error rates and latency per route, also send `route`, `method`, `status` and `durationMs`. Requests that succeed are counted, not stored.
 
 **The CLI**
 
@@ -127,13 +127,13 @@ npx hotfix-cli fix HF-012 --agent codex                              # hand an i
 
 ## Notifications
 
-| Channel       | What you get                                                                                                                           |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Telegram**  | A message per incident with Merge, Dismiss and Resolve buttons. Works on localhost: Hotfix polls Telegram, so no public URL is needed. |
-| **Slack**     | The same buttons, through your own Slack app. Clicks are checked against your signing secret and a user allowlist.                     |
-| **Discord**   | The message plus signed links that open a confirm page.                                                                                |
-| **PagerDuty** | Incidents open and resolve with the Hotfix incident.                                                                                   |
-| **Webhook**   | A signed JSON POST to any URL.                                                                                                         |
+| Channel       | What you get                                                                                                                                              |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Telegram**  | A message per incident with Merge, Dismiss and Resolve buttons. Works on localhost: Hotfix polls Telegram, so no public URL is needed.                    |
+| **Slack**     | The same buttons, through your own Slack app. Clicks are checked against your signing secret and a user allowlist.                                        |
+| **Discord**   | The message plus signed links that open a confirm page.                                                                                                   |
+| **PagerDuty** | Pages on-call for new errors. The page resolves when the fix is verified after a merge with no recurrence, or when someone resolves the incident by hand. |
+| **Webhook**   | A signed JSON POST to any URL.                                                                                                                            |
 
 ## How it fits together
 
@@ -192,7 +192,7 @@ Most settings live in the app. These are for the server:
 | `APP_URL`               | `http://localhost:3000` | Public address, used in PRs, messages and GitHub callbacks                                                     |
 | `ALLOW_SIGNUP`          | `false`                 | Let other GitHub users create their own workspaces                                                             |
 | `GITHUB_APP_*`          |                         | Use an existing GitHub App: `_ID`, `_SLUG`, `_PRIVATE_KEY`, plus `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` |
-| `TRUST_PROXY`           | `false`                 | Set when a reverse proxy sets `X-Forwarded-For`                                                                |
+| `TRUST_PROXY`           | `false`                 | For public instances, use an HTTPS reverse proxy that overwrites `X-Forwarded-For` and set `TRUST_PROXY=1`     |
 | `RUN_WORKER_IN_PROCESS` | `true`                  | Run jobs inside the API process                                                                                |
 | `WORKER_CONCURRENCY`    | `2`                     | Jobs at once per worker                                                                                        |
 | `FIX_GRACE_MINUTES`     | `10`                    | Errors this soon after a merge are ignored while the deploy rolls out                                          |

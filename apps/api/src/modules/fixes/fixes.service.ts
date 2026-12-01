@@ -225,20 +225,13 @@ async function claimFixAction(id: string, actionClaim: "merge" | "dismiss", stat
 const clearClaim = { actionClaim: null, actionClaimAt: null };
 
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
-export async function mergeFix(fixId: string, actor: string): Promise<void> {
+export async function mergeFix(fixId: string, actor: string, syncOnly = false): Promise<void> {
   const fix = await loadFix(fixId);
   const { incident } = fix;
   const { project } = incident;
   if (fix.status === "merged") return;
   if (fix.status !== "pr_open" || !fix.prNumber)
     throw badRequest("This fix doesn't have an open pull request");
-  if (!ciAllowsMerge(fix.ciStatus))
-    throw badRequest(
-      fix.ciStatus === "pending"
-        ? `CI is still running on PR #${fix.prNumber}. Hotfix will ask you to merge when it passes.`
-        : `CI failed on PR #${fix.prNumber}. Look at the checks on GitHub; merge there if you're sure.`,
-    );
-
   const claim = await claimFixAction(fixId, "merge", "pr_open");
   let finalized = false;
   try {
@@ -250,18 +243,28 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
       } else if (pr.state === "closed") {
         throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
       } else {
+        if (fix.ciStatus !== "unknown" && !ciAllowsMerge(fix.ciStatus))
+          throw badRequest(
+            fix.ciStatus === "pending"
+              ? `CI is still running on PR #${fix.prNumber}. Hotfix will ask you to merge when it passes.`
+              : `CI failed on PR #${fix.prNumber}. Look at the checks on GitHub; merge there if you're sure.`,
+          );
         if (!ciAllowsMerge(fix.ciStatus, fix.ciSha, pr.headSha)) {
           await prisma.$transaction(async (tx) => {
             const { count } = await tx.fix.updateMany({
-              where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha },
+              where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha, ciStatus: fix.ciStatus },
               data: { headSha: pr.headSha, ...startCiFields() },
             });
-            if (count) await startCiWatch(fix.id, pr.headSha, tx);
+            if (!count) throw badRequest("The CI state changed. Refresh and try again.");
+            await startCiWatch(fix.id, pr.headSha, tx);
           });
           throw badRequest(
-            `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
+            fix.ciStatus === "unknown"
+              ? "Checking CI again. Try merging once it finishes."
+              : `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
           );
         }
+        if (syncOnly) return;
         if (pr.draft)
           await gh.markReadyForReview(project.repoOwner, project.repoName, fix.prNumber);
         const result = await gh.mergePullRequest(
@@ -314,10 +317,15 @@ export async function mergeFix(fixId: string, actor: string): Promise<void> {
   await logActivity(incident.id, "pr.merged", `Merged PR #${fix.prNumber}`, { actor });
 }
 
-export async function mergeFixForIncident(workspaceId: string, incidentId: string, actor: string) {
+export async function mergeFixForIncident(
+  workspaceId: string,
+  incidentId: string,
+  actor: string,
+  syncOnly = false,
+) {
   const fix = await latestFix(workspaceId, incidentId, ["pr_open"]);
   if (!fix) throw badRequest("There is no open pull request to merge");
-  await mergeFix(fix.id, actor);
+  await mergeFix(fix.id, actor, syncOnly);
 }
 
 export async function dismissFix(fixId: string, actor: string) {

@@ -12,17 +12,16 @@ COPY apps/cli/package.json apps/cli/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
 COPY packages/tsconfig/package.json packages/tsconfig/
-RUN bun install --frozen-lockfile --filter "@hotfix/api" --filter "@hotfix/db" --filter "@hotfix/shared"
+RUN bun install --production --frozen-lockfile --filter "@hotfix/api" --filter "@hotfix/db" --filter "@hotfix/shared"
 
 FROM base AS runner
 # Manifests + installed node_modules (root and per-workspace symlinks), then sources on top.
-COPY --from=deps /app ./
-COPY packages ./packages
-COPY apps/api ./apps/api
-RUN cd packages/db && bun --bun x prisma generate
-COPY apps/api/docker-entrypoint.sh /usr/local/bin/hotfix-entrypoint
-RUN chmod +x /usr/local/bin/hotfix-entrypoint && chown -R bun:bun /app
+COPY --chown=bun:bun --from=deps /app ./
+COPY --chown=bun:bun packages ./packages
+COPY --chown=bun:bun apps/api ./apps/api
+COPY --chown=bun:bun apps/api/docker-entrypoint.sh /usr/local/bin/hotfix-entrypoint
 USER bun
+RUN chmod +x /usr/local/bin/hotfix-entrypoint && cd packages/db && bun --bun x prisma generate
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
   CMD bun -e "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

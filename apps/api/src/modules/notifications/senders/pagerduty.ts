@@ -11,8 +11,8 @@ const SEVERITY = { critical: "critical", high: "error", medium: "warning", low: 
 
 /** Which PagerDuty action a Hotfix event maps to; null = don't send. */
 export function pagerDutyAction(kind: NotifyKind): "trigger" | "resolve" | null {
-  if (kind === "merged" || kind === "verified" || kind === "resolved") return "resolve";
-  if (kind === "test") return null;
+  if (kind === "verified" || kind === "resolved") return "resolve";
+  if (kind === "test" || kind === "merged") return null;
   // new, regressed, recurred, diagnosed, pr_opened, failed: (re)trigger with the latest details.
   return "trigger";
 }

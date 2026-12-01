@@ -7,9 +7,8 @@ import { ingestEvents } from "../../src/modules/ingest/ingest.service";
 import { getJobHandler } from "../../src/modules/jobs/registry";
 import { fix, incident, jobs, project, race, resetDb } from "./harness";
 
-async function resolved(autoAnalyze = false) {
-  const p = await project(autoAnalyze);
-  const event: NormalizedEvent = {
+function errorEvent(): NormalizedEvent {
+  return {
     source: "http",
     level: "error",
     errorType: null,
@@ -23,6 +22,11 @@ async function resolved(autoAnalyze = false) {
     occurredAt: new Date(),
     metadata: {},
   };
+}
+
+async function resolved(autoAnalyze = false) {
+  const p = await project(autoAnalyze);
+  const event = errorEvent();
   const row = await incident(p, {
     fingerprint: fingerprint(event),
     status: "resolved",
@@ -33,6 +37,42 @@ async function resolved(autoAnalyze = false) {
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("recurring incidents", () => {
   beforeEach(resetDb);
+  test("a Connect sample stays separate from a matching real error", async () => {
+    const p = await project();
+    const event = errorEvent();
+    const tagged = { ...event, metadata: { sample: true, hotfixSample: true } };
+    const real = await ingestEvents(p, [event, tagged]);
+    expect(real.incidents).toHaveLength(1);
+    expect(
+      (await prisma.incident.findUniqueOrThrow({ where: { id: real.incidents[0]!.id } }))
+        .fingerprint,
+    ).toBe(fingerprint(event));
+    const result = await ingestEvents(p, [event, event], { sample: true });
+    expect(result.incidents).toHaveLength(1);
+    const incidentId = result.incidents[0]!.id;
+    expect(
+      (await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).fingerprint,
+    ).toBe(`sample:${fingerprint(event)}`);
+    expect(await prisma.event.count({ where: { incidentId } })).toBe(2);
+    expect(
+      await prisma.activity.count({
+        where: { incidentId, message: { startsWith: "Sample error sent from Connect" } },
+      }),
+    ).toBe(1);
+  });
+
+  test("a rejected analysis job rolls back the incident and event", async () => {
+    const p = await project(true);
+    await prisma.$executeRaw`ALTER TABLE "Job" ADD CONSTRAINT reject_analysis CHECK (type <> 'analyze_incident')`;
+    try {
+      await expect(ingestEvents(p, [errorEvent()])).rejects.toThrow();
+      expect(await prisma.incident.count()).toBe(0);
+      expect(await prisma.event.count()).toBe(0);
+    } finally {
+      await prisma.$executeRaw`ALTER TABLE "Job" DROP CONSTRAINT reject_analysis`;
+    }
+  });
+
   for (const autoAnalyze of [true, false]) {
     race(`concurrent regression creates one job with autoAnalyze=${autoAnalyze}`, async () => {
       const { p, event, row } = await resolved(autoAnalyze);

@@ -2,6 +2,7 @@ import { llmSettingsSchema, sandboxSettingsSchema } from "@hotfix/shared";
 import { Router } from "express";
 import { parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
+import { openRouterModels } from "./openrouter-models";
 import * as settings from "./settings.service";
 
 export const settingsRouter = Router();
@@ -9,6 +10,10 @@ settingsRouter.use(requireAuth);
 
 settingsRouter.get("/", async (req, res) => {
   res.json(await settings.getSettings(workspaceId(req)));
+});
+
+settingsRouter.get("/openrouter/models", async (_req, res) => {
+  res.json(await openRouterModels());
 });
 
 settingsRouter.put("/llm", async (req, res) => {

@@ -74,6 +74,7 @@
       "devDependencies": {
         "@iconify-json/logos": "^1.2.20",
         "@tailwindcss/turbopack": "4.3.3",
+        "@types/bun": "1.4.4",
         "@types/node": "22.20.5",
         "@types/react": "^19",
         "@types/react-dom": "^19",
@@ -86,12 +87,12 @@
       "version": "0.1.0",
       "dependencies": {
         "@hotfix/shared": "workspace:*",
+        "@hotfix/tsconfig": "workspace:*",
         "@prisma/adapter-pg": "7.10.1",
         "@prisma/client": "7.10.1",
         "prisma": "7.10.1",
       },
       "devDependencies": {
-        "@hotfix/tsconfig": "workspace:*",
         "@types/bun": "1.4.4",
       },
     },
