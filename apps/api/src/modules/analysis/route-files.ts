@@ -53,27 +53,24 @@ export function findRouteLine(
 }
 
 /**
- * Relative modules whose imported names are used by the handler around `line` (the line
- * declaring the route and the next few), resolved against `allPaths`.
+ * Relative modules whose imported names `snippet` uses, resolved against `allPaths`.
+ * Type-only imports don't count: the model needs the code that runs.
  */
-export function handlerModules(
+export function modulesUsedIn(
   path: string,
   content: string,
-  line: number,
+  snippet: string,
   allPaths: string[],
-  window = 8,
 ): string[] {
-  const after = content.split("\n").slice(line - 1, line - 1 + window);
-  // Stop at the next route declaration, so a neighbouring route's calls don't count.
-  const next = after.findIndex((l, i) => i > 0 && ROUTE_DECL.test(l));
-  const handler = (next === -1 ? after : after.slice(0, next)).join("\n");
   const dir = path.split("/").slice(0, -1);
   const found: string[] = [];
   for (const m of content.matchAll(
-    /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+["'](\.{1,2}\/[^"']+)["']/g,
+    /import\s+(type\s+)?\{([^}]+)\}\s+from\s+["'](\.{1,2}\/[^"']+)["']/g,
   )) {
-    const names = m[1]!
+    if (m[1]) continue;
+    const names = m[2]!
       .split(",")
+      .filter((n) => !/^\s*type\s/.test(n))
       .map((n) =>
         n
           .trim()
@@ -82,9 +79,9 @@ export function handlerModules(
           .trim(),
       )
       .filter(Boolean);
-    if (!names.some((n) => new RegExp(`\\b${esc(n)}\\b`).test(handler))) continue;
+    if (!names.some((n) => new RegExp(`\\b${esc(n)}\\b`).test(snippet))) continue;
     const parts = [...dir];
-    for (const seg of m[2]!.split("/")) {
+    for (const seg of m[3]!.split("/")) {
       if (seg === "..") parts.pop();
       else if (seg !== ".") parts.push(seg);
     }
@@ -95,4 +92,44 @@ export function handlerModules(
     if (hit && !found.includes(hit)) found.push(hit);
   }
   return found;
+}
+
+/**
+ * Relative modules the handler calls: the line declaring the route and the next few, up to the
+ * next route declaration.
+ */
+export function handlerModules(
+  path: string,
+  content: string,
+  line: number,
+  allPaths: string[],
+  window = 8,
+): string[] {
+  const after = content.split("\n").slice(line - 1, line - 1 + window);
+  const next = after.findIndex((l, i) => i > 0 && ROUTE_DECL.test(l));
+  return modulesUsedIn(
+    path,
+    content,
+    (next === -1 ? after : after.slice(0, next)).join("\n"),
+    allPaths,
+  );
+}
+
+/**
+ * Relative modules called in the lines leading up to a failing line: values computed there
+ * (a discount, a parsed date) often come from a helper that isn't on the stack anymore.
+ */
+export function calleesBefore(
+  path: string,
+  content: string,
+  failingLine: number,
+  allPaths: string[],
+  above = 15,
+): string[] {
+  const lines = content.split("\n");
+  const snippet = lines
+    .slice(Math.max(0, failingLine - 1 - above), failingLine + 2)
+    .filter((l) => !/^\s*(?:import|export\s+\{[^}]*\}\s+from)\b/.test(l))
+    .join("\n");
+  return modulesUsedIn(path, content, snippet, allPaths);
 }

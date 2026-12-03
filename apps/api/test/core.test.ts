@@ -72,6 +72,7 @@ const ctx = (content: string): RepoContext => ({
   manifest: null,
   exampleTest: null,
   testHelpers: [],
+  schema: [],
   testPaths: [],
   notes: [],
   deploy: null,

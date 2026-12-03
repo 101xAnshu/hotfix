@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRepoContext } from "../src/modules/analysis/context";
+import { buildRepoContext, schemaFiles } from "../src/modules/analysis/context";
 import {
   findRouteLine,
   handlerModules,
@@ -31,6 +31,20 @@ const FILES: Record<string, string> = {
   "src/observability.ts": "export function requestMetrics(req, res, next) {\n  next();\n}",
   "src/db.ts": "export const prisma = {};",
   "test/orders.test.ts": 'it("x", () => {});',
+  "src/checkout/discounts.ts": "export function discountFor() { return 0; }",
+  "src/payments/client.ts": "export class PaymentProviderError extends Error {}",
+  "src/checkout/checkout.ts": [
+    'import { discountFor } from "./discounts";',
+    'import { PaymentProviderError } from "../payments/client";',
+    'import type { Shipping } from "../shipping/rates";',
+    "export async function checkout(deps: { payments: any }, input: any) {",
+    "  const discountCents = discountFor(input.discountCode, 100);",
+    "  const total = 100 - discountCents;",
+    "  return deps.payments.charge({ amountCents: total });",
+    "}",
+  ].join("\n"),
+  "src/shipping/rates.ts": "export interface Shipping {}",
+  "prisma/schema.prisma": "model Order {\n  id String @id\n  priceCents Int\n}",
 };
 
 function gh(): GithubClient {
@@ -99,5 +113,25 @@ describe("finding a route's handler by its code", () => {
       "src/catalog/images.ts",
     ]);
     expect(ctx.notes.join(" ")).toContain("stops before the handler for /products/:id/image");
+  });
+
+  test("helpers called just before the failing line are shown, types aren't", async () => {
+    const ctx = await buildRepoContext(gh(), project, [
+      { file: "/app/src/checkout/checkout.ts", line: 7, fn: "checkout", inApp: true },
+    ]);
+    expect(ctx.files.map((f) => f.path)).toEqual([
+      "src/checkout/checkout.ts",
+      "src/checkout/discounts.ts",
+    ]);
+  });
+
+  test("the data model comes along, read-only", async () => {
+    const ctx = await buildRepoContext(gh(), project, []);
+    expect(ctx.schema).toEqual([
+      { path: "prisma/schema.prisma", content: FILES["prisma/schema.prisma"]! },
+    ]);
+    expect(ctx.files.map((f) => f.path)).not.toContain("prisma/schema.prisma");
+    expect(schemaFiles(["app/models.py", "src/x.ts"])).toEqual(["app/models.py"]);
+    expect(schemaFiles(["src/db/schema.ts"])).toEqual(["src/db/schema.ts"]);
   });
 });

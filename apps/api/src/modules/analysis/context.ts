@@ -4,7 +4,7 @@ import { filesForRoute, resolveRepoPath } from "@hotfix/shared/logs";
 import { protectedPathReason } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
-import { findRouteLine, handlerModules, routeCandidates } from "./route-files";
+import { calleesBefore, findRouteLine, handlerModules, routeCandidates } from "./route-files";
 
 export interface ContextFile {
   path: string;
@@ -34,6 +34,8 @@ export interface RepoContext {
   manifest: { path: string; content: string } | null;
   /** An existing test near the failing code, so the regression test follows the project's style. */
   exampleTest: { path: string; content: string } | null;
+  /** The data model (Prisma schema, ORM models), read-only: column names and constraints. */
+  schema: { path: string; content: string }[];
   /** Test helpers the example test imports (fixtures, fakes), so the model knows what they do. */
   testHelpers: { path: string; content: string }[];
   /** Up to 30 existing test paths (naming conventions for the new test). */
@@ -57,6 +59,20 @@ const WINDOW = 160;
 const MAX_FILE_BYTES = 400_000;
 const RECENT_COMMIT_WINDOW_DAYS = 21;
 const EXAMPLE_TEST_CHARS = 6000;
+const SCHEMA_CHARS = 10_000;
+
+/** Files that describe the data model, Prisma first. */
+export function schemaFiles(paths: string[]): string[] {
+  const prisma = paths.filter((p) => p.endsWith(".prisma") && !p.includes("node_modules/"));
+  if (prisma.length) return prisma.slice(0, 3);
+  return paths
+    .filter((p) =>
+      /(?:^|\/)(?:db|database|drizzle)\/schema\.[cm]?[jt]s$|(?:^|\/)models\.py$|(?:^|\/)db\/schema\.rb$/.test(
+        p,
+      ),
+    )
+    .slice(0, 1);
+}
 
 /** Test files by common conventions (JS/TS, Python, Go, Ruby). */
 export const TEST_FILE =
@@ -194,6 +210,7 @@ export async function buildRepoContext(
     if (byPath.size >= MAX_FILES) break;
   }
   const mappedStack = byPath.size > 0;
+  const fromStack = new Set(byPath.keys());
   if (!mappedStack && route) {
     const scoped = project.pathPrefix
       ? allPaths.filter((p) => p.startsWith(`${project.pathPrefix}/`))
@@ -298,6 +315,26 @@ export async function buildRepoContext(
       notes.push(
         `The stack trace stops before the handler for ${route}. ${[...handlers.keys()].join(" and ")} were added because they declare and implement that route.`,
       );
+  }
+  // Helpers the failing code called just before it failed (a discount, a date, a parsed body)
+  // are often no longer on the stack. Show them too, so they can be read and fixed.
+  for (const f of files.filter((f) => fromStack.has(f.path) && f.frameLines.length).slice(0, 2)) {
+    for (const path of calleesBefore(f.path, f.content, Math.min(...f.frameLines), allPaths)) {
+      if (files.length >= MAX_FILES + 2 || files.some((x) => x.path === path)) continue;
+      if (protectedPathReason(path)) continue;
+      const content = await readFile(path);
+      if (content === null || Buffer.byteLength(content) > MAX_FILE_BYTES) continue;
+      files.push({ path, content, frameLines: [], ...windowAround(content, []) });
+      trace.push({ kind: "file", label: `Read ${path}`, detail: `called from ${f.path}` });
+    }
+  }
+  const schema: RepoContext["schema"] = [];
+  let schemaBudget = SCHEMA_CHARS;
+  for (const path of schemaFiles(allPaths)) {
+    const content = await readFile(path);
+    if (!content || schemaBudget <= 0) continue;
+    schema.push({ path, content: content.slice(0, schemaBudget) });
+    schemaBudget -= content.length;
   }
   const suspectDiffs = files.flatMap((file) => recentChanges.get(file.path) ?? []);
   const fileMs = lap();
@@ -450,6 +487,7 @@ export async function buildRepoContext(
     manifest,
     exampleTest,
     testHelpers,
+    schema,
     testPaths: testPaths.slice(0, 30),
     deploy: deployCtx,
     notes,
