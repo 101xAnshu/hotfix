@@ -1,28 +1,30 @@
-import { Achievements } from "@/modules/marketing/components/achievements";
-import { Crafting } from "@/modules/marketing/components/crafting";
-import { Dawn } from "@/modules/marketing/components/dawn";
-import { Faq } from "@/modules/marketing/components/faq";
-import { Hero } from "@/modules/marketing/components/hero";
-import { Inventory } from "@/modules/marketing/components/inventory";
-import { NightShift } from "@/modules/marketing/components/night-shift";
-import { SiteFooter } from "@/modules/marketing/components/site-footer";
-import { SiteHeader } from "@/modules/marketing/components/site-header";
+import { Catch } from "@/modules/landing/components/catch";
+import { Faq } from "@/modules/landing/components/faq";
+import { FinalCta } from "@/modules/landing/components/final-cta";
+import { Footer } from "@/modules/landing/components/footer";
+import { Hero } from "@/modules/landing/components/hero";
+import { Integrations } from "@/modules/landing/components/integrations";
+import { Nav } from "@/modules/landing/components/nav";
+import { Pipeline } from "@/modules/landing/components/pipeline";
+import { Proof } from "@/modules/landing/components/proof";
+import { Recovery } from "@/modules/landing/components/recovery";
 
-/** One night on call, told top to bottom: 3am, sunrise, and the day after. */
+/** One illustrative incident, told from the first error at 03:12 to recovery by morning. */
 export default function LandingPage() {
   return (
-    <div className="marketing min-h-screen bg-white">
-      <SiteHeader />
+    <div className="landing min-h-screen">
+      <Nav />
       <main>
         <Hero />
-        <NightShift />
-        <Dawn />
-        <Crafting />
-        <Inventory />
-        <Achievements />
+        <Pipeline />
+        <Catch />
+        <Proof />
+        <Recovery />
+        <Integrations />
         <Faq />
+        <FinalCta />
       </main>
-      <SiteFooter />
+      <Footer />
     </div>
   );
 }

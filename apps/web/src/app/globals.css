@@ -135,6 +135,149 @@
   color-scheme: dark;
 }
 
+/* Landing page: the product's own dark palette, hairlines and state colors. */
+html:has(.landing),
+html:has(.landing) body {
+  background: #0a0a0a;
+}
+html:has(.landing) {
+  scrollbar-gutter: auto;
+}
+.landing {
+  --l-bg: #0a0a0a;
+  --l-surface: #111111;
+  --l-raised: #171717;
+  --l-line: rgb(255 255 255 / 0.08);
+  --l-line-strong: rgb(255 255 255 / 0.14);
+  --l-text: #ededed;
+  --l-dim: #a1a1a1;
+  --l-faint: #858585;
+  --l-ghost: #474747;
+  --background: #0a0a0a;
+  --foreground: #ededed;
+  --muted-foreground: #a1a1a1;
+  --faint: #6b6b6b;
+  --border: rgb(255 255 255 / 0.08);
+  color-scheme: dark;
+  background: var(--l-bg);
+  color: var(--l-text);
+  font-weight: 400;
+}
+.landing :where(a, button, summary):focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.landing [id] {
+  scroll-margin-top: 64px;
+}
+.landing .mono {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+/* A card in the product's style: hairline border, a faint lit top edge, no drop shadow. */
+.landing .l-card {
+  background: var(--l-surface);
+  border: 1px solid var(--l-line);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+/* The footer wordmark, raised out of the page: a lit top edge, a dark lower edge and a face
+   that is a touch lighter at the top. Three stacked copies, since a 1px text-shadow alone
+   disappears on near-black. */
+.landing .l-emboss {
+  position: relative;
+  color: transparent;
+}
+.landing .l-emboss::before,
+.landing .l-emboss::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+}
+.landing .l-emboss::before {
+  color: rgb(255 255 255 / 0.09);
+  translate: -1px -1px;
+}
+.landing .l-emboss::after {
+  color: rgb(0 0 0 / 0.65);
+  translate: 2px 2px;
+  filter: blur(2px);
+}
+.landing .l-emboss > span {
+  position: relative;
+  z-index: 1;
+  background: #1c1f1d;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Section divider: a hairline that fades out toward both edges instead of cutting the page. */
+.landing .l-rule {
+  position: relative;
+}
+.landing .l-rule::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(1152px, calc(100% - 40px));
+  height: 1px;
+  translate: -50% 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.07) 20%,
+    rgb(255 255 255 / 0.07) 80%,
+    transparent
+  );
+}
+.landing .l-press {
+  transition: scale 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.landing .l-press:active {
+  scale: 0.97;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .l-press:active {
+    scale: 1;
+  }
+}
+/* Hero border beam: a short arc of light that travels around the product window's edge, over
+   the top and down both sides (the bottom is faded out). Only the 1px border shows it. */
+@property --l-beam {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes l-beam {
+  to {
+    --l-beam: 360deg;
+  }
+}
+.landing .l-beam {
+  padding: 1px;
+  background: conic-gradient(
+    from var(--l-beam),
+    transparent 0deg,
+    transparent 295deg,
+    rgb(62 235 163 / 0.45) 325deg,
+    rgb(230 255 244) 348deg,
+    transparent 360deg
+  );
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: l-beam 10s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .l-beam {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* Marketing: a light page bookended by dark "ink" bands. */
 .marketing {
   --radius: 0rem;
