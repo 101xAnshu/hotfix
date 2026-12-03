@@ -189,6 +189,25 @@ export async function reopenForRecurrence(
   if (autoAnalyze) await enqueue("analyze_incident", { incidentId }, { db: tx });
 }
 
+/**
+ * Whether request metrics recorded under `metricRoute` are for the incident's `route`. They can
+ * differ in form: an error thrown before the router ran is reported with its raw path
+ * ("/products/p_olive/image") while later requests carry the declared one ("/products/:id/image").
+ */
+export function sameRoute(route: string, metricRoute: string): boolean {
+  if (route === metricRoute) return true;
+  const a = route.split("/").filter(Boolean);
+  const b = metricRoute.split("/").filter(Boolean);
+  if (a.length !== b.length) return false;
+  let literal = false;
+  for (let i = 0; i < a.length; i++) {
+    const [x, y] = [a[i]!, b[i]!];
+    if (x === y) literal ||= !x.startsWith(":");
+    else if (!x.startsWith(":") && !y.startsWith(":")) return false;
+  }
+  return literal;
+}
+
 /** Requests since `since` that show the fixed path was used: the route's, or any for errors without one. */
 export async function trafficSince(
   projectId: string,
@@ -196,11 +215,14 @@ export async function trafficSince(
   since: Date,
 ): Promise<{ requests: number; measured: boolean }> {
   const minute = new Date(Math.floor(since.getTime() / MIN) * MIN);
-  const sum = await prisma.routeMetric.aggregate({
-    where: { projectId, minute: { gte: minute }, ...(route ? { route } : {}) },
+  const rows = await prisma.routeMetric.groupBy({
+    by: ["route"],
+    where: { projectId, minute: { gte: minute } },
     _sum: { requests: true },
   });
-  const requests = sum._sum.requests ?? 0;
+  const requests = rows
+    .filter((r) => !route || sameRoute(route, r.route))
+    .reduce((n, r) => n + (r._sum.requests ?? 0), 0);
   if (route || requests > 0) return { requests, measured: true };
   // Projects that never send request data can only be judged on time.
   const ever = await prisma.routeMetric.count({ where: { projectId }, take: 1 });

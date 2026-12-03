@@ -6,7 +6,7 @@ import {
 } from "../src/modules/analysis/analysis.service";
 import { closestTest, relativeImports, TEST_FILE } from "../src/modules/analysis/context";
 import { mergeBlockedReason, verificationSection } from "../src/modules/fixes/fixes.service";
-import { countsAsRecurrence } from "../src/modules/fixes/verify";
+import { countsAsRecurrence, sameRoute } from "../src/modules/fixes/verify";
 import { incidentTitle } from "../src/modules/ingest/ingest.service";
 import { buildMessage } from "../src/modules/notifications/message";
 import { pagerDutyAction } from "../src/modules/notifications/senders/pagerduty";
@@ -732,4 +732,12 @@ describe("reproduction through the HTTP status", () => {
     );
     expect(wrong.runs[0]!.matched).toBe(false);
   });
+});
+
+test("traffic counts on the declared route for an incident stored with its raw path", () => {
+  expect(sameRoute("/products/p_olive/image", "/products/:id/image")).toBe(true);
+  expect(sameRoute("/products/:id/image", "/products/:id/image")).toBe(true);
+  expect(sameRoute("/products/p_olive/image", "/products/:id/price")).toBe(false);
+  expect(sameRoute("/a/b", "/:x/:y")).toBe(false);
+  expect(sameRoute("/checkout", "/checkout/:id")).toBe(false);
 });
