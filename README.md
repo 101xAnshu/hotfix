@@ -74,7 +74,7 @@ It runs on your own server with the model you choose. Your code goes to that mod
 
 <p align="center"><img src="docs/readme/fix.webp" alt="The proposed fix for the tax bug: a three-line diff in src/lib/tax.ts that restores the safe lookup, with View on GitHub, Dismiss and Merge PR buttons" width="80%"><br><sub>The fix, as a PR. Merge here, on GitHub, or from your phone.</sub></p>
 
-Repos without CI can run their own install, build and test commands in a throwaway [E2B](https://e2b.dev) sandbox before the Merge button appears. This is optional and uses your E2B key.
+With a sandbox configured (your [E2B](https://e2b.dev) key, or a local Docker container with `SANDBOX_RUNNER=docker`), Hotfix reproduces the failure before it opens a PR. The model writes a regression test from the stack trace and the event; Hotfix runs it inside your own test command, first on the revision production was running (it must fail with the production error, every time), then with the patch (it must pass, every time). Without that proof the patch is labeled "Incident fix unverified" and no PR opens on its own. The commands are always the ones you typed in the project settings; the AI-written test and patch run only inside them, in an isolated sandbox with network access cut after install. Repos without CI also get these commands run against the PR.
 
 ## Quick start
 
@@ -158,13 +158,13 @@ postgres      everything Hotfix stores
 
 ## What leaves your server
 
-| What                                                                  | Where it goes                                                                             |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| The files involved in an incident, its stack trace and recent commits | The model provider you chose, and nothing else. A local model keeps them on your machine. |
-| Patches                                                               | Your repo, as a branch and a PR, through the GitHub App                                   |
-| Incident summaries and buttons                                        | The chat apps you connected                                                               |
-| The repo at the PR's commit                                           | Your E2B sandbox, only if you turned sandbox checks on                                    |
-| Anything else                                                         | Nowhere. There's no telemetry and no Hotfix cloud.                                        |
+| What                                                                   | Where it goes                                                                             |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| The files involved in an incident, its stack trace and recent commits  | The model provider you chose, and nothing else. A local model keeps them on your machine. |
+| Patches                                                                | Your repo, as a branch and a PR, through the GitHub App                                   |
+| Incident summaries and buttons                                         | The chat apps you connected                                                               |
+| The repo at production's and the PR's commit, plus the regression test | Your sandbox (E2B, or a local Docker container), only if you configured one               |
+| Anything else                                                          | Nowhere. There's no telemetry and no Hotfix cloud.                                        |
 
 Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256-GCM) with your `ENCRYPTION_KEY`.
 
@@ -176,7 +176,7 @@ Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256
 - **People merge, not Hotfix.** Merge always takes a click. Signed action links expire after 7 days and open a confirm page, so loading a link never changes anything.
 - **Sign-in is GitHub only.** No passwords. The first user owns the instance, and sign-ups are closed by default.
 - **Ingest is per project.** Each project has its own key, which you can rotate. Vercel and Sentry signatures can be required.
-- **Sandboxes get nothing secret.** The optional E2B sandbox receives only the repo archive. Its network is cut after install, and it is destroyed afterwards.
+- **Sandboxes get nothing secret.** The optional sandbox (E2B, or a local Docker container) receives only the repo archive, plus the patch and the model's regression test. It runs only the commands you typed, its network is cut after install, and it is destroyed afterwards. The Docker sandbox runs as an unprivileged user with no capabilities.
 
 Keep `ENCRYPTION_KEY` safe: without it the stored keys can't be read.
 
@@ -195,8 +195,10 @@ Most settings live in the app. These are for the server:
 | `TRUST_PROXY`           | `false`                 | For public instances, use an HTTPS reverse proxy that overwrites `X-Forwarded-For` and set `TRUST_PROXY=1`     |
 | `RUN_WORKER_IN_PROCESS` | `true`                  | Run jobs inside the API process                                                                                |
 | `WORKER_CONCURRENCY`    | `2`                     | Jobs at once per worker                                                                                        |
-| `FIX_GRACE_MINUTES`     | `10`                    | Errors this soon after a merge are ignored while the deploy rolls out                                          |
-| `FIX_VERIFY_MINUTES`    | `60`                    | Quiet for this long after a merge means the fix is verified                                                    |
+| `FIX_GRACE_MINUTES`     | `10`                    | Errors without a `release` this soon after the fix's release went live are ignored while it rolls out          |
+| `FIX_VERIFY_MINUTES`    | `60`                    | Quiet for this long after a release containing the fix went live confirms recovery                             |
+| `SANDBOX_RUNNER`        | `e2b`                   | `docker` runs reproductions and checks in a throwaway local container (needs a Docker daemon) instead of E2B   |
+| `SANDBOX_DOCKER_IMAGE`  | `node:22-bookworm`      | Image for the Docker sandbox. It needs `sh` and `tar`, plus whatever your install and test commands use        |
 | `API_INTERNAL_URL`      | `http://localhost:4000` | Where the web app sends `/api/*`. Set at build time.                                                           |
 | `LOG_LEVEL`             | `info`                  | `debug`, `info`, `warn` or `error`                                                                             |
 
@@ -267,7 +269,7 @@ No. Anything that can POST JSON works, and the CLI wraps any command or log stre
 <details>
 <summary><b>My repo has no CI. Can I still use it?</b></summary>
 <br>
-Yes. PRs are marked untested, and Merge is still offered. To test them first, add your own install, build and test commands under the project's sandbox settings, and Hotfix runs them in E2B before it asks you to merge.
+Yes. By default a project requires passing CI before merge, so turn off "Require passing CI before merge" in the project settings; the button then reads "Merge without CI results". To test PRs first, add your own install, build and test commands under the project's sandbox settings, and Hotfix runs them in the sandbox before it asks you to merge.
 </details>
 
 ## Roadmap
