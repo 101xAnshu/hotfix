@@ -70,6 +70,9 @@ const ctx = (content: string): RepoContext => ({
   recentCommits: [],
   suspectDiffs: [],
   manifest: null,
+  exampleTest: null,
+  testHelpers: [],
+  testPaths: [],
   notes: [],
   deploy: null,
   trace: [],
@@ -528,21 +531,25 @@ describe("CI results", () => {
     expect(out).not.toContain("2026-11-20T");
   });
 
-  test("Merge is offered only when CI passed or there is none, and one repair at most", () => {
-    expect(ciAllowsMerge(startCiFields().ciStatus)).toBe(false);
+  test("Merge is offered when CI passed, or with no CI results only if the project allows it", () => {
+    expect(ciAllowsMerge(startCiFields().ciStatus, false)).toBe(false);
     expect(startCiFields().ciStatus).toBe("pending");
-    expect(ciAllowsMerge("passed", "a", "b")).toBe(false);
-    expect(ciAllowsMerge("passed", "a", "a")).toBe(true);
-    expect(ciAllowsMerge(null, null, "b")).toBe(true);
-    expect(ciAllowsMerge("passed")).toBe(true);
-    expect(ciAllowsMerge("unknown")).toBe(false);
-    expect(ciAllowsMerge("none")).toBe(true);
-    expect(ciAllowsMerge(null)).toBe(true);
-    expect(ciAllowsMerge("pending")).toBe(false);
-    expect(ciAllowsMerge("failed")).toBe(false);
+    expect(ciAllowsMerge("passed", true, "a", "b")).toBe(false);
+    expect(ciAllowsMerge("passed", true, "a", "a")).toBe(true);
+    expect(ciAllowsMerge(null, false, null, "b")).toBe(true);
+    expect(ciAllowsMerge(null, true, null, "b")).toBe(false);
+    expect(ciAllowsMerge("passed", true)).toBe(true);
+    for (const missing of ["none", "unknown", null]) {
+      expect(ciAllowsMerge(missing, true)).toBe(false);
+      expect(ciAllowsMerge(missing, false)).toBe(true);
+    }
+    for (const requireCi of [true, false]) {
+      expect(ciAllowsMerge("pending", requireCi)).toBe(false);
+      expect(ciAllowsMerge("failed", requireCi)).toBe(false);
+    }
     expect(MAX_CI_REPAIRS).toBe(1);
 
-    const msg = (kind: "pr_opened" | "ci_failed", ciStatus: string) =>
+    const msg = (kind: "pr_opened" | "ci_failed", ciStatus: string, requireCi = false) =>
       buildMessage({
         kind,
         incident: {
@@ -556,7 +563,7 @@ describe("CI results", () => {
           severity: "high",
           culprit: null,
         } as never,
-        project: { name: "p" } as never,
+        project: { name: "p", requireCi } as never,
         analysis: null,
         fix: {
           id: "fix1",
@@ -571,17 +578,26 @@ describe("CI results", () => {
       });
     const hasMerge = (m: ReturnType<typeof msg>) => m.buttons.some((b) => b.callback === "m:fix1");
     expect(hasMerge(msg("pr_opened", "passed"))).toBe(true);
+    expect(hasMerge(msg("pr_opened", "passed", true))).toBe(true);
     expect(msg("pr_opened", "none").buttons.find((b) => b.callback === "m:fix1")?.label).toBe(
-      "✅ Merge (untested)",
+      "Merge without CI results",
     );
-    const unknown = msg("pr_opened", "unknown");
+    expect(hasMerge(msg("pr_opened", "none", true))).toBe(false);
+    expect(msg("pr_opened", "none", true).heading).toBe(
+      "PR open, no CI results: merge needs passing CI",
+    );
+    const unknown = msg("pr_opened", "unknown", true);
     expect(hasMerge(unknown)).toBe(false);
+    expect(hasMerge(msg("pr_opened", "unknown", false))).toBe(true);
     expect(unknown).toMatchObject({ emoji: "⚠️", heading: "CI status unknown", color: 0xf59e0b });
     expect(hasMerge(msg("pr_opened", "pending"))).toBe(false);
     const failed = msg("ci_failed", "failed");
     expect(hasMerge(failed)).toBe(false);
     expect(failed.buttons.some((b) => b.callback === "d:fix1")).toBe(true);
-    expect(failed.sections.find((x) => x.label === "CI")?.text).toContain("test failed");
+    expect(failed.heading).toBe("Needs you: CI still failing");
+    expect(failed.sections.find((x) => x.label === "What Hotfix checked")?.text).toContain(
+      "test failed",
+    );
   });
 });
 

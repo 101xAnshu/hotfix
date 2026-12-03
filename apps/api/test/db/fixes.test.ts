@@ -57,12 +57,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
 
   async function expectMerged(id: string, incidentId: string) {
     expect(await current(id)).toMatchObject({ status: "merged", ...cleared });
+    // A merge isn't recovery: the incident stays open until a release with the fix runs clean.
     expect(await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).toMatchObject({
-      status: "resolved",
+      status: "open",
+      stage: "merged",
+      resolvedAt: null,
     });
     expect(await jobs()).toEqual([
       { type: "notify", payload: { incidentId, kind: "merged", fixId: id } },
-      { type: "verify_fix", payload: { fixId: id } },
     ]);
   }
 
@@ -123,6 +125,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
   for (const sha of ["A", null]) {
     test(`merge uses the recorded CI SHA (${sha})`, async () => {
       const { id, incidentId } = await fix({ ciSha: sha, ciStatus: sha ? "passed" : null });
+      if (!sha) await prisma.project.updateMany({ data: { requireCi: false } }); // legacy fix, no CI
       await service.mergeFix(id, "owner");
       expect(gh.mergePullRequest).toHaveBeenCalledTimes(1);
       expect(gh.mergePullRequest).toHaveBeenCalledWith(
