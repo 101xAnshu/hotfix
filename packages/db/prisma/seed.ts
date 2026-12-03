@@ -42,6 +42,9 @@ interface Scenario {
     edits: FileEdit[];
     status: "ready" | "pr_open" | "merged";
     prNumber?: number;
+    /** The regression test the model wrote, and whether the sandbox reproduced the failure. */
+    test: { path: string; content: string };
+    reproduced: boolean;
   };
 }
 
@@ -84,6 +87,41 @@ async function markPaid(customerId: string, priceId: string) {
 }
 `;
 
+/** What the sandbox found, in the shape reproduce.ts stores (Reproduction). */
+function demoReproduction(s: Scenario) {
+  const fix = s.fix!;
+  const revision = s.analysis?.suspectCommit ?? "4be91c0d2a7e";
+  const errorLine = s.stack.split("\n")[0]!;
+  const runs = (exitCode: number, matched: boolean) =>
+    Array.from({ length: 3 }, () => ({ exitCode, matched }));
+  const before = {
+    status: "failed",
+    runs: runs(1, fix.reproduced),
+    output: fix.reproduced
+      ? ` FAIL  ${fix.test.path}\n${errorLine}\n\n Test Files  1 failed (1)\n      Tests  1 failed (1)`
+      : ` FAIL  ${fix.test.path}\nTypeError: stripe.webhooks.constructEvent is not a function\n\n Test Files  1 failed (1)`,
+  };
+  return {
+    status: fix.reproduced ? "reproduced" : "different_failure",
+    summary: fix.reproduced
+      ? `Reproduced: the regression test failed 3/3 times on ${revision.slice(0, 7)} with the production error, and passed 3/3 times with the patch`
+      : `Original failure not reproduced: the test failed, but not with the production error on ${revision.slice(0, 7)}`,
+    revision,
+    revisionSource: s.analysis?.suspectCommit ? "release" : "default_branch",
+    testPath: fix.test.path,
+    runner: "Docker",
+    before,
+    after: fix.reproduced
+      ? {
+          status: "passed",
+          runs: runs(0, false),
+          output: ` ✓ ${fix.test.path} (1 test)\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)`,
+        }
+      : null,
+    at: new Date(now).toISOString(),
+  };
+}
+
 const SCENARIOS: Scenario[] = [
   {
     stack: `TypeError: Cannot read properties of null (reading 'user')
@@ -119,6 +157,21 @@ const SCENARIOS: Scenario[] = [
       ],
       status: "pr_open",
       prNumber: 142,
+      reproduced: true,
+      test: {
+        path: "src/lib/auth.logged-out.test.ts",
+        content: `import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+
+describe("getUser without a session", () => {
+  it("returns null instead of throwing, so the page redirects to /login", async () => {
+    const { getUser } = await import("./auth");
+    await expect(getUser()).resolves.toBeNull();
+  });
+});
+`,
+      },
     },
   },
   {
@@ -128,7 +181,7 @@ const SCENARIOS: Scenario[] = [
     at POST (/var/task/src/app/api/checkout/route.ts:21:17)`,
     title: "Checkout fails on an empty cart",
     severity: "critical",
-    stage: "merged",
+    stage: "recovered",
     status: "resolved",
     occurrences: 58,
     firstSeenAgo: 2 * DAY,
@@ -155,6 +208,17 @@ const SCENARIOS: Scenario[] = [
       ],
       status: "merged",
       prNumber: 138,
+      reproduced: true,
+      test: {
+        path: "src/lib/cart.empty.test.ts",
+        content: `import { expect, it } from "vitest";
+import { calcTotal } from "./cart";
+
+it("totals an empty cart to zero", () => {
+  expect(calcTotal([])).toBe(0);
+});
+`,
+      },
     },
   },
   {
@@ -189,6 +253,17 @@ const SCENARIOS: Scenario[] = [
         },
       ],
       status: "ready",
+      reproduced: false,
+      test: {
+        path: "src/lib/billing.coupon.test.ts",
+        content: `import { expect, it } from "vitest";
+import { handleWebhook } from "./billing";
+
+it("ignores invoices fully covered by a coupon", async () => {
+  await expect(handleWebhook(JSON.stringify({ type: "invoice.paid" }), "sig")).resolves.toBeUndefined();
+});
+`,
+      },
     },
   },
   {
@@ -348,7 +423,8 @@ async function main() {
         stack: err.stack,
         frames: err.frames as unknown as Prisma.InputJsonValue,
         environment: s.env ?? "production",
-        release: "dpl_8f3k2m1x",
+        // The commit production ran: the suspect commit when Hotfix found one.
+        release: s.analysis?.suspectCommit ?? "dpl_8f3k2m1x",
         service: "acme-shop",
         url: "https://shop.acme.dev/dashboard",
         metadata: { requestId: `req_${i}${seq}`, statusCode: 500 },
@@ -431,18 +507,53 @@ async function main() {
             prUrl,
             createdAt: new Date(firstSeenAt.getTime() + 26_000),
             mergedAt: s.fix.status === "merged" ? new Date(firstSeenAt.getTime() + 38 * MIN) : null,
+            testPath: s.fix.test.path,
+            testContent: s.fix.test.content,
+            reproduction: demoReproduction(s) as unknown as Prisma.InputJsonValue,
+            autoOpen: s.fix.reproduced,
+            ...(s.fix.prNumber
+              ? {
+                  ciStatus: "passed",
+                  ciSha: "4be91c0",
+                  ciSummary: "CI passed (3 checks)",
+                  ciChecks: [
+                    { name: "typecheck", state: "passed", url: null, details: null },
+                    { name: "test", state: "passed", url: null, details: null },
+                    { name: "build", state: "passed", url: null, details: null },
+                  ],
+                }
+              : {}),
+            ...(s.fix.status === "merged"
+              ? {
+                  mergeSha: "e3f9a17c2d84",
+                  deployedRelease: "e3f9a17c2d84",
+                  deployedAt: new Date(firstSeenAt.getTime() + 52 * MIN),
+                  outcome: "verified",
+                  outcomeAt: new Date(firstSeenAt.getTime() + 112 * MIN),
+                }
+              : {}),
           },
         });
         activity.push({
           type: "fix.ready",
-          message: `Patch ready: ${s.fix.edits.length} edit(s)`,
+          message: `Patch ready: ${s.fix.edits.length} edit(s), regression test ${s.fix.test.path}`,
           at: firstSeenAt.getTime() + 26_000,
+        });
+        activity.push({
+          type: s.fix.reproduced ? "fix.reproduced" : "fix.not_reproduced",
+          message: demoReproduction(s).summary,
+          at: firstSeenAt.getTime() + 29_000,
         });
         if (s.fix.prNumber) {
           activity.push({
             type: "pr.opened",
-            message: `Opened PR #${s.fix.prNumber}`,
+            message: `Opened PR #${s.fix.prNumber}, waiting for CI`,
             at: firstSeenAt.getTime() + 31_000,
+          });
+          activity.push({
+            type: "ci.passed",
+            message: `CI passed on PR #${s.fix.prNumber}`,
+            at: firstSeenAt.getTime() + 6 * MIN,
           });
           activity.push({
             type: "notification.sent",
@@ -453,9 +564,20 @@ async function main() {
         if (s.fix.status === "merged") {
           activity.push({
             type: "pr.merged",
-            message: `Merged PR #${s.fix.prNumber}`,
+            message: `Merged PR #${s.fix.prNumber}. Recovery unconfirmed until a release with it runs clean.`,
             at: firstSeenAt.getTime() + 38 * MIN,
             actor: "@demo",
+          });
+          activity.push({
+            type: "fix.deployed",
+            message: "Release e3f9a17c2d84 contains the fix; watching for 60 min",
+            at: firstSeenAt.getTime() + 52 * MIN,
+          });
+          activity.push({
+            type: "fix.verified",
+            message:
+              "Recovery confirmed: no new errors in the 60 min after release e3f9a17c2d84 went live, across 1,204 request(s) to /api/checkout",
+            at: firstSeenAt.getTime() + 112 * MIN,
           });
         }
       }
