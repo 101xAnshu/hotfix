@@ -3,9 +3,10 @@
 <h1>Hotfix</h1>
 
 <p><b>Prod breaks. A fix PR shows up.</b><br><br>
-A self-hosted on-call engineer for your production errors.<br>
-It finds the cause in your code, opens a pull request, waits for CI,<br>
-and pings your phone with a Merge button.</p>
+A self-hosted AI on-call engineer for application errors.<br>
+It finds the cause in your code, proves it with a failing test, opens a pull request<br>
+with the fix, waits for CI, and pings your phone with a Merge button.<br>
+When it can't prove a fix, it tells you what it checked and what to look at next.</p>
 
 <p>
 <a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
@@ -26,7 +27,9 @@ and pings your phone with a Merge button.</p>
 
 Hotfix watches your production errors and traffic. When something breaks, it reads the stack trace, opens the files involved, looks at recent commits and the deploy that went out before the problem, and works out why it happened. Every claim in the diagnosis comes with evidence: a quote from your code, a commit or the error itself, checked against the real source before you see it.
 
-When the fix is a code change, Hotfix writes a small patch, opens a pull request, waits for your CI and sends you the result on Telegram, Slack or Discord. You read it and tap **Merge**. Nothing merges without a person.
+When the fix is a code change, Hotfix writes a small patch and a regression test, and proves both in a sandbox: the test has to fail on the commit production was running, with the production error, and pass with the patch. Then it opens a pull request, waits for your CI and sends you the result on Telegram, Slack or Discord. You read it and tap **Merge**. Nothing merges without a person, and a merge only counts as recovery once a release with the fix runs without the error.
+
+When Hotfix can't get that far (the failure doesn't reproduce, CI keeps failing, or the cause is outside the code), it opens no PR and sends one message with what broke, what it checked, why it stopped and what to check next.
 
 It runs on your own server with the model you choose. Your code goes to that model and nowhere else.
 
@@ -38,17 +41,19 @@ It runs on your own server with the model you choose. Your code goes to that mod
 
 ## What it does
 
-|                                |                                                                                                                                                                                                            |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Catches every error**        | Vercel log drains, Sentry webhooks, a CLI wrapper, piped Docker logs or plain JSON. Stack traces from Node, Next.js, Bun, Python and Go. A 500 with nothing logged still counts.                           |
-| **Groups the noise**           | 10,000 copies of one bug make one incident. A fixed bug that comes back reopens as a regression.                                                                                                           |
-| **Watches every route**        | Counts all requests, not only failures, and flags a route when its error rate or p95 latency jumps compared with the same hour last week. _"5xx on /api/cart went from 1.4% to 24% after deploy abc1234."_ |
-| **Shows its work**             | Each diagnosis lists its evidence, and Hotfix checks each piece against your repo. Unverified diagnoses are capped at 50% confidence and never open a PR on their own.                                     |
-| **Writes small, safe patches** | Edits are applied to your real files and parsed before anything is pushed. Only files from the stack trace may change. Lockfiles, CI, build config and `.env` files are off-limits.                        |
-| **Waits for CI**               | No Merge button until your checks pass. If CI fails, Hotfix reads the failure and pushes one corrected patch. If that fails too, it hands the incident to a person.                                        |
-| **Merges from your phone**     | Telegram and Slack messages have real buttons. Discord gets signed links. PagerDuty incidents open and close on their own.                                                                                 |
-| **Checks the fix held**        | After a merge it watches for the error. Quiet for an hour means verified. If it comes back, Hotfix says so and tries again, knowing what didn't work.                                                      |
-| **Links problems to deploys**  | Send a `release` with your events and anything that starts within 30 minutes of a deploy is tied to that deploy's commits.                                                                                 |
+|                                |                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Catches every error**        | Vercel log drains, Sentry webhooks, a CLI wrapper, piped Docker logs or plain JSON. Stack traces from Node, Next.js, Bun, Python and Go. A 500 with nothing logged still counts.                                                                                                                                |
+| **Groups the noise**           | 10,000 copies of one bug make one incident. A fixed bug that comes back reopens as a regression.                                                                                                                                                                                                                |
+| **Watches every route**        | Counts all requests, not only failures, and flags a route when its error rate or p95 latency jumps compared with the same hour last week. _"5xx on /api/cart went from 1.4% to 24% after deploy abc1234."_                                                                                                      |
+| **Shows its work**             | Each diagnosis lists its evidence, and Hotfix checks each piece against your repo. Unverified diagnoses are capped at 50% confidence and never open a PR on their own.                                                                                                                                          |
+| **Writes small, safe patches** | Edits are applied to your real files and parsed before anything is pushed. Only files Hotfix read for the incident may change: the stack trace, the route's handler and the helpers it called. Lockfiles, CI, build config and `.env` files are off-limits.                                                     |
+| **Proves the fix**             | With a sandbox (E2B or local Docker), the model's regression test must fail on the commit production ran, with the production error, 3 times out of 3, then pass with the patch 3 times out of 3. The test ships in the PR. No proof, no automatic PR.                                                          |
+| **Waits for CI**               | No Merge button until your checks pass (a project setting allows "Merge without CI results" for repos without CI). If CI fails, Hotfix reads the failure and pushes one corrected patch. If that fails too, it hands the incident to a person.                                                                  |
+| **Merges from your phone**     | Telegram and Slack messages have real buttons. Discord gets signed links. PagerDuty pages open on their own and close on confirmed recovery or when you close the incident. A failed delivery is retried for that destination only.                                                                             |
+| **Checks the fix held**        | A merge isn't recovery. Hotfix waits for a release that contains the merge commit, then for an hour of traffic on the route without the error. If the error comes back on that release, it reopens the incident and tries again, knowing what didn't work. No new release, no confirmation: a person closes it. |
+| **Hands off clearly**          | When it stops, you get one message: what broke, what it checked, why it stopped and the next thing to check, with links to the incident and any PR.                                                                                                                                                             |
+| **Links problems to deploys**  | Send a `release` with your events and anything that starts within 30 minutes of a deploy is tied to that deploy's commits.                                                                                                                                                                                      |
 
 ## How a fix happens
 
@@ -61,16 +66,21 @@ It runs on your own server with the model you choose. Your code goes to that mod
         root cause + checked evidence  ◀──  your code, recent commits, the deploy before it
                        │
                        ▼
-        checked patch ─▶ PR on hotfix/* ─▶ your CI ─▶ Telegram / Slack / Discord
-                                                         [✅ Merge] [🙈 Dismiss]
+        patch + regression test ─▶ sandbox: fails on prod's commit, passes with the patch
+                       │                       (no proof: handoff, no PR)
+                       ▼
+        PR on hotfix/* ─▶ your CI ─▶ Telegram / Slack / Discord ─▶ release with the fix
+                                       [✅ Merge] [🙈 Dismiss]      ─▶ recovery confirmed
 ```
 
 1. **An error arrives** and joins its incident (or starts a new one).
-2. **Hotfix gathers context:** the files from the stack trace (or the route's files when there's no stack), recent commits, the last change to each file and the deploy that came just before.
+2. **Hotfix gathers context:** the files from the stack trace (or the route's handler when there's no stack), the helpers they called, the data model, recent commits, the last change to each file and the deploy that came just before. A spike is read together with the errors on its route.
 3. **Your model diagnoses it** and returns a root cause with evidence. Hotfix checks every quote and commit against the repo.
-4. **If it's a code bug,** the model proposes edits. Hotfix applies them, parses every changed file and rejects anything outside the rules. If it's not a code bug (a missing env var, a provider outage), you get steps to follow instead.
-5. **A PR opens** on a `hotfix/*` branch and Hotfix waits for CI.
-6. **You get a message** with the cause, the evidence count, the CI result and a Merge button.
+4. **If it's a code bug,** the model proposes edits and a regression test. Hotfix applies them, parses every changed file and rejects anything outside the rules. If it's not a code bug (a missing env var, a provider outage), you get steps to follow instead.
+5. **Hotfix reproduces the failure** in a sandbox: the test fails on the commit production ran, then passes with the patch.
+6. **A PR opens** on a `hotfix/*` branch with the test and the before and after results, and Hotfix waits for CI.
+7. **You get a message** with the cause, the evidence count, the reproduction, the CI result and a Merge button.
+8. **After the merge,** Hotfix confirms recovery once a release with the fix has run without the error.
 
 <p align="center"><img src="docs/readme/fix.webp" alt="The proposed fix for the tax bug: a three-line diff in src/lib/tax.ts that restores the safe lookup, with View on GitHub, Dismiss and Merge PR buttons" width="80%"><br><sub>The fix, as a PR. Merge here, on GitHub, or from your phone.</sub></p>
 
@@ -127,13 +137,13 @@ npx hotfix-cli fix HF-012 --agent codex                              # hand an i
 
 ## Notifications
 
-| Channel       | What you get                                                                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Telegram**  | A message per incident with Merge, Dismiss and Resolve buttons. Works on localhost: Hotfix polls Telegram, so no public URL is needed.                    |
-| **Slack**     | The same buttons, through your own Slack app. Clicks are checked against your signing secret and a user allowlist.                                        |
-| **Discord**   | The message plus signed links that open a confirm page.                                                                                                   |
-| **PagerDuty** | Pages on-call for new errors. The page resolves when the fix is verified after a merge with no recurrence, or when someone resolves the incident by hand. |
-| **Webhook**   | A signed JSON POST to any URL.                                                                                                                            |
+| Channel       | What you get                                                                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Telegram**  | A message per incident with Merge, Dismiss and Resolve buttons. Works on localhost: Hotfix polls Telegram, so no public URL is needed.                          |
+| **Slack**     | The same buttons, through your own Slack app. Clicks are checked against your signing secret and a user allowlist.                                              |
+| **Discord**   | The message plus signed links that open a confirm page.                                                                                                         |
+| **PagerDuty** | Pages on-call for new errors. The page resolves when recovery is confirmed after a release with the fix goes live, or when someone closes the incident by hand. |
+| **Webhook**   | A signed JSON POST to any URL.                                                                                                                                  |
 
 ## How it fits together
 
