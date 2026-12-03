@@ -91,6 +91,7 @@ async function saveEvent(
         ...event.metadata,
         ...(event.route ? { route: event.route } : {}),
         ...(event.method ? { method: event.method } : {}),
+        ...(event.status ? { status: event.status } : {}),
       } as Prisma.InputJsonValue,
       occurredAt: event.occurredAt,
     },

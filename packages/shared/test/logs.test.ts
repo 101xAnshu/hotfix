@@ -242,6 +242,12 @@ describe("generic normalizer", () => {
     expect(fingerprint(fromJson)).toBe(fingerprint(fromText!));
   });
 
+  test("generic events keep the HTTP status they ended with", async () => {
+    const { normalizeGeneric } = await import("../src/logs");
+    expect(normalizeGeneric({ message: "request entity too large", status: 413 }).status).toBe(413);
+    expect(normalizeGeneric({ message: "boom" }).status).toBeNull();
+  });
+
   test("log text keeps the release it was sent with", async () => {
     const { normalizeText } = await import("../src/logs");
     const [e] = normalizeText({

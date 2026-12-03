@@ -22,6 +22,8 @@ export interface NormalizedEvent {
   /** Normalized route ("/users/:id") and HTTP method, when known. */
   route?: string | null;
   method?: string | null;
+  /** HTTP status the request ended with, when the source reports it. */
+  status?: number | null;
 }
 
 function toDate(value: unknown): Date {
@@ -48,6 +50,7 @@ export function normalizeGeneric(
   const http = {
     route: normalizeRoute(input.route ?? input.url),
     method: input.method?.toUpperCase() ?? methodOf(input.url),
+    status: input.status ?? null,
   };
   // Allow `message` to contain a full "TypeError: x\n    at ..." blob.
   if (!stack && !errorType) {
