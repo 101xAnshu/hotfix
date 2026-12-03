@@ -80,6 +80,9 @@ export function useGithubInstallations() {
         "/github/installations",
       ),
     staleTime: 30_000,
+    // A failed lookup (expired GitHub sign-in) must not refetch every time a component that
+    // reads it mounts: the overview shows its skeleton while this loads, so remounts would loop.
+    retryOnMount: false,
   });
 }
 
