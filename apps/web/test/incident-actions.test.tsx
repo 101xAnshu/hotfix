@@ -71,13 +71,13 @@ test("manual diagnosis marks subsequent steps inapplicable, including with a pre
     return renderToStaticMarkup(<PipelineSteps incident={incident} />);
   };
   for (const fix of [null, { analysisId: "previous", status: "closed" }]) {
-    expect(render(fix)).toContain("Manual fix");
+    expect(render(fix)).toContain("No code fix");
     expect(render(fix)).not.toContain("truncate");
     expect(render(fix)).toContain("flex-wrap");
-    expect(render(fix)).toContain("Patched: not applicable");
+    expect(render(fix)).toContain("Reproduced: not applicable");
     expect(render(fix)).toContain("Merged: not applicable");
   }
-  expect(render({ analysisId: "latest", status: "ready" })).toContain("Patched: done");
+  expect(render({ analysisId: "latest", status: "ready" })).toContain("Reproduced: pending");
 });
 
 test("event copy controls announce which content they copy", async () => {

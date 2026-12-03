@@ -1,7 +1,6 @@
 "use client";
 
 import type { IncidentDetailDTO } from "@hotfix/shared";
-import { ChartBarIcon } from "@phosphor-icons/react";
 import { SectionHeading } from "@/components/app/primitives";
 import { PixelChart } from "@/components/common/metrics";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -40,7 +39,7 @@ export function RouteMetricsCard({ incident }: { incident: IncidentDetailDTO }) 
   return (
     <section>
       <SectionHeading
-        icon={<ChartBarIcon />}
+        quiet
         title={<span className="font-mono text-[13px]">{incident.route}</span>}
         actions={
           <div className="flex gap-4 text-[12px] text-muted-foreground">

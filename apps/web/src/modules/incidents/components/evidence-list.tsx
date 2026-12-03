@@ -81,7 +81,7 @@ export function EvidenceList({ analysis, repo }: { analysis: AnalysisDTO; repo: 
               {e.verified ? (
                 <CheckCircleIcon
                   weight="fill"
-                  className="relative mt-[3px] size-4 shrink-0 text-mint"
+                  className="relative mt-[3px] size-4 shrink-0 text-muted-foreground"
                   aria-label="Verified"
                 />
               ) : (
@@ -154,15 +154,23 @@ const STEP_ICON: Record<TraceStep["kind"], typeof FileCodeIcon> = {
   check: ListChecksIcon,
 };
 
-export function WhatHotfixChecked({ trace }: { trace: TraceStep[] }) {
-  if (trace.length === 0) return null;
+export function WhatHotfixChecked({
+  trace,
+  footer,
+}: {
+  trace: TraceStep[];
+  /** Extra detail shown when open (model, time, tokens). */
+  footer?: React.ReactNode;
+}) {
+  if (trace.length === 0 && !footer) return null;
   return (
     <Collapsible>
-      <CollapsibleTrigger className="group flex items-center gap-1.5 text-xs text-faint transition-colors hover:text-muted-foreground">
+      <CollapsibleTrigger className="group t-12 flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground">
         <CaretRightIcon className="size-3 transition-transform group-data-[state=open]:rotate-90" />
-        What Hotfix checked ({trace.length} steps)
+        How Hotfix diagnosed this{trace.length ? ` (${trace.length} steps)` : ""}
       </CollapsibleTrigger>
       <CollapsibleContent>
+        {footer && <div className="mt-2 pl-4">{footer}</div>}
         <ol className="mt-2 grid gap-1 border-l border-border/70 pl-3">
           {trace.map((s, i) => {
             const Icon = STEP_ICON[s.kind];

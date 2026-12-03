@@ -1,7 +1,7 @@
 "use client";
 
 import type { IncidentDetailDTO } from "@hotfix/shared";
-import { ArrowUpIcon, ChatsCircleIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { SectionHeading } from "@/components/app/primitives";
 import { LogoMark } from "@/components/common/logo";
@@ -12,12 +12,24 @@ import { errorMessage } from "@/lib/api-client";
 import { useAskIncident, useIncidentMessages } from "../hooks/use-incidents";
 
 function suggestionsFor(incident: IncidentDetailDTO): string[] {
-  const hasFix = incident.fix != null && incident.fix.status !== "dismissed";
+  const fix = incident.fix != null && incident.fix.status !== "dismissed" ? incident.fix : null;
+  // Three questions that fit where the incident is, so they fit on one line.
+  if (incident.status !== "open" || fix?.status === "merged")
+    return [
+      "What caused this, in short?",
+      "Could the same bug exist elsewhere?",
+      "What should we test next time?",
+    ];
+  if (fix)
+    return [
+      "Is the proposed fix safe to merge?",
+      "Who is affected, and how badly?",
+      "Why did this start now?",
+    ];
   return [
     "Why did this start now?",
     "Who is affected, and how badly?",
-    hasFix ? "Is the proposed fix safe to merge?" : "What would a fix look like?",
-    incident.kind === "error" ? "How can I reproduce it locally?" : "Is this still happening?",
+    incident.kind === "error" ? "What would a fix look like?" : "Is this still happening?",
   ];
 }
 
@@ -49,7 +61,7 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
 
   return (
     <section>
-      <SectionHeading icon={<ChatsCircleIcon />} title="Ask about this incident" />
+      <SectionHeading quiet title="Ask about this incident" />
       <div className="max-h-[560px] space-y-5 overflow-y-auto py-5 scrollbar-thin">
         {list.length === 0 && !pending && (
           <div className="flex flex-wrap gap-1.5">
@@ -105,6 +117,7 @@ export function IncidentChat({ incident }: { incident: IncidentDetailDTO }) {
           aria-label="Question"
         />
         <Button
+          variant="secondary"
           type="submit"
           size="icon-sm"
           disabled={!draft.trim() || ask.isPending}

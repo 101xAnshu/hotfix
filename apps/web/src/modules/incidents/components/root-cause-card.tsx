@@ -2,7 +2,7 @@
 
 import type { IncidentDetailDTO } from "@hotfix/shared";
 import { plainDashes } from "@hotfix/shared";
-import { ArrowClockwiseIcon, GitCommitIcon, RobotIcon, WarningIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, GitCommitIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { SectionHeading } from "@/components/app/primitives";
 import { InlineMarkdown, MarkdownText } from "@/components/common/markdown-text";
@@ -14,31 +14,11 @@ import { cn } from "@/lib/utils";
 import { isWorking, useReanalyze } from "../hooks/use-incidents";
 import { EvidenceList, WhatHotfixChecked } from "./evidence-list";
 
-function Confidence({ value }: { value: number }) {
-  const tone = value >= 0.8 ? "bg-mint" : value >= 0.5 ? "bg-warning" : "bg-destructive";
-  return (
-    <div className="flex items-center gap-2">
-      <div className="flex gap-0.5">
-        {Array.from({ length: 10 }, (_, i) => (
-          <span
-            key={i}
-            className={cn(
-              "h-3 w-1.5 rounded-[2px]",
-              i < Math.round(value * 10) ? tone : "bg-white/[0.08]",
-            )}
-          />
-        ))}
-      </div>
-      <span className="font-mono text-[12.5px] text-foreground tabular-nums">{percent(value)}</span>
-    </div>
-  );
-}
-
 function Meta({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 py-3 sm:px-4 sm:first:pl-0">
-      <dt className="t-12 text-faint">{label}</dt>
-      <dd className="mt-1.5 flex h-5 items-center text-foreground">{children}</dd>
+    <div className="flex items-center gap-1.5 [&:not(:first-child)]:before:text-white/20 [&:not(:first-child)]:before:content-['·']">
+      <dt className="sr-only">{label}</dt>
+      <dd className="inline-flex items-center gap-1">{children}</dd>
     </div>
   );
 }
@@ -53,8 +33,12 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
   return (
     <section>
       <SectionHeading
-        icon={<RobotIcon />}
-        title="Root cause"
+        quiet
+        title={
+          incident.fix?.reproduction && incident.fix.reproduction.status !== "reproduced"
+            ? "Likely cause"
+            : "Root cause"
+        }
         actions={
           <Button
             variant="ghost"
@@ -113,51 +97,51 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
           </div>
         </div>
       ) : (
-        <div className="space-y-6 py-5">
-          <div className="space-y-4">
+        <div className="space-y-6 pt-3">
+          <div className="space-y-2.5">
             {a.summary && (
-              <p className="t-14 leading-relaxed text-pretty text-foreground/90">
+              <p className="text-[14.5px] leading-relaxed text-pretty text-foreground/90">
                 <InlineMarkdown text={a.summary} />
               </p>
             )}
-            <dl className="grid grid-cols-2 border-y border-border/70 sm:grid-cols-4 sm:divide-x sm:divide-border/70">
+            {a.rootCause && (
+              <MarkdownText
+                text={a.rootCause}
+                className="text-[14px] text-muted-foreground [&_code]:bg-transparent [&_code]:px-0 [&_code]:text-[0.92em] [&_code]:font-normal [&_code]:text-inherit"
+              />
+            )}
+            <dl className="t-12 flex flex-wrap items-center gap-x-1.5 gap-y-1 pt-1 text-muted-foreground">
               <Meta label="Confidence">
                 {a.confidence != null ? (
-                  <Confidence value={a.confidence} />
+                  <span
+                    className={cn(a.confidence < 0.5 ? "text-warning" : "text-muted-foreground")}
+                  >
+                    {percent(a.confidence)} confidence
+                  </span>
                 ) : (
-                  <span className="text-faint">Unknown</span>
+                  "confidence unknown"
                 )}
               </Meta>
-              <Meta label="Category">
-                <span className="font-mono text-[12.5px]">{a.category ?? "unknown"}</span>
-              </Meta>
-              <Meta label="Suspect commit">
-                {a.suspectCommit ? (
+              <Meta label="Category">{a.category ?? "unknown"}</Meta>
+              {a.suspectCommit && (
+                <Meta label="Suspect commit">
                   <a
                     href={commitUrl(a.suspectCommit)}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-[12.5px] text-foreground transition-colors duration-150 hover:text-mint"
+                    className="inline-flex items-center gap-1 font-mono text-muted-foreground transition-colors duration-150 hover:text-foreground"
                   >
-                    <GitCommitIcon className="size-3.5 text-faint" />
+                    <GitCommitIcon className="size-3.5" />
                     {a.suspectCommit.slice(0, 7)}
                   </a>
-                ) : (
-                  <span className="text-faint">None</span>
-                )}
-              </Meta>
-              <Meta label="Model">
-                <span className="block truncate font-mono text-[12.5px]" title={a.model ?? ""}>
-                  {a.model ?? "unknown"}
-                </span>
-              </Meta>
+                </Meta>
+              )}
             </dl>
           </div>
-          {a.rootCause && <MarkdownText text={a.rootCause} />}
           <EvidenceList analysis={a} repo={incident.repo} />
           {a.manualSteps.length > 0 && (
-            <div className="rounded-lg bg-warning/[0.06] px-4 py-3 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_14%,transparent)]">
-              <div className="t-13 mb-2 font-medium text-warning">Manual steps</div>
+            <div className="rounded-lg border border-white/[0.07] bg-white/[0.015] px-4 py-3">
+              <div className="t-12 mb-2 font-medium text-foreground">What to do</div>
               <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground marker:text-faint">
                 {a.manualSteps.map((s) => (
                   <li key={s}>{s}</li>
@@ -165,19 +149,21 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
               </ul>
             </div>
           )}
-          <div className="space-y-2">
-            <WhatHotfixChecked trace={a.trace} />
-            <div className="flex flex-wrap gap-x-2 gap-y-1 font-mono text-[11px] text-faint">
-              {a.filesInspected.length > 0 && <span>read {a.filesInspected.join(", ")}</span>}
-              {a.durationMs != null && <span>· {(a.durationMs / 1000).toFixed(1)}s</span>}
-              {a.inputTokens != null && (
-                <span>
-                  · {compactNumber(a.inputTokens)} in / {compactNumber(a.outputTokens ?? 0)} out
-                  tokens
-                </span>
-              )}
-            </div>
-          </div>
+          <WhatHotfixChecked
+            trace={a.trace}
+            footer={
+              <p className="t-12 flex flex-wrap gap-x-1.5 font-mono text-faint">
+                <span>{a.model ?? "unknown model"}</span>
+                {a.durationMs != null && <span>· {(a.durationMs / 1000).toFixed(1)}s</span>}
+                {a.inputTokens != null && (
+                  <span>
+                    · {compactNumber(a.inputTokens)} in / {compactNumber(a.outputTokens ?? 0)} out
+                    tokens
+                  </span>
+                )}
+              </p>
+            }
+          />
         </div>
       )}
     </section>

@@ -3,13 +3,12 @@
 import type { IncidentDetailDTO } from "@hotfix/shared";
 import {
   ArrowSquareOutIcon,
-  BandaidsIcon,
   GitMergeIcon,
   GitPullRequestIcon,
   TextAlignLeftIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { SectionHeading, Tag } from "@/components/app/primitives";
+import { SectionHeading } from "@/components/app/primitives";
 import { CodePanel, filesFromDiff } from "@/components/common/code-panel";
 import { MarkdownText } from "@/components/common/markdown-text";
 import {
@@ -33,19 +32,11 @@ import {
   useOpenPullRequest,
   useSyncPullRequest,
 } from "../hooks/use-incidents";
-import { CiPanel } from "./ci-panel";
-import { ReproductionPanel } from "./reproduction-panel";
+import { VerificationPanel } from "./verification-panel";
 
-export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
-  const fix = incident.fix;
-  const wrap = useUiStore((s) => s.wrapCode);
-  const toggleWrap = useUiStore((s) => s.toggleWrapCode);
-  const openPr = useOpenPullRequest(incident.id);
-  const merge = useMergeFix(incident.id);
-  const sync = useSyncPullRequest(incident.id);
-  const dismiss = useDismissFix(incident.id);
+type Fix = NonNullable<IncidentDetailDTO["fix"]>;
 
-  if (!fix || fix.status === "dismissed") return null;
+function fixFacts(incident: IncidentDetailDTO, fix: Fix) {
   const unverified = fix.reproduction !== null && fix.reproduction.status !== "reproduced";
   const ciPassed = fix.ciStatus === "passed";
   // With "Require passing CI before merge" off, a PR without CI results can still be merged.
@@ -53,53 +44,110 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
     ciPassed ||
     (!incident.requireCi &&
       (fix.ciStatus === null || fix.ciStatus === "none" || fix.ciStatus === "unknown"));
-  const mergeLabel = ciPassed ? "Merge PR" : "Merge without CI results";
+  return { unverified, ciPassed, canMerge };
+}
 
-  const busy =
-    openPr.isPending ||
-    sync.isPending ||
-    merge.isPending ||
-    dismiss.isPending ||
-    incident.stage === "fixing";
+/**
+ * The one thing to do next with the fix (merge, open the PR, re-check CI), or nothing.
+ * Lives in the outcome card at the top of the page; everything else stays secondary.
+ */
+export function FixPrimaryAction({ incident }: { incident: IncidentDetailDTO }) {
+  const fix = incident.fix;
+  const openPr = useOpenPullRequest(incident.id);
+  const merge = useMergeFix(incident.id);
+  const sync = useSyncPullRequest(incident.id);
+  if (!fix || fix.status === "dismissed") return null;
+  const { unverified, ciPassed, canMerge } = fixFacts(incident, fix);
+  const busy = openPr.isPending || sync.isPending || merge.isPending || incident.stage === "fixing";
+
+  if (fix.status === "ready" || fix.status === "failed")
+    return (
+      <Button
+        variant={unverified ? "ghost" : "inverse"}
+        size="sm"
+        onClick={() => openPr.mutate(undefined)}
+        disabled={busy || incident.stage === "reproducing"}
+      >
+        {busy ? <Spinner /> : <GitPullRequestIcon />}
+        {incident.stage === "fixing"
+          ? "Opening PR…"
+          : unverified
+            ? "Open PR anyway"
+            : "Open pull request"}
+      </Button>
+    );
+  if (fix.status !== "pr_open") return null;
+  if (fix.ciStatus === "pending")
+    return (
+      <Button variant="outline" size="sm" disabled>
+        <Spinner /> Waiting for CI
+      </Button>
+    );
+  if (fix.ciStatus === "failed" || (fix.ciStatus === "unknown" && !canMerge))
+    return (
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => sync.mutate(undefined)}>
+        {fix.ciStatus === "unknown" ? "Check CI again" : "Sync pull request"}
+      </Button>
+    );
+  if (!canMerge) return null;
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant={ciPassed ? "inverse" : "outline"} size="sm" disabled={busy}>
+          {merge.isPending ? <Spinner /> : <GitMergeIcon />}
+          {ciPassed ? "Merge PR" : "Merge without CI results"}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Squash-merge PR #{fix.prNumber}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This merges into <span className="font-mono">{incident.repo.defaultBranch}</span> on{" "}
+            <span className="font-mono">
+              {incident.repo.owner}/{incident.repo.name}
+            </span>
+            . The incident stays open until a release with the fix runs without the error. Branch
+            protection and required checks still apply.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => merge.mutate(undefined)}>
+            {ciPassed ? "Merge" : "Merge without CI results"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
+  const fix = incident.fix;
+  const wrap = useUiStore((s) => s.wrapCode);
+  const toggleWrap = useUiStore((s) => s.toggleWrapCode);
+  const dismiss = useDismissFix(incident.id);
+
+  if (!fix || fix.status === "dismissed") return null;
+  const busy = dismiss.isPending || incident.stage === "fixing";
 
   return (
     <section>
       <SectionHeading
-        icon={<BandaidsIcon />}
-        title="Proposed fix"
+        quiet
+        title={fix.status === "merged" ? "Fix" : "Proposed fix"}
         meta={
-          <span className="flex items-center gap-2">
-            {fix.prNumber && <span>PR #{fix.prNumber}</span>}
-            {unverified && fix.status !== "merged" && (
-              <Tag tone="amber">Incident fix unverified</Tag>
-            )}
-            {fix.status === "merged" && fix.outcome === null && (
-              <Tag tone="amber">
-                {fix.deployedRelease
-                  ? `Live in ${fix.deployedRelease.slice(0, 7)}, watching for recurrence`
-                  : "Fix merged, recovery unconfirmed"}
-              </Tag>
-            )}
-            {fix.outcome === "verified" && <Tag tone="mint">Recovery confirmed</Tag>}
-            {fix.outcome === "recurred" && <Tag tone="red">Came back after the fix went live</Tag>}
-            {fix.status === "closed" && <Tag>Closed</Tag>}
-          </span>
+          fix.prNumber ? (
+            <span className="font-mono text-[12px]">PR #{fix.prNumber}</span>
+          ) : fix.status === "closed" ? (
+            "Closed"
+          ) : undefined
         }
         actions={
           <>
-            <Toggle
-              size="sm"
-              pressed={wrap}
-              onPressedChange={toggleWrap}
-              aria-label="Wrap lines"
-              title="Wrap lines"
-            >
-              <TextAlignLeftIcon />
-            </Toggle>
             {fix.prUrl && (
-              <Button asChild variant="outline" size="sm">
+              <Button asChild variant="ghost" size="sm">
                 <a href={fix.prUrl} target="_blank" rel="noreferrer">
-                  <ArrowSquareOutIcon /> View on GitHub
+                  <ArrowSquareOutIcon /> GitHub
                 </a>
               </Button>
             )}
@@ -128,68 +176,22 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
                 </AlertDialogContent>
               </AlertDialog>
             )}
-            {(fix.status === "ready" || fix.status === "failed") && (
-              <Button size="sm" onClick={() => openPr.mutate(undefined)} disabled={busy}>
-                {busy ? <Spinner /> : <GitPullRequestIcon />}{" "}
-                {incident.stage === "fixing"
-                  ? "Opening PR…"
-                  : unverified
-                    ? "Open PR (unverified)"
-                    : "Open pull request"}
-              </Button>
-            )}
-            {fix.status === "pr_open" &&
-              (fix.ciStatus === "failed" || (fix.ciStatus === "unknown" && !canMerge)) && (
-                <Button size="sm" disabled={busy} onClick={() => sync.mutate(undefined)}>
-                  {fix.ciStatus === "unknown" ? "Check CI again" : "Sync pull request"}
-                </Button>
-              )}
-            {fix.status === "pr_open" && fix.ciStatus === "pending" && (
-              <Button size="sm" disabled>
-                <Spinner /> Waiting for CI
-              </Button>
-            )}
-            {fix.status === "pr_open" && canMerge && (
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button size="sm" disabled={busy}>
-                    {merge.isPending ? <Spinner /> : <GitMergeIcon />} {mergeLabel}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Squash-merge PR #{fix.prNumber}?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This merges into{" "}
-                      <span className="font-mono">{incident.repo.defaultBranch}</span> on{" "}
-                      <span className="font-mono">
-                        {incident.repo.owner}/{incident.repo.name}
-                      </span>
-                      . The incident stays open until a release with the fix runs without the error.
-                      Branch protection and required checks still apply.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => merge.mutate(undefined)}>
-                      {ciPassed ? "Merge" : "Merge without CI results"}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            )}
           </>
         }
       />
-      <div className="space-y-4 py-5">
+      <div className="space-y-4 pt-3">
         {fix.error && (
-          <p className="rounded-lg bg-destructive/[0.08] px-3 py-2 text-sm text-destructive">
+          <p className="rounded-lg bg-destructive/[0.06] px-3 py-2 text-sm text-destructive">
             {fix.error}
           </p>
         )}
-        <ReproductionPanel fix={fix} />
-        <CiPanel fix={fix} />
-        {fix.explanation && <MarkdownText text={fix.explanation} />}
+        {fix.explanation && (
+          <MarkdownText
+            text={fix.explanation}
+            className="text-[14px] text-foreground/90 [&_code]:bg-transparent [&_code]:px-0 [&_code]:text-[0.92em] [&_code]:font-normal [&_code]:text-inherit"
+          />
+        )}
+        <VerificationPanel fix={fix} />
         {fix.diff && (
           <CodePanel
             key={fix.id}
@@ -197,11 +199,22 @@ export function FixCard({ incident }: { incident: IncidentDetailDTO }) {
             defaultMode="diff"
             wrap={wrap}
             height={420}
+            toolbar={
+              <Toggle
+                size="sm"
+                pressed={wrap}
+                onPressedChange={toggleWrap}
+                aria-label="Wrap lines"
+                className="t-12 gap-1 px-2 text-muted-foreground"
+              >
+                <TextAlignLeftIcon /> Wrap
+              </Toggle>
+            }
           />
         )}
         {fix.branch && (
-          <p className="font-mono text-[11px] text-faint">
-            branch <span className="text-muted-foreground">{fix.branch}</span>
+          <p className="truncate font-mono text-[11.5px] text-muted-foreground" title={fix.branch}>
+            branch <span className="text-foreground/80">{fix.branch}</span>
           </p>
         )}
       </div>

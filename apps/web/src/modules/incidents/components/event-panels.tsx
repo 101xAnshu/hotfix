@@ -26,21 +26,23 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? frames : frames.filter((f) => f.inApp).slice(0, 12);
   const hidden = frames.length - visible.length;
+  // "Your code" only says something when library frames are shown next to it.
+  const mixed = visible.some((f) => !f.inApp) && visible.some((f) => f.inApp);
   return (
-    <div className="overflow-hidden rounded-lg bg-card font-mono text-[12px] shadow-[0_0_0_1px_rgb(255_255_255/0.06)]">
+    <div className="overflow-hidden border-y border-white/[0.06] font-mono text-[12px]">
       {visible.map((f, i) => {
         const url = githubBlobUrl(incident, f);
         return (
           <div
             key={i}
-            className={cn("flex gap-3 border-b border-white/[0.05] px-3 py-2.5 last:border-b-0")}
+            className={cn("flex gap-3 border-b border-white/[0.05] px-1 py-2.5 last:border-b-0")}
           >
             <span className="w-5 shrink-0 text-right text-faint/70 tabular-nums">{i}</span>
             <div className="min-w-0">
               <div className={f.inApp ? "text-foreground" : "text-faint"}>
                 {f.fn ?? "<anonymous>"}
               </div>
-              <div className="truncate text-faint">
+              <div className="truncate text-muted-foreground/80">
                 {url ? (
                   <a
                     href={url}
@@ -59,7 +61,7 @@ function Frames({ incident, frames }: { incident: IncidentDetailDTO; frames: Sta
                 )}
               </div>
             </div>
-            {f.inApp && (
+            {f.inApp && mixed && (
               <span className="ml-auto shrink-0 self-start rounded-md bg-white/[0.05] px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground">
                 Your code
               </span>
