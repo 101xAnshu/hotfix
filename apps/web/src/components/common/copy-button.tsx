@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { IconSwap } from "./icon-swap";
 
 export function CopyButton({
   value,
@@ -39,7 +40,7 @@ export function CopyButton({
           className={cn("text-muted-foreground", className)}
           aria-label={label}
         >
-          {copied ? <CheckIcon className="text-mint" /> : <CopyIcon />}
+          <IconSwap on={copied} from={<CopyIcon />} to={<CheckIcon className="text-mint" />} />
         </Button>
       </TooltipTrigger>
       <TooltipContent>{copied ? "Copied" : label}</TooltipContent>

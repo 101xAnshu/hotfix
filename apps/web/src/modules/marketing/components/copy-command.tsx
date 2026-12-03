@@ -2,6 +2,7 @@
 
 import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { useState } from "react";
+import { IconSwap } from "@/components/common/icon-swap";
 import { cn } from "@/lib/utils";
 import { CTA, CTA_BASE } from "./ui";
 
@@ -24,11 +25,11 @@ export function CopyCommand({ command, className }: { command: string; className
       )}
       aria-label={`Copy command: ${command}`}
     >
-      {copied ? (
-        <CheckIcon className="size-4 text-mint" weight="bold" />
-      ) : (
-        <CopyIcon className="size-4 opacity-60" />
-      )}
+      <IconSwap
+        on={copied}
+        from={<CopyIcon className="size-4 opacity-60" />}
+        to={<CheckIcon className="size-4 text-mint" weight="bold" />}
+      />
       <span className="truncate">{command}</span>
     </button>
   );

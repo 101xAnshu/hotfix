@@ -63,17 +63,18 @@ export function StripedBar({
 }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <div className={cn("flex h-2.5 gap-1", className)}>
+    // The fill spans the track and is revealed with clip-path, so a new value animates without
+    // relaying out the bar on every frame.
+    <div className={cn("relative h-2.5 overflow-hidden rounded-full bg-white/[0.05]", className)}>
       <div
-        className="h-full rounded-l-full transition-[width] duration-700"
+        className="absolute inset-0 rounded-full transition-[clip-path] duration-500 ease-(--ease-out)"
         style={{
-          width: `${pct}%`,
+          clipPath: `inset(0 ${100 - pct}% 0 0 round 9999px)`,
           backgroundColor: color,
           backgroundImage:
             "repeating-linear-gradient(115deg, rgb(0 0 0 / 0.28) 0 2px, transparent 2px 6px)",
         }}
       />
-      <div className="h-full flex-1 rounded-r-full bg-white/[0.05]" />
     </div>
   );
 }
@@ -115,7 +116,7 @@ export function Ring({
         fill="none"
         strokeWidth="3"
         strokeDasharray={`${v * c} ${c}`}
-        style={{ stroke: color, transition: "stroke-dasharray 0.7s" }}
+        style={{ stroke: color, transition: "stroke-dasharray 0.5s var(--ease-out)" }}
       />
     </svg>
   );

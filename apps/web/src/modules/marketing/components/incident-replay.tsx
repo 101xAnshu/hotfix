@@ -160,7 +160,7 @@ export function IncidentReplay() {
 
           <div
             className={cn(
-              "mt-4 border border-border transition-opacity duration-500",
+              "mt-4 border border-border transition-opacity duration-500 ease-(--ease-out)",
               done ? "opacity-100" : "opacity-0",
             )}
           >
@@ -226,7 +226,7 @@ export function IncidentReplay() {
 
           <div
             className={cn(
-              "mt-auto flex items-center gap-3 border border-mint/40 bg-mint/[0.07] px-3 py-3 transition-all duration-500",
+              "mt-auto flex items-center gap-3 border border-mint/40 bg-mint/[0.07] px-3 py-3 transition-[opacity,translate] duration-500 ease-(--ease-out)",
               done ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0",
             )}
           >
