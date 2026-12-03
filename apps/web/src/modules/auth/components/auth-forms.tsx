@@ -3,22 +3,58 @@
 import { GithubLogoIcon } from "@phosphor-icons/react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { LogoMark } from "@/components/common/logo";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
 import { useAuthConfig, useCreateGithubApp, useGithubSignIn } from "../hooks/use-auth";
 
-const PRESS =
-  "h-11 w-full border-0 shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),3px_3px_0_0_#0c0c0e] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[inset_0_-3px_0_0_rgb(0_0_0/0.16),1px_1px_0_0_#0c0c0e]";
+const BTN =
+  "l-press h-9 w-full gap-2 rounded-md text-[13.5px] font-medium shadow-none transition-[background-color,border-color,scale] duration-150";
+/** The landing page's primary button. */
+const PRIMARY = `${BTN} border-0 bg-[#ededed] text-[#0a0a0a] hover:bg-white`;
+/** An outlined button, for a provider. */
+const PROVIDER = `${BTN} border border-white/[0.1] bg-white/[0.04] text-[var(--l-text)] hover:bg-white/[0.07]`;
 
-function Heading({ title, subtitle }: { title: string; subtitle: string }) {
+/** The card in the hero's glass frame: the logo, a centered title, and the form under it. */
+function Card({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div>
-      <h1 className="text-[24px] leading-tight font-medium tracking-[-0.03em]">{title}</h1>
-      <p className="mt-1.5 text-[14px] text-pretty text-muted-foreground">{subtitle}</p>
+    <div
+      className="w-full max-w-[352px] rounded-[18px] border border-white/[0.1] bg-white/[0.03] p-1.5 backdrop-blur-sm"
+      style={{
+        boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.08), 0 30px 60px -30px rgb(0 0 0 / 0.8)",
+      }}
+    >
+      <div className="rounded-[13px] border border-white/[0.06] bg-[#111111] px-8 pt-9 pb-8">
+        <div className="flex flex-col items-center text-center">
+          <LogoMark className="size-8" />
+          <h1 className="mt-5 text-[15px] font-medium tracking-[-0.01em]">{title}</h1>
+          {subtitle && (
+            <p className="mt-2 text-[13px] leading-5 text-pretty text-[var(--l-dim)]">{subtitle}</p>
+          )}
+        </div>
+        <div className="mt-7">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Short notes under the card, one line each. */
+function Notes({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mt-6 flex flex-col items-center gap-1 text-center text-[13px] leading-5 text-[var(--l-faint)] sm:whitespace-nowrap">
+      {children}
     </div>
   );
 }
@@ -65,34 +101,36 @@ function GithubSignIn({
   const signIn = useGithubSignIn(next);
   return (
     <>
-      <Heading
-        title={justSetUp ? "One more step" : "Sign in"}
+      <Card
+        title={justSetUp ? "One more step" : "Sign in to Hotfix"}
         subtitle={
           justSetUp
-            ? "Your GitHub App is ready. Sign in with GitHub to become this instance's owner."
-            : "Hotfix uses your GitHub account. No passwords."
+            ? "Your GitHub App is ready. Sign in to become this instance's owner."
+            : undefined
         }
-      />
-      <div className="mt-7 grid gap-4">
-        {(error || signIn.isError) && (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {signIn.isError ? errorMessage(signIn.error) : readableError(error ?? "")}
-            </AlertDescription>
-          </Alert>
-        )}
-        <Button
-          type="button"
-          className={PRESS}
-          disabled={signIn.isPending}
-          onClick={() => signIn.mutate()}
-        >
-          {signIn.isPending ? <Spinner /> : <GithubLogoIcon weight="fill" />} Continue with GitHub
-        </Button>
-        <p className="text-center text-[12.5px] text-muted-foreground">
-          Hotfix only gets access to the repositories you install it on.
-        </p>
-      </div>
+      >
+        <div className="grid gap-4">
+          {(error || signIn.isError) && (
+            <Alert variant="destructive">
+              <AlertDescription>
+                {signIn.isError ? errorMessage(signIn.error) : readableError(error ?? "")}
+              </AlertDescription>
+            </Alert>
+          )}
+          <Button
+            type="button"
+            className={PROVIDER}
+            disabled={signIn.isPending}
+            onClick={() => signIn.mutate()}
+          >
+            {signIn.isPending ? <Spinner /> : <GithubLogoIcon weight="fill" />} Continue with GitHub
+          </Button>
+        </div>
+      </Card>
+      <Notes>
+        <p>Hotfix uses your GitHub account. No passwords.</p>
+        <p>It only sees the repositories you install it on.</p>
+      </Notes>
     </>
   );
 }
@@ -102,43 +140,43 @@ function SetupGithub({ error }: { error: string | null }) {
   const [org, setOrg] = useState("");
   return (
     <>
-      <Heading
+      <Card
         title="Set up Hotfix"
-        subtitle="Create a GitHub App for this instance. It signs you in and lets Hotfix open pull requests on the repositories you pick."
-      />
-      <form
-        className="mt-7"
-        onSubmit={(e) => {
-          e.preventDefault();
-          create.mutate(org.trim());
-        }}
+        subtitle="Create a GitHub App for this instance. It signs you in and opens pull requests on the repositories you pick."
       >
-        <FieldGroup>
-          {(error || create.isError) && (
-            <Alert variant="destructive">
-              <AlertDescription>
-                {create.isError ? errorMessage(create.error) : readableError(error ?? "")}
-              </AlertDescription>
-            </Alert>
-          )}
-          <Field>
-            <FieldLabel htmlFor="org">GitHub organization (optional)</FieldLabel>
-            <Input
-              id="org"
-              className="h-11"
-              placeholder="Leave empty to create it on your account"
-              value={org}
-              onChange={(e) => setOrg(e.target.value)}
-            />
-            <FieldDescription>
-              GitHub opens a confirmation page. Keep or change the name, then click Create.
-            </FieldDescription>
-          </Field>
-          <Button type="submit" className={PRESS} disabled={create.isPending}>
-            {create.isPending ? <Spinner /> : <GithubLogoIcon weight="fill" />} Create GitHub App
-          </Button>
-        </FieldGroup>
-      </form>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate(org.trim());
+          }}
+        >
+          <FieldGroup>
+            {(error || create.isError) && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {create.isError ? errorMessage(create.error) : readableError(error ?? "")}
+                </AlertDescription>
+              </Alert>
+            )}
+            <Field>
+              <FieldLabel htmlFor="org">GitHub organization (optional)</FieldLabel>
+              <Input
+                id="org"
+                className="h-9"
+                placeholder="Leave empty for your account"
+                value={org}
+                onChange={(e) => setOrg(e.target.value)}
+              />
+            </Field>
+            <Button type="submit" className={PRIMARY} disabled={create.isPending}>
+              {create.isPending ? <Spinner /> : <GithubLogoIcon weight="fill" />} Create GitHub App
+            </Button>
+          </FieldGroup>
+        </form>
+      </Card>
+      <Notes>
+        <p>GitHub opens a confirmation page. Keep the name, then click Create.</p>
+      </Notes>
     </>
   );
 }
