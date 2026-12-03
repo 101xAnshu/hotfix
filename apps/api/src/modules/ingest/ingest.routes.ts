@@ -116,7 +116,9 @@ ingestRouter.post("/text", async (req, res) => {
   const input = textIngestSchema.parse(
     typeof req.body === "string" ? { text: req.body } : req.body,
   );
-  res.json(await ingestEvents(project, normalizeText(input)));
+  const events = normalizeText(input);
+  await recordReleases(project.id, events);
+  res.json(await ingestEvents(project, events));
 });
 
 // ── Agent hand-off for the CLI: `hotfix fix HF-012` ────────────────────────

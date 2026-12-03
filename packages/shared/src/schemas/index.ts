@@ -189,6 +189,7 @@ export const genericIngestSchema = z.union([
 export const textIngestSchema = z.object({
   text: z.string().min(1).max(1_000_000),
   environment: z.string().max(60).optional(),
+  release: z.string().max(120).optional(),
   service: z.string().max(120).optional(),
   source: z.enum(["cli", "docker", "http"]).optional(),
 });

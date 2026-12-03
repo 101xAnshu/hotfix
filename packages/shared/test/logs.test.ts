@@ -223,6 +223,15 @@ describe("generic normalizer", () => {
     expect(fingerprint(fromJson)).toBe(fingerprint(fromText!));
   });
 
+  test("log text keeps the release it was sent with", async () => {
+    const { normalizeText } = await import("../src/logs");
+    const [e] = normalizeText({
+      text: "TypeError: boom\n    at run (/app/src/a.ts:1:1)",
+      release: "abc1234",
+    });
+    expect(e!.release).toBe("abc1234");
+  });
+
   test("culprit uses normalized repo-relative paths", async () => {
     const { formatCulprit } = await import("../src/logs");
     expect(

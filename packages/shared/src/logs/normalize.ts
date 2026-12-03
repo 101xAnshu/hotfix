@@ -112,7 +112,7 @@ export function normalizeText(input: TextIngestInput): NormalizedEvent[] {
     stack: e.stack,
     frames: e.frames,
     environment: input.environment ?? "development",
-    release: null,
+    release: input.release ?? null,
     service: input.service ?? null,
     url: null,
     occurredAt: new Date(),
