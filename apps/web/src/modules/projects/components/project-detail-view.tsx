@@ -89,13 +89,6 @@ export function ProjectDetailView() {
             {project.pathPrefix && <span>root: {project.pathPrefix}</span>}
           </span>
         }
-        actions={
-          tab === "connect" ? undefined : (
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/projects/${project.id}?tab=connect`}>Connect a source</Link>
-            </Button>
-          )
-        }
       >
         <HeaderTabs
           value={tab}

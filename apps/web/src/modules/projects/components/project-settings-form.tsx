@@ -300,7 +300,7 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
 
         <Section
           title="Sandbox"
-          description="Hotfix reproduces each failure before opening a PR: it runs the AI's regression test inside your test command, first on the revision production ran (it must fail with the production error), then with the patch (it must pass). Repos without CI also get these checks on the PR. Needs an E2B key in Settings, or SANDBOX_RUNNER=docker on the server. Hotfix runs exactly these commands; the AI never writes them."
+          description="Commands Hotfix runs to prove a fix: the regression test must fail on the production revision and pass with the patch. The AI never writes these."
         >
           <Field>
             <FieldLabel htmlFor="p-install">Install</FieldLabel>
@@ -379,7 +379,7 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
         {/* Only shows up when there's something to save, and stays in reach while scrolling. */}
         {dirty && (
           <div className="sticky bottom-4 z-10 border-0! py-0!">
-            <div className="flex items-center gap-3 rounded-xl bg-popover px-4 py-2.5 shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_8px_24px_-6px_rgb(0_0_0/0.6)] animate-in fade-in-0 slide-in-from-bottom-2 duration-200">
+            <div className="flex items-center gap-3 rounded-xl bg-popover px-4 py-2.5 shadow-[0_0_0_1px_rgb(255_255_255/0.08),0_8px_24px_-6px_rgb(0_0_0/0.6)] animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-(--ease-out)">
               <span className="t-13 flex-1 text-muted-foreground">You have unsaved changes</span>
               <Button type="button" variant="ghost" size="sm" onClick={() => setForm(initial)}>
                 Discard
