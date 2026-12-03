@@ -40,6 +40,7 @@ export function SettingsView() {
   return (
     <>
       <PageHeader
+        narrow
         title="Settings"
         description="Keys, integrations and where Hotfix should reach you."
       >
@@ -48,15 +49,14 @@ export function SettingsView() {
           onChange={(t) => replaceUrl(`/settings?tab=${t}`)}
           tabs={[
             { key: "ai", label: "AI provider" },
-            { key: "github", label: "GitHub" },
+            { key: "github", label: "GitHub & sandbox" },
             { key: "notifications", label: "Notifications" },
             { key: "account", label: "Account" },
           ]}
         />
       </PageHeader>
-      <PageBody>
-        {/* Forms read best at a measure, not stretched across a 1300px canvas. */}
-        <div className="grid max-w-[880px] gap-6">
+      <PageBody narrow>
+        <div className="grid gap-6">
           {tab === "ai" && <LlmSettings />}
           {tab === "github" && (
             <>

@@ -50,8 +50,8 @@ export function useSetupSteps() {
     },
     {
       key: "notify",
-      title: "Get pinged",
-      body: "Telegram for one-tap merges, or Slack / Discord.",
+      title: "Set up notifications",
+      body: "Optional. Telegram and Slack get one-tap Merge buttons; Discord and webhooks get links.",
       done: !!channels.data?.length,
       href: "/settings?tab=notifications",
     },
@@ -144,7 +144,7 @@ export function SetupBanner() {
           {steps.map((s) => (
             <span
               key={s.key}
-              className={cn("h-1.5 w-4 rounded-full", s.done ? "bg-mint" : "bg-white/[0.08]")}
+              className={cn("h-1 w-4 rounded-full", s.done ? "bg-mint" : "bg-white/[0.08]")}
             />
           ))}
         </div>

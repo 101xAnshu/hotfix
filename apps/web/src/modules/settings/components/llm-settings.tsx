@@ -49,8 +49,8 @@ const MODELS: Record<LlmProvider, ModelOption[]> = {
 const PROVIDERS: Record<LlmProvider, { name: string; blurb: string; logo: BrandName }> = {
   anthropic: { name: "Anthropic", blurb: "Claude models", logo: "claude" },
   openai: { name: "OpenAI", blurb: "GPT models", logo: "openai" },
-  openrouter: { name: "OpenRouter", blurb: "Many models, one key", logo: "openrouter" },
-  openai_compatible: { name: "Self-hosted", blurb: "Ollama, LM Studio, vLLM", logo: "ollama" },
+  openrouter: { name: "OpenRouter", blurb: "Any model", logo: "openrouter" },
+  openai_compatible: { name: "Self-hosted", blurb: "Local models", logo: "ollama" },
 };
 
 function KeyLink({ href, label }: { href: string; label: string }) {
@@ -296,16 +296,18 @@ export function LlmSettings() {
             </Button>
           )}
           <div className="ml-auto flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => test.mutate()}
-              disabled={!saved?.provider || dirty || test.isPending}
-              title={dirty ? "Save first, then test the saved settings" : undefined}
-            >
-              {test.isPending ? <Spinner /> : <LightningIcon />} Test connection
-            </Button>
+            {saved?.provider && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => test.mutate()}
+                disabled={!saved?.provider || dirty || test.isPending}
+                title={dirty ? "Save first, then test the saved settings" : undefined}
+              >
+                {test.isPending ? <Spinner /> : <LightningIcon />} Test connection
+              </Button>
+            )}
             <Button
               type="submit"
               size="sm"

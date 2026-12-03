@@ -16,19 +16,27 @@ export function GithubSettings() {
   const app = data?.github.app;
   const list = installs.data?.installations ?? [];
   const repoCount = list.reduce((n, i) => n + i.repos.length, 0);
+  // GitHub sign-in expired: the installation list is unknown, so reconnecting is the one next step.
+  const needsReauth =
+    installs.isError &&
+    installs.error instanceof ApiError &&
+    installs.error.code === "github_reauth";
 
   return (
     <SettingsCard
       title="GitHub"
       description="Hotfix's GitHub App reads the files in a stack trace and opens pull requests, only on the repositories you install it on. Tokens are short-lived and scoped to those repos."
       badge={
-        repoCount
-          ? `${repoCount} repo${repoCount === 1 ? "" : "s"}`
-          : app
-            ? "Not installed"
-            : "Not set up"
+        needsReauth
+          ? "Sign-in expired"
+          : repoCount
+            ? `${repoCount} repo${repoCount === 1 ? "" : "s"}`
+            : app
+              ? "Not installed"
+              : "Not set up"
       }
       ok={repoCount > 0}
+      warn={needsReauth}
     >
       <div className="grid gap-4">
         {installs.isPending ? (
@@ -42,7 +50,7 @@ export function GithubSettings() {
               title="Reconnect GitHub"
               action={
                 <Button
-                  variant="outline"
+                  variant="default"
                   size="sm"
                   onClick={() => reconnect.mutate()}
                   disabled={reconnect.isPending}
@@ -94,7 +102,7 @@ export function GithubSettings() {
             ))}
           </ul>
         )}
-        {app && (
+        {app && !needsReauth && (
           <div className="flex flex-wrap gap-2">
             <Button asChild variant={list.length ? "outline" : "default"}>
               <a href={app.installUrl}>
@@ -104,12 +112,12 @@ export function GithubSettings() {
             </Button>
             <Button asChild variant="ghost">
               <a href={app.htmlUrl} target="_blank" rel="noreferrer">
-                {app.name} <ArrowSquareOutIcon />
+                App settings <ArrowSquareOutIcon aria-hidden />
               </a>
             </Button>
           </div>
         )}
-        <p className="text-xs text-faint">
+        <p className="t-12 text-muted-foreground">
           Hotfix only pushes to hotfix/* branches. It has no permission to change GitHub Actions
           workflows, so GitHub itself rejects any edit to them.
         </p>

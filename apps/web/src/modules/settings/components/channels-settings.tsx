@@ -2,6 +2,7 @@
 
 import type { ChannelType, CreateChannelInput } from "@hotfix/shared";
 import {
+  BellIcon,
   DiscordLogoIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
@@ -380,19 +381,29 @@ export function ChannelsSettings() {
   return (
     <SettingsCard
       title="Notifications"
-      description="Every new incident, diagnosis and PR is posted here. Telegram buttons let you merge without opening a laptop."
-      actions={<AddChannelDialog />}
+      description="Every new incident, diagnosis and PR is posted to these channels."
+      actions={channels.data?.length ? <AddChannelDialog /> : undefined}
     >
       {channels.isLoading ? (
         <Spinner />
       ) : !channels.data?.length ? (
-        <Empty className="border border-dashed border-border py-10">
+        <Empty className="py-8">
           <EmptyHeader>
+            <span
+              aria-hidden
+              className="mb-1 flex size-10 items-center justify-center rounded-xl bg-white/[0.04] text-muted-foreground shadow-[inset_0_0_0_1px_rgb(255_255_255/0.06)]"
+            >
+              <BellIcon className="size-5" />
+            </span>
             <EmptyTitle>No channels yet</EmptyTitle>
             <EmptyDescription>
-              Add Telegram for the full “merge from your phone” experience.
+              Choose where incident and PR updates are sent. Telegram and Slack get one-tap Merge
+              buttons.
             </EmptyDescription>
           </EmptyHeader>
+          <div className="mt-4">
+            <AddChannelDialog />
+          </div>
         </Empty>
       ) : (
         <div className="surface-card overflow-hidden">

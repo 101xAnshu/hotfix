@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { ArrowSquareOutIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -18,9 +18,9 @@ export function SandboxSettings() {
 
   return (
     <SettingsCard
-      title="Sandbox checks (optional)"
-      description="For repos without CI. Hotfix runs the check commands you set in each project inside a throwaway E2B micro-VM, with your own E2B key. No Hotfix secrets go in, the network is cut after install, and the VM is destroyed afterwards."
-      badge={sandbox?.hasApiKey ? "E2B connected" : "Off"}
+      title="Sandbox"
+      description="Hotfix proves each fix in a throwaway sandbox before it opens a PR. Without one, fixes stay unverified and their PRs never open on their own."
+      badge={sandbox?.hasApiKey ? "E2B connected" : "Not configured"}
       ok={!!sandbox?.hasApiKey}
     >
       <form
@@ -44,12 +44,12 @@ export function SandboxSettings() {
             onChange={(e) => setKey(e.target.value)}
           />
           <FieldDescription>
-            Repos with CI don't need this: Hotfix waits for your CI on every PR.{" "}
+            Use your own E2B key.{" "}
             <a
               href="https://e2b.dev/dashboard?tab=keys"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-0.5 text-mint hover:underline"
+              className="inline-flex items-center gap-0.5 text-foreground underline decoration-white/30 underline-offset-2 hover:decoration-white"
             >
               Get a key <ArrowSquareOutIcon className="size-3" />
             </a>
@@ -70,6 +70,32 @@ export function SandboxSettings() {
             </Button>
           )}
         </div>
+        <details className="group">
+          <summary className="t-12 flex cursor-pointer list-none items-center gap-1 text-muted-foreground transition-colors duration-150 hover:text-foreground">
+            <CaretRightIcon
+              aria-hidden
+              className="size-3 transition-transform duration-150 group-open:rotate-90"
+            />
+            How it works
+          </summary>
+          <ul className="t-12 mt-2 grid list-disc gap-1 pl-8 text-muted-foreground marker:text-faint">
+            <li>
+              The model's regression test runs on the commit production ran, where it must fail with
+              the production error, then with the patch, where it must pass.
+            </li>
+            <li>
+              Only your project's own install and test commands run, never commands from the AI.
+            </li>
+            <li>
+              Only the repository goes in, no Hotfix secrets. The network is cut after install, and
+              the sandbox is destroyed afterwards.
+            </li>
+            <li>
+              Repos without CI also get their checks run against the PR. Self-hosted instances can
+              use a local container with <code className="font-mono">SANDBOX_RUNNER=docker</code>.
+            </li>
+          </ul>
+        </details>
       </form>
     </SettingsCard>
   );
