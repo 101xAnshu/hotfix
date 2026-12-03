@@ -22,19 +22,29 @@ const ROUTE_DECL =
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** A route path as it would appear in source: ":id" matches ":param", "{param}", "<param>". */
-function routePattern(segs: string[]): RegExp {
+const PARAM = "(?::[\\w$]+|\\{[\\w$]+\\}|<(?:\\w+:)?\\w+>|\\$\\{[^}]+\\})";
+
+/**
+ * A route path as it would appear in source: ":id" matches ":param", "{param}", "<param>".
+ * `loose` also lets a concrete segment ("p_olive") match a declared parameter, the way the
+ * router does, for raw paths reported before the router ran (body parser errors).
+ */
+function routePattern(segs: string[], loose: boolean): RegExp {
   const body = segs
-    .map((s) =>
-      s.startsWith(":") ? "(?::[\\w$]+|\\{[\\w$]+\\}|<(?:\\w+:)?\\w+>|\\$\\{[^}]+\\})" : esc(s),
-    )
+    .map((s) => (s.startsWith(":") ? PARAM : loose ? `(?:${esc(s)}|${PARAM})` : esc(s)))
     .join("/");
   return new RegExp(`["'\`]/${body}/?["'\`]`);
 }
 
+/** At least one fixed segment matched literally, so "/:a/:b" doesn't match every path. */
+function hasLiteral(match: string, segs: string[]): boolean {
+  return segs.some((s) => !s.startsWith(":") && new RegExp(`/${esc(s)}(?=[/"'\`])`).test(match));
+}
+
 /**
  * The 1-based line where `content` declares `route`, or null. Tries the full path first, then
- * shorter tails (for routers mounted under a prefix), never just a lone parameter.
+ * shorter tails (for routers mounted under a prefix), never just a lone parameter. Literal
+ * matches win over matching concrete segments against parameters.
  */
 export function findRouteLine(
   route: string,
@@ -42,12 +52,17 @@ export function findRouteLine(
 ): { line: number; exact: boolean } | null {
   const segs = route.split("/").filter(Boolean);
   const lines = content.split("\n");
-  for (let start = 0; start < segs.length; start++) {
-    const tail = segs.slice(start);
-    if (tail.every((s) => s.startsWith(":"))) break;
-    const re = routePattern(tail);
-    const i = lines.findIndex((l) => re.test(l));
-    if (i !== -1) return { line: i + 1, exact: start === 0 };
+  for (const loose of [false, true]) {
+    for (let start = 0; start < segs.length; start++) {
+      const tail = segs.slice(start);
+      if (tail.every((s) => s.startsWith(":"))) break;
+      const re = routePattern(tail, loose);
+      const i = lines.findIndex((l) => {
+        const m = re.exec(l);
+        return !!m && hasLiteral(m[0], tail);
+      });
+      if (i !== -1) return { line: i + 1, exact: start === 0 };
+    }
   }
   return null;
 }

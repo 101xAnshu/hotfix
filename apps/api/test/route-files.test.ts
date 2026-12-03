@@ -73,6 +73,9 @@ describe("finding a route's handler by its code", () => {
       exact: false,
     });
     expect(findRouteLine("/customers/:id", 'router.get("/:id", h)')).toBeNull();
+    // A raw path reported before the router ran: concrete ids match declared parameters.
+    expect(findRouteLine("/products/p_olive/image", APP)).toEqual({ line: 9, exact: true });
+    expect(findRouteLine("/p_olive/x", 'app.get("/:a/:b", h)')).toBeNull();
     expect(findRouteLine("/checkout", 'const url = "/checkout-old";')).toBeNull();
   });
 
