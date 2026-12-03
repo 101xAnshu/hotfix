@@ -6,10 +6,35 @@ export interface JobPayloads {
   analyze_incident: { incidentId: string };
   open_pull_request: { fixId: string };
   merge_pull_request: { fixId: string; actor?: string };
-  notify: { incidentId: string; kind: NotifyKind; fixId?: string };
+  notify: { incidentId: string; kind: NotifyKind; fixId?: string; reason?: HandoffReason };
   verify_fix: { fixId: string };
   watch_ci: { fixId: string; headSha?: string };
+  reproduce_fix: { fixId: string };
+  check_fix_deploy: { fixId: string; release: string };
+  /** Retry of one failed destination (the others already got the message). */
+  notify_channel: {
+    incidentId: string;
+    kind: NotifyKind;
+    fixId?: string;
+    reason?: HandoffReason;
+    channelId: string;
+  };
 }
+
+/** Why Hotfix stopped and handed the incident to a person. */
+export type HandoffReason =
+  /** None of the evidence for the diagnosis matched the code. */
+  | "unverified_evidence"
+  /** The regression test didn't reproduce the production failure (or the patch didn't fix it). */
+  | "not_reproduced"
+  /** CI still failed after Hotfix's one corrected patch. */
+  | "ci_failed"
+  /** The cause is outside the code (config, dependency, infrastructure). */
+  | "not_code"
+  /** Hotfix found no patch that applies. */
+  | "no_patch"
+  /** The patch is verified but needs a human look (risky additions or weak evidence). */
+  | "held";
 export type NotifyKind =
   | "new"
   | "diagnosed"
@@ -25,6 +50,8 @@ export type NotifyKind =
   | "recurred"
   /** Resolved by hand (closes PagerDuty incidents; chat apps skip it). */
   | "resolved"
+  /** Hotfix stopped: what broke, what it checked, why it stopped, what to check next. */
+  | "handoff"
   | "test";
 
 export async function enqueue<T extends JobType>(

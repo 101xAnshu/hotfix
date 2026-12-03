@@ -66,6 +66,7 @@ export interface ProjectDTO {
   ingestKey: string;
   autoAnalyze: boolean;
   autoOpenPr: boolean;
+  requireCi: boolean;
   draftPr: boolean;
   environments: string[];
   ignorePatterns: string[];
@@ -144,6 +145,43 @@ export interface CiCheckDTO {
   details: string | null;
 }
 
+/** One run of the regression test in the sandbox. */
+export interface ReproductionRun {
+  /** "failed" = the test failed; whether that matches production is in `matched`. */
+  status: "passed" | "failed" | "error";
+  /** Runs of the test command (a reproduction must fail every time, a fix must pass every time). */
+  runs: { exitCode: number | null; matched: boolean }[];
+  /** Tail of the test output. */
+  output: string;
+  error?: string;
+}
+
+/**
+ * Before/after proof for a fix: the model's regression test against the revision production ran,
+ * then the same test with the patch applied.
+ */
+export interface Reproduction {
+  status:
+    | "reproduced"
+    | "not_reproduced"
+    | "different_failure"
+    | "flaky"
+    | "fix_failed"
+    | "no_test"
+    | "no_sandbox"
+    | "error";
+  /** One line for the PR body and notifications. */
+  summary: string;
+  revision: string | null;
+  /** release = the event's release SHA; default_branch = no release SHA on the event. */
+  revisionSource: "release" | "default_branch" | null;
+  testPath: string | null;
+  runner: string | null;
+  before: ReproductionRun | null;
+  after: ReproductionRun | null;
+  at: string;
+}
+
 export interface FixDTO {
   analysisId: string | null;
   id: string;
@@ -163,6 +201,12 @@ export interface FixDTO {
   ciSummary: string | null;
   ciChecks: CiCheckDTO[];
   ciAttempts: number;
+  testPath: string | null;
+  testContent: string | null;
+  reproduction: Reproduction | null;
+  mergeSha: string | null;
+  deployedRelease: string | null;
+  deployedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -212,6 +256,8 @@ export interface IncidentDetailDTO extends IncidentSummaryDTO {
   latestEvent: EventDTO | null;
   activity: ActivityDTO[];
   repo: { owner: string; name: string; defaultBranch: string };
+  /** The project's "Require passing CI before merge". */
+  requireCi: boolean;
 }
 
 export interface Paginated<T> {

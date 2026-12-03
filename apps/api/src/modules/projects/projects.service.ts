@@ -22,6 +22,7 @@ export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
     ingestKey: p.ingestKey,
     autoAnalyze: p.autoAnalyze,
     autoOpenPr: p.autoOpenPr,
+    requireCi: p.requireCi,
     draftPr: p.draftPr,
     environments: p.environments,
     ignorePatterns: p.ignorePatterns,

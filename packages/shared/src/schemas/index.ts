@@ -31,6 +31,7 @@ export const updateProjectSchema = z.object({
   defaultBranch: z.string().trim().min(1).max(200).optional(),
   autoAnalyze: z.boolean().optional(),
   autoOpenPr: z.boolean().optional(),
+  requireCi: z.boolean().optional(),
   draftPr: z.boolean().optional(),
   environments: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   ignorePatterns: z.array(z.string().trim().min(1).max(300)).max(50).optional(),
@@ -252,6 +253,23 @@ export const diagnosisSchema = z.object({
     })
     .nullable()
     .describe("Null when a safe code fix is not possible (e.g. missing env var, upstream outage)."),
+  regressionTest: z
+    .object({
+      path: z
+        .string()
+        .describe(
+          "Repository-relative path of a NEW test file, next to the project's existing tests and named like them (e.g. src/orders/checkout.regression.test.ts)",
+        ),
+      content: z
+        .string()
+        .describe(
+          "The complete test file. It calls the failing function or route with the input that broke in production and asserts the correct behavior, so it fails on the current code with the production error and passes once the fix is applied.",
+        ),
+    })
+    .nullable()
+    .describe(
+      "A regression test that reproduces the production failure. Null only when no code fix applies.",
+    ),
   manualSteps: z
     .array(z.string())
     .describe(

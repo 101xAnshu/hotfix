@@ -8,8 +8,10 @@ export const INCIDENT_STAGES = [
   "diagnosed",
   "fixing",
   "fix_ready",
+  "reproducing",
   "pr_open",
   "merged",
+  "recovered",
   "failed",
   "needs_human",
   "idle",
@@ -75,6 +77,9 @@ export const JOB_TYPES = [
   "merge_pull_request",
   "verify_fix",
   "watch_ci",
+  "reproduce_fix",
+  "check_fix_deploy",
+  "notify_channel",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -92,6 +97,9 @@ export const ACTIVITY_TYPES = [
   "pr.merged",
   "pr.failed",
   "pr.merge_blocked",
+  "fix.reproduced",
+  "fix.not_reproduced",
+  "fix.deployed",
   "fix.verified",
   "fix.recurred",
   "ci.passed",
