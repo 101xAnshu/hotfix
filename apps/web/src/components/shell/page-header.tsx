@@ -1,34 +1,62 @@
 import { cn } from "@/lib/utils";
 
+/** Width of a centered, single-column page (settings, onboarding): a readable measure. */
+const NARROW = "max-w-[800px]";
+
 /** Page title row: title + one quiet line, actions on the trailing edge. */
 export function PageHeader({
   title,
   description,
   actions,
   className,
+  narrow,
   children,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
+  /** Centered single column with no full-width rule, for forms and onboarding. */
+  narrow?: boolean;
   /** Rendered under the title row, e.g. tabs. */
   children?: React.ReactNode;
 }) {
+  const width = narrow ? NARROW : "max-w-[1320px]";
   return (
-    <div className={cn("border-b border-border/70", className)}>
-      <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center gap-x-4 gap-y-3 px-6 pt-6 pb-5">
-        <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
-          <h1 className="t-20 text-pretty font-medium text-foreground">{title}</h1>
+    <div className={cn(!narrow && "border-b border-border/70", className)}>
+      <div
+        className={cn(
+          "mx-auto flex w-full flex-wrap items-center gap-x-4 gap-y-3 px-6",
+          width,
+          narrow ? "pt-12 pb-6" : "pt-6 pb-5",
+        )}
+      >
+        <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1.5">
+          <h1
+            className={cn(
+              "text-pretty text-foreground",
+              narrow
+                ? "text-[24px] leading-tight font-semibold tracking-[-0.02em]"
+                : "t-20 font-medium",
+            )}
+          >
+            {title}
+          </h1>
           {description ? (
-            <div className="t-13 text-pretty text-muted-foreground">{description}</div>
+            <div className={cn("text-pretty text-muted-foreground", narrow ? "t-14" : "t-13")}>
+              {description}
+            </div>
           ) : null}
         </div>
         {actions ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
         ) : null}
       </div>
-      {children ? <div className="mx-auto w-full max-w-[1320px] px-6">{children}</div> : null}
+      {children ? (
+        <div className={cn("mx-auto w-full px-6", width)}>
+          <div className={cn(narrow && "border-b border-border/70")}>{children}</div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -36,11 +64,23 @@ export function PageHeader({
 export function PageBody({
   children,
   className,
+  narrow,
 }: {
   children: React.ReactNode;
   className?: string;
+  narrow?: boolean;
 }) {
-  return <div className={cn("mx-auto w-full max-w-[1320px] px-6 py-6", className)}>{children}</div>;
+  return (
+    <div
+      className={cn(
+        "mx-auto w-full px-6",
+        narrow ? `${NARROW} pt-6 pb-16` : "max-w-[1320px] py-6",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** Underline tabs that sit at the bottom edge of a PageHeader. */

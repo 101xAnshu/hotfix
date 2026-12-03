@@ -56,6 +56,7 @@ export function SectionHeading({
   title,
   meta,
   actions,
+  quiet,
   className,
 }: {
   icon?: React.ReactNode;
@@ -63,8 +64,27 @@ export function SectionHeading({
   /** Muted text right after the title, e.g. "PR #4". */
   meta?: React.ReactNode;
   actions?: React.ReactNode;
+  /** A small label instead of a heading with a rule: for dense pages where content leads. */
+  quiet?: boolean;
   className?: string;
 }) {
+  if (quiet)
+    return (
+      <header
+        className={cn(
+          "flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1",
+          className,
+        )}
+      >
+        <h2 className="flex min-w-0 items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-foreground">
+          <span className="truncate">{title}</span>
+          {meta ? (
+            <span className="t-12 shrink-0 font-normal text-muted-foreground">{meta}</span>
+          ) : null}
+        </h2>
+        {actions ? <div className="flex flex-wrap items-center gap-1">{actions}</div> : null}
+      </header>
+    );
   return (
     <header
       className={cn(
@@ -95,10 +115,7 @@ const NOTICE = {
     "bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]",
     "text-muted-foreground",
   ],
-  warning: [
-    "bg-warning/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--warning)_16%,transparent)]",
-    "text-warning",
-  ],
+  warning: ["bg-white/[0.03] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]", "text-warning"],
   danger: [
     "bg-destructive/[0.06] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--destructive)_16%,transparent)]",
     "text-destructive",

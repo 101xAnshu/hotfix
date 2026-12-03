@@ -46,11 +46,13 @@ function SegmentLabel({ parent, part }: { parent?: string; part: string }) {
 /** Shown only while Hotfix is actively working on something. */
 function LiveTag() {
   const { data } = useOverview();
-  if (!data?.workingCount) return null;
+  const path = usePathname();
+  // An incident page says where that incident stands; a workspace-wide "Working" would contradict it.
+  if (!data?.workingCount || /^\/incidents\/[^/]+/.test(path)) return null;
   return (
-    <span className="inline-flex h-[22px] items-center gap-1.5 rounded-md bg-mint/10 px-1.5 text-[11.5px] font-medium text-mint">
-      <span className="size-1.5 animate-pulse rounded-full bg-mint" />
-      Live
+    <span className="inline-flex h-[22px] items-center gap-1.5 rounded-md bg-white/[0.05] px-1.5 text-[11.5px] font-medium text-muted-foreground">
+      <span className="size-1.5 rounded-full bg-foreground/70 motion-safe:animate-pulse" />
+      Working
     </span>
   );
 }

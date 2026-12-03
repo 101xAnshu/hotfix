@@ -8,9 +8,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        /** Mint, with a soft inner highlight. One per view. */
+        /** The one primary action per view: white on dark, as quiet as it can be while leading. */
         default:
-          "bg-primary text-primary-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.28),0_0_0_1px_rgb(0_0_0/0.25),0_1px_2px_rgb(0_0_0/0.3)] hover:bg-[color-mix(in_oklab,var(--primary),white_8%)]",
+          "bg-foreground text-background shadow-[0_0_0_1px_rgb(0_0_0/0.25),0_1px_2px_rgb(0_0_0/0.3)] hover:bg-[color-mix(in_oklab,var(--foreground),black_10%)]",
+        /** Same as default; kept for call sites that say what they mean. */
+        inverse:
+          "bg-foreground text-background shadow-[0_0_0_1px_rgb(0_0_0/0.25),0_1px_2px_rgb(0_0_0/0.3)] hover:bg-[color-mix(in_oklab,var(--foreground),black_10%)]",
         /** Raised neutral control: the workhorse button. */
         outline:
           "bg-card text-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.07),inset_0_1px_0_rgb(255_255_255/0.04),0_1px_2px_rgb(0_0_0/0.3)] hover:bg-accent aria-expanded:bg-accent",
