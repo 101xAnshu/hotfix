@@ -7,7 +7,7 @@ import type {
   IncidentSummaryDTO,
   Paginated,
 } from "@hotfix/shared";
-import { incidentListQuerySchema } from "@hotfix/shared";
+import { formatShortId, incidentListQuerySchema } from "@hotfix/shared";
 import { badRequest, notFound } from "../../lib/errors";
 import { logActivity } from "../activity/activity.service";
 import { enqueue } from "../jobs/queue";
@@ -19,6 +19,7 @@ import {
   toFixDTO,
   toIncidentSummaryDTO,
 } from "./incidents.mapper";
+import { relatedIncidents } from "./related";
 
 function encodeCursor(lastSeenAt: Date, id: string) {
   return Buffer.from(`${lastSeenAt.toISOString()}|${id}`).toString("base64url");
@@ -88,6 +89,7 @@ export async function getIncidentDetail(
   });
   if (!incident) throw notFound("Incident");
   const fix = incident.fixes[0] ?? null;
+  const related = await relatedIncidents(incident);
   return {
     ...toIncidentSummaryDTO({ ...incident, fixes: fix?.prUrl ? [fix] : [] }),
     fingerprint: incident.fingerprint,
@@ -101,6 +103,14 @@ export async function getIncidentDetail(
       defaultBranch: incident.project.defaultBranch,
     },
     requireCi: incident.project.requireCi,
+    related: related.map((r) => ({
+      id: r.id,
+      shortId: formatShortId(r.seq),
+      title: r.title,
+      kind: r.kind,
+      status: r.status,
+      stage: r.stage,
+    })),
   };
 }
 

@@ -258,6 +258,17 @@ export interface IncidentDetailDTO extends IncidentSummaryDTO {
   repo: { owner: string; name: string; defaultBranch: string };
   /** The project's "Require passing CI before merge". */
   requireCi: boolean;
+  /** Other incidents on the same route around the same time (a spike and its errors). */
+  related: RelatedIncidentDTO[];
+}
+
+export interface RelatedIncidentDTO {
+  id: string;
+  shortId: string;
+  title: string;
+  kind: IncidentKind;
+  status: IncidentStatus;
+  stage: IncidentStage;
 }
 
 export interface Paginated<T> {

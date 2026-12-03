@@ -222,6 +222,27 @@ export function IncidentDetailView() {
               </DetailRow>
             </dl>
           </section>
+          {incident.related.length > 0 && (
+            <section className="surface-card px-4 py-3">
+              <h2 className="t-12 mb-1.5 font-medium text-faint">Same route, same time</h2>
+              <ul className="space-y-1.5">
+                {incident.related.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/incidents/${r.id}`}
+                      className="group flex min-w-0 items-start gap-2 text-[13px]"
+                    >
+                      <span className="shrink-0 font-mono text-faint">{r.shortId}</span>
+                      <span className="min-w-0 flex-1 break-words group-hover:text-mint">
+                        {plainDashes(r.title)}
+                      </span>
+                      <StageBadge stage={r.stage} className="shrink-0" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="surface-card">
             <h2 className="t-12 px-4 pt-3 font-medium text-faint">Activity</h2>
             <div className="max-h-[520px] overflow-y-auto px-4 pt-2 pb-4 scrollbar-thin">
