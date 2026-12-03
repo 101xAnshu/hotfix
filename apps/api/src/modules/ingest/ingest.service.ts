@@ -15,7 +15,13 @@ import {
 import { appUrl } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
-import { markFixRecurred, pendingMergedFix, withinGrace } from "../fixes/verify";
+import {
+  countsAsRecurrence,
+  markFixRecurred,
+  pendingMergedFix,
+  releaseSeenAt,
+  withinGrace,
+} from "../fixes/verify";
 import { enqueue } from "../jobs/queue";
 
 function matchesIgnore(message: string, patterns: string[]): boolean {
@@ -55,8 +61,8 @@ type Outcome = {
   incident: Incident;
   isNew: boolean;
   regressed: boolean;
-  /** Set when the error came back after a Hotfix merge (past the deploy grace period). */
-  recurred?: { fixId: string; mergedAt: Date };
+  /** Set when the error came back after a Hotfix fix went live. */
+  recurred?: { fixId: string; since: Date };
 };
 
 async function saveEvent(
@@ -103,7 +109,7 @@ async function saveEvent(
     else await enqueue("notify", { incidentId: incident.id, kind: "new" }, { db: tx });
   } else if (regressed) {
     const judgedRecurred =
-      recurred && (await markFixRecurred(recurred.fixId, incident.id, recurred.mergedAt, tx));
+      recurred && (await markFixRecurred(recurred.fixId, incident.id, recurred.since, tx));
     if (!judgedRecurred) {
       await logActivity(incident.id, "incident.regressed", "Seen again after being resolved", {
         db: tx,
@@ -129,18 +135,32 @@ async function upsertIncident(
   if (existing) {
     let regressed = existing.status === "resolved";
     let recurred: Outcome["recurred"];
-    if (regressed) {
-      const fix = await pendingMergedFix(existing.id);
-      if (fix?.mergedAt) {
-        // Errors right after a merge are usually from before the deploy finished.
+    const fix = existing.status === "ignored" ? null : await pendingMergedFix(existing.id);
+    if (fix?.mergedAt && !fix.mergeSha) {
+      // Fixes merged before release tracking: judged from the merge time. Errors right after a
+      // merge are usually from before the deploy finished.
+      if (regressed) {
         if (withinGrace(fix.mergedAt, event.occurredAt)) regressed = false;
-        else recurred = { fixId: fix.id, mergedAt: fix.mergedAt };
+        else recurred = { fixId: fix.id, since: fix.mergedAt };
       }
+    } else if (
+      fix?.deployedAt &&
+      countsAsRecurrence(fix, event, await releaseSeenAt(project.id, event.release))
+    ) {
+      // The error came back on a release that contains the fix.
+      regressed = true;
+      recurred = { fixId: fix.id, since: fix.deployedAt };
     }
+    // An open incident whose fix is merged but unconfirmed reopens only on recurrence; errors
+    // from old releases still rolling out are just counted.
+    const reopenFrom =
+      existing.status === "open"
+        ? { status: "open" as const, stage: "merged" as const }
+        : { status: "resolved" as const };
     return prisma.$transaction(async (tx) => {
       if (regressed) {
         const { count } = await tx.incident.updateMany({
-          where: { id: existing.id, status: "resolved" },
+          where: { id: existing.id, ...reopenFrom },
           data: {
             status: "open",
             resolvedAt: null,

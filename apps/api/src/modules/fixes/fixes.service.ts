@@ -1,5 +1,12 @@
 import { type FixStatus, prisma } from "@hotfix/db";
-import { type FileEdit, formatShortId, slugify, truncate } from "@hotfix/shared";
+import {
+  type FileEdit,
+  formatShortId,
+  type Reproduction,
+  type ReproductionRun,
+  slugify,
+  truncate,
+} from "@hotfix/shared";
 import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
 import { badRequest, HttpError, notFound } from "../../lib/errors";
@@ -10,7 +17,7 @@ import { enqueue } from "../jobs/queue";
 import { ciAllowsMerge } from "../notifications/message";
 import { removeFixActions } from "../notifications/notifications.service";
 import { startCiFields, startCiWatch } from "./ci";
-import { scheduleFixVerification } from "./verify";
+import { scheduleDeployChecks } from "./verify";
 
 async function loadFix(fixId: string) {
   const fix = await prisma.fix.findUnique({
@@ -28,6 +35,75 @@ export function branchName(seq: number, title: string): string {
   );
 }
 
+const RUN_ICON = { passed: "✅", failed: "❌", error: "⚠️" } as const;
+
+function runLine(run: ReproductionRun | null, expect: "fail" | "pass"): string {
+  if (!run) return "Not run";
+  if (run.status === "error") return `⚠️ Didn't finish: ${run.error ?? "unknown error"}`;
+  const n = run.runs.length;
+  const failed = run.runs.filter((r) => r.exitCode !== 0).length;
+  const matched = run.runs.filter((r) => r.matched).length;
+  if (expect === "fail")
+    return `${RUN_ICON[run.status]} Failed ${failed}/${n} runs${failed ? `, ${matched}/${n} with the production error` : ""}`;
+  return `${RUN_ICON[run.status]} Passed ${n - failed}/${n} runs`;
+}
+
+function ciCell(ciStatus: string | null, ciSummary: string | null): string {
+  switch (ciStatus) {
+    case "passed":
+      return `✅ ${ciSummary ?? "CI passed"}`;
+    case "failed":
+      return `❌ ${(ciSummary ?? "CI failed").split("\n")[0]}`;
+    case "none":
+      return "⚪ No CI checks ran";
+    case "unknown":
+      return `⚠️ Unknown: ${(ciSummary ?? "").split("\n")[0]}`;
+    default:
+      return "⏳ Waiting for CI";
+  }
+}
+
+/** Before/after/CI table for the PR body. Exported for tests. */
+export function verificationSection(input: {
+  reproduction: Reproduction | null;
+  testPath: string | null;
+  ciStatus: string | null;
+  ciSummary: string | null;
+}): string {
+  const r = input.reproduction;
+  const verified = r?.status === "reproduced";
+  const lines: string[] = ["### Verification"];
+  if (!verified)
+    lines.push(
+      `> **⚠️ Incident fix unverified.** ${r?.summary ?? "Original failure not reproduced (no sandbox configured)"}. CI passing doesn't show that this patch fixes the incident: the original code passed CI too.`,
+    );
+  const revision = r?.revision ? `\`${r.revision.slice(0, 7)}\`` : "n/a";
+  lines.push(
+    "| Step | Result |",
+    "| --- | --- |",
+    `| Regression test on ${revision}, before the fix | ${runLine(r?.before ?? null, "fail")} |`,
+    `| Same test with the fix | ${runLine(r?.after ?? null, "pass")} |`,
+    `| CI (full suite) | ${ciCell(input.ciStatus, input.ciSummary)} |`,
+  );
+  if (input.testPath) lines.push("", `Regression test: \`${input.testPath}\` (part of this PR).`);
+  if (r?.revisionSource === "default_branch")
+    lines.push(
+      "",
+      `The incident's events carry no release SHA, so the test ran against the default branch head (${revision}), which may differ from what production was running.`,
+    );
+  for (const [label, run] of [
+    ["Before the fix", r?.before],
+    ["With the fix", r?.after],
+  ] as const) {
+    if (run?.output)
+      lines.push(
+        "",
+        `<details><summary>${label}: test output</summary>\n\n\`\`\`\n${run.output.slice(-2000).replace(/```/g, "ˋˋˋ")}\n\`\`\`\n</details>`,
+      );
+  }
+  return lines.join("\n");
+}
+
 export function pullRequestBody(input: {
   shortId: string;
   incidentId: string;
@@ -38,6 +114,10 @@ export function pullRequestBody(input: {
   occurrences: number;
   model: string | null;
   stats: { additions: number; deletions: number; files: number };
+  reproduction?: Reproduction | null;
+  testPath?: string | null;
+  ciStatus?: string | null;
+  ciSummary?: string | null;
 }): string {
   const confidence = input.confidence !== null ? `${Math.round(input.confidence * 100)}%` : "n/a";
   return [
@@ -47,6 +127,12 @@ export function pullRequestBody(input: {
     input.rootCause ?? "_Not available_",
     "### The fix",
     input.explanation ?? "",
+    verificationSection({
+      reproduction: input.reproduction ?? null,
+      testPath: input.testPath ?? null,
+      ciStatus: input.ciStatus ?? null,
+      ciSummary: input.ciSummary ?? null,
+    }),
     "---",
     `| Confidence | Occurrences | Change |`,
     `| --- | --- | --- |`,
@@ -54,10 +140,47 @@ export function pullRequestBody(input: {
     "",
     `[Open incident in Hotfix](${appUrl}/incidents/${input.incidentId})`,
     "",
-    `<sub>Opened automatically by [Hotfix](https://github.com/101xAnshu/hotfix), the open-source self-healing prod agent${
+    `<sub>Opened by [Hotfix](https://github.com/101xAnshu/hotfix), the open-source self-healing prod agent${
       input.model ? ` · diagnosed with \`${input.model}\`` : ""
     }. Review before merging.</sub>`,
   ].join("\n\n");
+}
+
+type FixForBody = Awaited<ReturnType<typeof loadFix>>;
+
+function bodyFor(fix: FixForBody) {
+  return pullRequestBody({
+    shortId: formatShortId(fix.incident.seq),
+    incidentId: fix.incident.id,
+    summary: fix.analysis?.summary ?? null,
+    rootCause: fix.analysis?.rootCause ?? null,
+    explanation: fix.explanation,
+    confidence: fix.analysis?.confidence ?? null,
+    occurrences: fix.incident.occurrences,
+    model: fix.analysis?.model ?? null,
+    stats: diffStats(fix.diff ?? ""),
+    reproduction: (fix.reproduction as unknown as Reproduction | null) ?? null,
+    testPath: fix.testPath,
+    ciStatus: fix.ciStatus,
+    ciSummary: fix.ciSummary,
+  });
+}
+
+/** Rewrite the PR body with the latest verification results (after CI finishes). Best effort. */
+export async function refreshPullRequestBody(fixId: string): Promise<void> {
+  try {
+    const fix = await loadFix(fixId);
+    if (!fix.prNumber) return;
+    const gh = await githubForProject(fix.incident.project);
+    await gh.updatePullRequestBody(
+      fix.incident.project.repoOwner,
+      fix.incident.project.repoName,
+      fix.prNumber,
+      bodyFor(fix),
+    );
+  } catch (err) {
+    logger.warn("could not update the PR body", { fixId, err });
+  }
 }
 
 /** Create a branch + commit + PR for a ready fix. Re-applies the edits on the latest base branch. */
@@ -103,6 +226,15 @@ export async function openPullRequest(fixId: string): Promise<void> {
 
   const title = fix.analysis?.title ?? incident.title;
   const branch = branchName(incident.seq, title);
+  const reproduction = (fix.reproduction as unknown as Reproduction | null) ?? null;
+  const verified = reproduction?.status === "reproduced";
+  // The regression test is part of the PR (a new file; skipped if the path exists by now).
+  const testFile =
+    fix.testPath && fix.testContent && !(fix.testPath in files)
+      ? (await gh.getFile(owner, repo, fix.testPath, baseSha)) === null
+        ? [{ path: fix.testPath, content: fix.testContent }]
+        : []
+      : [];
   const headSha = await gh.commitFiles({
     owner,
     repo,
@@ -113,7 +245,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
         0,
         2000,
       ),
-    files: patched.map((p) => ({ path: p.path, content: p.after })),
+    files: [...patched.map((p) => ({ path: p.path, content: p.after })), ...testFile],
   });
 
   const pr = await gh.openPullRequest({
@@ -123,17 +255,8 @@ export async function openPullRequest(fixId: string): Promise<void> {
     base: project.defaultBranch,
     title: `fix: ${truncate(title, 68)}`,
     draft: project.draftPr,
-    body: pullRequestBody({
-      shortId,
-      incidentId: incident.id,
-      summary: fix.analysis?.summary ?? null,
-      rootCause: fix.analysis?.rootCause ?? null,
-      explanation: fix.explanation,
-      confidence: fix.analysis?.confidence ?? null,
-      occurrences: incident.occurrences,
-      model: fix.analysis?.model ?? null,
-      stats: diffStats(fix.diff ?? ""),
-    }),
+    body: bodyFor({ ...fix, ciStatus: "pending", ciSummary: null }),
+    labels: verified ? ["hotfix"] : ["hotfix", "incident-fix-unverified"],
   });
 
   await prisma.$transaction(async (tx) => {
@@ -234,22 +357,21 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
     throw badRequest("This fix doesn't have an open pull request");
   const claim = await claimFixAction(fixId, "merge", "pr_open");
   let finalized = false;
+  let mergeSha: string | null = null;
+  let withoutCi = false;
   try {
     const gh = await githubForProject(project);
     try {
       const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
       if (pr.merged) {
         // Merged on GitHub already: just sync state.
+        mergeSha = pr.mergeCommitSha ?? null;
       } else if (pr.state === "closed") {
         throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
       } else {
-        if (fix.ciStatus !== "unknown" && !ciAllowsMerge(fix.ciStatus))
-          throw badRequest(
-            fix.ciStatus === "pending"
-              ? `CI is still running on PR #${fix.prNumber}. Hotfix will ask you to merge when it passes.`
-              : `CI failed on PR #${fix.prNumber}. Look at the checks on GitHub; merge there if you're sure.`,
-          );
-        if (!ciAllowsMerge(fix.ciStatus, fix.ciSha, pr.headSha)) {
+        const blocked = mergeBlockedReason(fix, project.requireCi);
+        if (blocked) throw badRequest(blocked);
+        if (!ciAllowsMerge(fix.ciStatus, project.requireCi, fix.ciSha, pr.headSha)) {
           await prisma.$transaction(async (tx) => {
             const { count } = await tx.fix.updateMany({
               where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha, ciStatus: fix.ciStatus },
@@ -275,6 +397,8 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
           fix.ciSha ?? undefined,
         );
         if (!result.merged) throw new Error("GitHub did not merge the pull request");
+        mergeSha = result.sha;
+        withoutCi = fix.ciStatus !== "passed";
         if (fix.branch) await gh.deleteBranch(project.repoOwner, project.repoName, fix.branch);
       }
     } catch (err) {
@@ -296,25 +420,47 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
       const mergedAt = new Date();
       const { count } = await tx.fix.updateMany({
         where: claim,
-        data: { status: "merged", mergedAt, ...clearClaim },
+        data: { status: "merged", mergedAt, mergeSha, ...clearClaim },
       });
       if (!count) throw badRequest("Another action on this fix is in progress");
+      // Fix merged, recovery unconfirmed: the incident stays open until a release with the
+      // merge commit runs without the error (verify.ts), or a person closes it.
       await tx.incident.update({
         where: { id: incident.id },
-        data: { stage: "merged", status: "resolved", resolvedAt: mergedAt },
+        data: { stage: "merged", status: "open", resolvedAt: null },
       });
       await enqueue(
         "notify",
         { incidentId: incident.id, kind: "merged", fixId: fix.id },
         { db: tx },
       );
-      await scheduleFixVerification(fix.id, tx);
+      if (mergeSha) await scheduleDeployChecks(fix.id, project.id, mergedAt, tx);
     });
     finalized = true;
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
   }
-  await logActivity(incident.id, "pr.merged", `Merged PR #${fix.prNumber}`, { actor });
+  await logActivity(
+    incident.id,
+    "pr.merged",
+    `Merged PR #${fix.prNumber}${withoutCi ? " without CI results" : ""}. Recovery unconfirmed until a release with it runs clean.`,
+    { actor },
+  );
+}
+
+/** Why the merge can't happen with the CI state Hotfix has, or null. */
+export function mergeBlockedReason(
+  fix: { ciStatus: string | null; prNumber: number | null },
+  requireCi: boolean,
+): string | null {
+  if (fix.ciStatus === "pending")
+    return `CI is still running on PR #${fix.prNumber}. Hotfix will ask you to merge when it passes.`;
+  if (fix.ciStatus === "failed")
+    return `CI failed on PR #${fix.prNumber}. Look at the checks on GitHub; merge there if you're sure.`;
+  // "unknown" re-checks CI first (see mergeFix).
+  if (requireCi && fix.ciStatus !== "passed" && fix.ciStatus !== "unknown")
+    return `This project requires passing CI before merge, and PR #${fix.prNumber} has no CI results. Add CI, or turn off "Require passing CI before merge" in the project settings.`;
+  return null;
 }
 
 export async function mergeFixForIncident(

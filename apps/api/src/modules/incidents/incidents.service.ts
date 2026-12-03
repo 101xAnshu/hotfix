@@ -100,6 +100,7 @@ export async function getIncidentDetail(
       name: incident.project.repoName,
       defaultBranch: incident.project.defaultBranch,
     },
+    requireCi: incident.project.requireCi,
   };
 }
 

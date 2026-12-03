@@ -1,5 +1,6 @@
 import { type Deploy, Prisma, prisma } from "@hotfix/db";
 import { logger } from "../../lib/logger";
+import { checkNewRelease } from "../fixes/verify";
 import { setDeployLookup } from "../metrics/detector";
 
 /**
@@ -57,6 +58,8 @@ export async function recordReleases(
           at,
         },
       });
+      // A merged fix may be waiting for the release that carries it.
+      if (shaOf(release)) await checkNewRelease(projectId, release);
     } catch (err) {
       // Two batches raced to create the same release: fine.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
