@@ -29,6 +29,14 @@ const schema = z.object({
    */
   FIX_GRACE_MINUTES: z.coerce.number().int().min(0).max(1440).default(10),
   FIX_VERIFY_MINUTES: z.coerce.number().int().min(5).max(10080).default(60),
+  /**
+   * Sandbox for reproductions and checks. "e2b" uses each workspace's E2B key (Settings).
+   * "docker" runs a throwaway local container instead (self-hosting, development); the API or
+   * worker needs access to a Docker daemon.
+   */
+  SANDBOX_RUNNER: z.enum(["e2b", "docker"]).default("e2b"),
+  /** Image for the Docker sandbox. It needs sh and tar, plus whatever the project's commands use. */
+  SANDBOX_DOCKER_IMAGE: z.string().min(1).default("node:22-bookworm"),
   // Optional: provide the GitHub App via env instead of the one-click setup.
   GITHUB_APP_ID: z.coerce.number().int().positive().optional(),
   GITHUB_APP_SLUG: z.string().optional(),

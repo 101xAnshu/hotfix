@@ -1,14 +1,20 @@
 import { prisma } from "@hotfix/db";
+import { env } from "../../config/env";
 import { decrypt } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
 import type { GithubClient } from "../github/github.client";
+import { DockerRunner } from "./docker";
 import { E2BRunner } from "./e2b";
 import { MAX_TARBALL_BYTES, type SandboxResult, type SandboxRunner } from "./runner";
 
 type RunnerFactory = (workspaceId: string) => Promise<SandboxRunner | null>;
 
-/** E2B with the workspace's own key, or nothing (the default: rely on the repo's CI). */
+/**
+ * A local Docker container when SANDBOX_RUNNER=docker, else E2B with the workspace's own key,
+ * else nothing (the default: rely on the repo's CI, and no reproduction).
+ */
 let factory: RunnerFactory = async (workspaceId) => {
+  if (env.SANDBOX_RUNNER === "docker") return new DockerRunner({ image: env.SANDBOX_DOCKER_IMAGE });
   const row = await prisma.workspaceSettings.findUnique({ where: { workspaceId } });
   return row?.e2bApiKeyEnc ? new E2BRunner(decrypt(row.e2bApiKeyEnc)) : null;
 };
@@ -16,6 +22,10 @@ let factory: RunnerFactory = async (workspaceId) => {
 /** For tests: swap the runner. */
 export function setSandboxRunnerFactory(f: RunnerFactory) {
   factory = f;
+}
+
+export function sandboxRunnerFor(workspaceId: string) {
+  return factory(workspaceId);
 }
 
 /**

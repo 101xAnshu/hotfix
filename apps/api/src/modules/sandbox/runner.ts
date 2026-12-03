@@ -1,6 +1,16 @@
 /**
- * Optional checks for repos without CI: run the project's own commands (typed in by the user,
- * never by the AI) against the PR's code in a throwaway sandbox. Hotfix itself never runs them.
+ * Sandbox runs, in a throwaway container or micro-VM. Hotfix itself never runs project code.
+ *
+ * The commands are always the project's own (typed in by the user in project settings), never
+ * commands from the AI. What runs inside them can include code the AI wrote: the patch, and the
+ * regression test it writes from the incident. That code only runs inside the user's own test
+ * command, in an isolated sandbox with network access cut after install, and the sandbox gets
+ * no Hotfix secrets, tokens or env vars.
+ *
+ * Two uses:
+ *  - reproduction: the regression test against the revision production ran (it must fail with
+ *    the production error), then with the patch applied (it must pass);
+ *  - checks for repos without CI: install, build and test against the PR's code.
  */
 
 export interface SandboxCommands {
@@ -10,6 +20,12 @@ export interface SandboxCommands {
   build: string | null;
   /** Tests. `{files}` is replaced with the changed files, shell-quoted. */
   test: string | null;
+}
+
+/** A file written over the extracted repo before any command runs. */
+export interface OverlayFile {
+  path: string;
+  content: string;
 }
 
 export interface SandboxStep {
@@ -34,6 +50,22 @@ export interface SandboxRunInput {
   tarball: ArrayBuffer;
   commands: SandboxCommands;
   changedFiles: string[];
+  /** Written over the repo before install: patched files, the regression test. */
+  overlay?: OverlayFile[];
+  /**
+   * How many times to run the test command. A reproduction has to fail every time and a fix
+   * has to pass every time, so one lucky run never counts. Default 1.
+   */
+  testRuns?: number;
+}
+
+/** What a runner provides; the step logic is shared (runSteps). */
+export interface SandboxSession {
+  /** Write a file relative to the repo root. */
+  writeFile(path: string, content: string): Promise<void>;
+  exec(command: string, timeoutMs: number): Promise<{ exitCode: number | null; output: string }>;
+  /** Cut all outbound network access for the rest of the run. */
+  disableNetwork(): Promise<void>;
 }
 
 export interface SandboxRunner {
@@ -55,8 +87,63 @@ export function expandCommand(command: string, changedFiles: string[]): string {
   return command.replaceAll("{files}", safe.map(shellQuote).join(" "));
 }
 
-export function tail(text: string, lines = 60, chars = 4000): string {
-  return text.split("\n").slice(-lines).join("\n").slice(-chars);
+// biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escape codes
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
+
+/** Last lines of output, without terminal colors (test runners color their output). */
+export function tail(text: string, lines = 80, chars = 6000): string {
+  return text.replace(ANSI, "").split("\n").slice(-lines).join("\n").slice(-chars);
+}
+
+/** Paths the sandbox may write: inside the repo, no traversal. */
+export function safeRepoPath(path: string): boolean {
+  return (
+    path.length > 0 &&
+    !path.startsWith("/") &&
+    !path.includes("\0") &&
+    !path.split("/").some((part) => part === ".." || part === "")
+  );
+}
+
+/**
+ * install (network on) → network off → build → test (testRuns times). Stops at the first failing
+ * install or build; repeated test runs all run, so flaky results show up as such.
+ */
+export async function runSteps(
+  session: SandboxSession,
+  input: SandboxRunInput,
+  deadline: number,
+): Promise<{ status: "passed" | "failed"; steps: SandboxStep[] }> {
+  const steps: SandboxStep[] = [];
+  for (const file of input.overlay ?? []) {
+    if (!safeRepoPath(file.path)) throw new Error(`refusing to write ${file.path}`);
+    await session.writeFile(file.path, file.content);
+  }
+  const runs = Math.max(1, Math.min(input.testRuns ?? 1, 5));
+  const plan: [SandboxStep["name"], string | null][] = [
+    ["install", input.commands.install],
+    ["build", input.commands.build],
+    ...Array.from({ length: runs }, () => ["test", input.commands.test] as ["test", string | null]),
+  ];
+  let offline = false;
+  let failed = false;
+  for (const [name, raw] of plan) {
+    if (!raw) continue;
+    // Everything after install runs without network access.
+    if (name !== "install" && !offline) {
+      await session.disableNetwork();
+      offline = true;
+    }
+    const command = expandCommand(raw, input.changedFiles);
+    const t = Date.now();
+    const r = await session.exec(command, Math.max(5_000, deadline - Date.now()));
+    steps.push({ name, command, exitCode: r.exitCode, output: tail(r.output), ms: Date.now() - t });
+    if (r.exitCode !== 0) {
+      failed = true;
+      if (name !== "test") break;
+    }
+  }
+  return { status: failed ? "failed" : "passed", steps };
 }
 
 /** One line for the fix card / chat, plus the failing step's output for the repair prompt. */
