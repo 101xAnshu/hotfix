@@ -100,6 +100,7 @@ export const ACTIVITY_TYPES = [
   "fix.reproduced",
   "fix.not_reproduced",
   "fix.deployed",
+  "fix.awaiting_traffic",
   "fix.verified",
   "fix.recurred",
   "ci.passed",

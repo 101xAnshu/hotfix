@@ -189,15 +189,85 @@ export async function reopenForRecurrence(
   if (autoAnalyze) await enqueue("analyze_incident", { incidentId }, { db: tx });
 }
 
+/** Requests since `since` that show the fixed path was used: the route's, or any for errors without one. */
+export async function trafficSince(
+  projectId: string,
+  route: string | null,
+  since: Date,
+): Promise<{ requests: number; measured: boolean }> {
+  const minute = new Date(Math.floor(since.getTime() / MIN) * MIN);
+  const sum = await prisma.routeMetric.aggregate({
+    where: { projectId, minute: { gte: minute }, ...(route ? { route } : {}) },
+    _sum: { requests: true },
+  });
+  const requests = sum._sum.requests ?? 0;
+  if (route || requests > 0) return { requests, measured: true };
+  // Projects that never send request data can only be judged on time.
+  const ever = await prisma.routeMetric.count({ where: { projectId }, take: 1 });
+  return { requests, measured: ever > 0 };
+}
+
+export type RecoveryCheck =
+  | { verdict: "confirm"; requests: number; measured: boolean }
+  | { verdict: "wait" }
+  | { verdict: "give_up" };
+
+/** After the quiet window: confirm only when the path saw enough traffic, else wait (bounded). */
+export function judgeRecovery(input: {
+  deployedAt: Date;
+  now: Date;
+  traffic: { requests: number; measured: boolean };
+}): RecoveryCheck {
+  const { traffic } = input;
+  if (!traffic.measured || traffic.requests >= env.FIX_VERIFY_MIN_REQUESTS)
+    return { verdict: "confirm", ...traffic };
+  const waited = input.now.getTime() - input.deployedAt.getTime();
+  return waited >= env.FIX_VERIFY_MAX_WAIT_HOURS * 60 * MIN
+    ? { verdict: "give_up" }
+    : { verdict: "wait" };
+}
+
 registerJobHandler("verify_fix", {
   async run({ fixId }) {
+    const pre = await prisma.fix.findUnique({
+      where: { id: fixId },
+      include: { incident: { select: { projectId: true, route: true } } },
+    });
+    if (!pre?.deployedAt || pre.outcome || pre.status !== "merged") return;
+    if (Date.now() < pre.deployedAt.getTime() + env.FIX_VERIFY_MINUTES * MIN - 1000) return;
+    const traffic = await trafficSince(pre.incident.projectId, pre.incident.route, pre.deployedAt);
+    const check = judgeRecovery({ deployedAt: pre.deployedAt, now: new Date(), traffic });
+    const path = pre.incident.route ?? "the app";
+    if (check.verdict !== "confirm") {
+      const waiting = await prisma.activity.count({
+        where: {
+          incidentId: pre.incidentId,
+          type: "fix.awaiting_traffic",
+          createdAt: { gte: pre.deployedAt },
+        },
+      });
+      if (check.verdict === "give_up") {
+        await logActivity(
+          pre.incidentId,
+          "fix.awaiting_traffic",
+          `Only ${traffic.requests} request(s) to ${path} in ${env.FIX_VERIFY_MAX_WAIT_HOURS} h since release ${pre.deployedRelease?.slice(0, 12)} went live. Recovery stays unconfirmed until someone closes the incident.`,
+        );
+        return;
+      }
+      if (!waiting)
+        await logActivity(
+          pre.incidentId,
+          "fix.awaiting_traffic",
+          `No errors since release ${pre.deployedRelease?.slice(0, 12)}, but only ${traffic.requests} request(s) to ${path} so far. Waiting for ${env.FIX_VERIFY_MIN_REQUESTS} before confirming recovery.`,
+        );
+      await enqueue("verify_fix", { fixId }, { delayMs: env.FIX_VERIFY_MINUTES * MIN });
+      return;
+    }
+
     const fix = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Fix" WHERE id = ${fixId} FOR UPDATE`;
       const fix = await tx.fix.findUnique({ where: { id: fixId } });
-      // No release with the fix seen yet: stays unconfirmed until one is, or a person closes it.
-      if (!fix?.deployedAt || fix.outcome || fix.status !== "merged") return;
-      const due = fix.deployedAt.getTime() + env.FIX_VERIFY_MINUTES * MIN;
-      if (Date.now() < due - 1000) return;
+      if (!fix?.deployedAt || fix.outcome || fix.status !== "merged") return null;
       const { count } = await tx.fix.updateMany({
         where: { id: fix.id, outcome: null },
         data: { outcome: "verified", outcomeAt: new Date() },
@@ -217,7 +287,11 @@ registerJobHandler("verify_fix", {
     await logActivity(
       fix.incidentId,
       "fix.verified",
-      `Recovery confirmed: no new errors in the ${env.FIX_VERIFY_MINUTES} min after release ${fix.deployedRelease?.slice(0, 12)} went live`,
+      `Recovery confirmed: no new errors in the ${env.FIX_VERIFY_MINUTES} min after release ${fix.deployedRelease?.slice(0, 12)} went live${
+        check.measured
+          ? `, across ${check.requests} request(s) to ${path}`
+          : " (no request data from this project, so judged on time only)"
+      }`,
     );
     await enqueue("notify", { incidentId: fix.incidentId, kind: "verified", fixId: fix.id });
   },

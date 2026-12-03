@@ -102,7 +102,7 @@ export function buildMessage(input: {
   if (kind === "merged" && fix)
     sections.push({
       label: "Recovery",
-      text: `Not confirmed yet. Hotfix confirms recovery once it sees events from a release that contains ${fix.mergeSha ? fix.mergeSha.slice(0, 7) : `PR #${fix.prNumber}`}, then ${env.FIX_VERIFY_MINUTES} min without this error. Until then the incident stays open.`,
+      text: `Not confirmed yet. Hotfix confirms recovery once it sees events from a release that contains ${fix.mergeSha ? fix.mergeSha.slice(0, 7) : `PR #${fix.prNumber}`}, then ${env.FIX_VERIFY_MINUTES} min without this error${incident.route ? ` and at least ${env.FIX_VERIFY_MIN_REQUESTS} requests to ${incident.route}` : ""}. Until then the incident stays open.`,
     });
   if (kind === "verified" && fix?.mergedAt)
     sections.push({

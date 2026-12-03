@@ -184,23 +184,25 @@ Keep `ENCRYPTION_KEY` safe: without it the stored keys can't be read.
 
 Most settings live in the app. These are for the server:
 
-| Variable                | Default                 | What it does                                                                                                   |
-| ----------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`          |                         | Postgres connection string                                                                                     |
-| `ENCRYPTION_KEY`        |                         | **Required.** 32+ characters. Encrypts stored keys and tokens.                                                 |
-| `SESSION_SECRET`        |                         | **Required.** 32+ characters. Signs sessions and action links.                                                 |
-| `APP_URL`               | `http://localhost:3000` | Public address, used in PRs, messages and GitHub callbacks                                                     |
-| `ALLOW_SIGNUP`          | `false`                 | Let other GitHub users create their own workspaces                                                             |
-| `GITHUB_APP_*`          |                         | Use an existing GitHub App: `_ID`, `_SLUG`, `_PRIVATE_KEY`, plus `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` |
-| `TRUST_PROXY`           | `false`                 | For public instances, use an HTTPS reverse proxy that overwrites `X-Forwarded-For` and set `TRUST_PROXY=1`     |
-| `RUN_WORKER_IN_PROCESS` | `true`                  | Run jobs inside the API process                                                                                |
-| `WORKER_CONCURRENCY`    | `2`                     | Jobs at once per worker                                                                                        |
-| `FIX_GRACE_MINUTES`     | `10`                    | Errors without a `release` this soon after the fix's release went live are ignored while it rolls out          |
-| `FIX_VERIFY_MINUTES`    | `60`                    | Quiet for this long after a release containing the fix went live confirms recovery                             |
-| `SANDBOX_RUNNER`        | `e2b`                   | `docker` runs reproductions and checks in a throwaway local container (needs a Docker daemon) instead of E2B   |
-| `SANDBOX_DOCKER_IMAGE`  | `node:22-bookworm`      | Image for the Docker sandbox. It needs `sh` and `tar`, plus whatever your install and test commands use        |
-| `API_INTERNAL_URL`      | `http://localhost:4000` | Where the web app sends `/api/*`. Set at build time.                                                           |
-| `LOG_LEVEL`             | `info`                  | `debug`, `info`, `warn` or `error`                                                                             |
+| Variable                    | Default                 | What it does                                                                                                   |
+| --------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`              |                         | Postgres connection string                                                                                     |
+| `ENCRYPTION_KEY`            |                         | **Required.** 32+ characters. Encrypts stored keys and tokens.                                                 |
+| `SESSION_SECRET`            |                         | **Required.** 32+ characters. Signs sessions and action links.                                                 |
+| `APP_URL`                   | `http://localhost:3000` | Public address, used in PRs, messages and GitHub callbacks                                                     |
+| `ALLOW_SIGNUP`              | `false`                 | Let other GitHub users create their own workspaces                                                             |
+| `GITHUB_APP_*`              |                         | Use an existing GitHub App: `_ID`, `_SLUG`, `_PRIVATE_KEY`, plus `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` |
+| `TRUST_PROXY`               | `false`                 | For public instances, use an HTTPS reverse proxy that overwrites `X-Forwarded-For` and set `TRUST_PROXY=1`     |
+| `RUN_WORKER_IN_PROCESS`     | `true`                  | Run jobs inside the API process                                                                                |
+| `WORKER_CONCURRENCY`        | `2`                     | Jobs at once per worker                                                                                        |
+| `FIX_GRACE_MINUTES`         | `10`                    | Errors without a `release` this soon after the fix's release went live are ignored while it rolls out          |
+| `FIX_VERIFY_MINUTES`        | `60`                    | Quiet for this long after a release containing the fix went live confirms recovery                             |
+| `FIX_VERIFY_MIN_REQUESTS`   | `10`                    | Requests the incident's route must get after that release before quiet counts as recovery                      |
+| `FIX_VERIFY_MAX_WAIT_HOURS` | `72`                    | How long Hotfix waits for that traffic before leaving the incident for a person to close                       |
+| `SANDBOX_RUNNER`            | `e2b`                   | `docker` runs reproductions and checks in a throwaway local container (needs a Docker daemon) instead of E2B   |
+| `SANDBOX_DOCKER_IMAGE`      | `node:22-bookworm`      | Image for the Docker sandbox. It needs `sh` and `tar`, plus whatever your install and test commands use        |
+| `API_INTERNAL_URL`          | `http://localhost:4000` | Where the web app sends `/api/*`. Set at build time.                                                           |
+| `LOG_LEVEL`                 | `info`                  | `debug`, `info`, `warn` or `error`                                                                             |
 
 ## Run from source
 

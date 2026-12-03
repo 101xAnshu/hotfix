@@ -30,6 +30,13 @@ const schema = z.object({
   FIX_GRACE_MINUTES: z.coerce.number().int().min(0).max(1440).default(10),
   FIX_VERIFY_MINUTES: z.coerce.number().int().min(5).max(10080).default(60),
   /**
+   * Recovery needs this many requests on the incident's route after the release with the fix
+   * went live; quiet only counts when the path was used. Until then Hotfix keeps waiting, for at
+   * most FIX_VERIFY_MAX_WAIT_HOURS, then leaves the incident for a person to close.
+   */
+  FIX_VERIFY_MIN_REQUESTS: z.coerce.number().int().min(0).max(1_000_000).default(10),
+  FIX_VERIFY_MAX_WAIT_HOURS: z.coerce.number().int().min(1).max(720).default(72),
+  /**
    * Sandbox for reproductions and checks. "e2b" uses each workspace's E2B key (Settings).
    * "docker" runs a throwaway local container instead (self-hosting, development); the API or
    * worker needs access to a Docker daemon.
