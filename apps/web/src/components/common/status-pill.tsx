@@ -35,15 +35,25 @@ const PILL: Record<IncidentStage, { label: string; className: string; icon: Reac
     className: "bg-mint/10 text-mint",
     icon: <CheckIcon className="size-3" weight="bold" />,
   },
+  reproducing: {
+    label: "Reproducing…",
+    className: "bg-warning/10 text-warning",
+    icon: <CircleNotchIcon className="size-3 animate-spin" />,
+  },
   pr_open: {
     label: "PR open",
     className: "bg-mint/10 text-mint",
     icon: <GitPullRequestIcon className="size-3" />,
   },
   merged: {
-    label: "Merged",
-    className: "bg-mint/15 text-mint",
+    label: "Fix merged, recovery unconfirmed",
+    className: "bg-warning/10 text-warning",
     icon: <GitMergeIcon className="size-3" />,
+  },
+  recovered: {
+    label: "Recovery confirmed",
+    className: "bg-mint/15 text-mint",
+    icon: <CheckIcon className="size-3" weight="bold" />,
   },
   needs_human: {
     label: "CI failed",

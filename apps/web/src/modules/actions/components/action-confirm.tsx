@@ -20,8 +20,9 @@ const COPY = {
   merge: {
     title: "Merge this pull request?",
     verb: "Merge pull request",
-    detail: "Merge the patch into the base branch and resolve the incident.",
-    done: "Pull request merged. The incident is resolved.",
+    detail:
+      "Merge the patch into the base branch. The incident stays open until a release with the fix runs without the error.",
+    done: "Pull request merged. Recovery is unconfirmed until a release with the fix goes live.",
   },
   dismiss: {
     title: "Dismiss this patch?",

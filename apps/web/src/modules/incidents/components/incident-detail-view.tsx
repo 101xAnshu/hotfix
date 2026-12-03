@@ -126,7 +126,7 @@ export function IncidentDetailView() {
                 onClick={() => setStatus.mutate("resolved")}
                 disabled={setStatus.isPending}
               >
-                <CheckCircleIcon /> Resolve
+                <CheckCircleIcon /> {incident.stage === "merged" ? "Close incident" : "Resolve"}
               </Button>
             ) : (
               <Button

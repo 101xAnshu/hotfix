@@ -2,7 +2,16 @@ import type { IncidentDetailDTO } from "@hotfix/shared";
 import { CheckIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["Caught", "Diagnosed", "Patched", "PR opened", "CI", "Merged"] as const;
+const STEPS = [
+  "Caught",
+  "Diagnosed",
+  "Patched",
+  "Reproduced",
+  "PR opened",
+  "CI",
+  "Merged",
+  "Recovered",
+] as const;
 
 function progress(incident: IncidentDetailDTO): {
   reached: number;
@@ -13,22 +22,28 @@ function progress(incident: IncidentDetailDTO): {
   let reached = 0;
   if (analysis?.status === "completed") reached = 1;
   if (fix && fix.status !== "dismissed") reached = 2;
-  if (fix?.prNumber) reached = 3;
+  if (fix?.reproduction?.status === "reproduced") reached = 3;
+  if (fix?.prNumber) reached = 4;
   // "none" = the repo has no CI; the step counts as passed (the fix card says "untested").
   if (
     fix?.prNumber &&
     (fix.ciStatus === null || fix.ciStatus === "passed" || fix.ciStatus === "none")
   )
-    reached = 4;
-  if (fix?.status === "merged") reached = 5;
+    reached = 5;
+  if (fix?.status === "merged") reached = 6;
+  if (fix?.outcome === "verified") reached = 7;
   const active =
     stage === "queued" || stage === "analyzing"
       ? 1
-      : stage === "fixing"
+      : stage === "reproducing"
         ? 3
-        : fix?.status === "pr_open" && fix.ciStatus === "pending"
+        : stage === "fixing"
           ? 4
-          : null;
+          : fix?.status === "pr_open" && fix.ciStatus === "pending"
+            ? 5
+            : fix?.status === "merged" && !fix.outcome
+              ? 7
+              : null;
   return { reached, active, failed: stage === "failed" || stage === "needs_human" };
 }
 
@@ -52,12 +67,22 @@ export function PipelineSteps({
       className={cn("flex flex-wrap items-center gap-x-2 gap-y-1", className)}
     >
       {STEPS.map((label, i) => {
-        const done = i <= reached;
+        const done =
+          i <= reached &&
+          !(
+            label === "Reproduced" &&
+            incident.fix?.reproduction &&
+            incident.fix.reproduction.status !== "reproduced"
+          );
+        const repro = incident.fix?.reproduction;
+        const notReproduced =
+          !manual && label === "Reproduced" && !!repro && repro.status !== "reproduced";
         const unknown =
-          !manual &&
-          label === "CI" &&
-          incident.fix?.status === "pr_open" &&
-          incident.fix.ciStatus === "unknown";
+          notReproduced ||
+          (!manual &&
+            label === "CI" &&
+            incident.fix?.status === "pr_open" &&
+            incident.fix.ciStatus === "unknown");
         const isActive = active === i;
         const isFailed = failed && i === reached + 1;
         const state =
@@ -101,7 +126,13 @@ export function PipelineSteps({
                       : "text-faint",
               )}
             >
-              {manual && i === 2 ? "Manual fix" : unknown ? "CI unknown" : label}
+              {manual && i === 2
+                ? "Manual fix"
+                : notReproduced
+                  ? "Not reproduced"
+                  : unknown
+                    ? "CI unknown"
+                    : label}
             </span>
             {i < STEPS.length - 1 && (
               <span

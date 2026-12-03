@@ -54,7 +54,7 @@ const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb:
     label: "PagerDuty",
     icon: SirenIcon,
     blurb:
-      "Pages on-call for new errors. The page resolves when the fix is verified after a merge with no recurrence, or when someone resolves the incident by hand.",
+      "Pages on-call for new errors. The page resolves when recovery is confirmed after a release with the fix goes live, or when someone closes the incident by hand.",
   },
 };
 

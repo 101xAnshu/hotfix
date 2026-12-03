@@ -169,6 +169,13 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
             onChange={(v) => toggle({ autoOpenPr: v })}
           />
           <ToggleRow
+            id="requireCi"
+            title="Require passing CI before merge"
+            description="Merge is offered only after the repo's CI passed. Off = a PR with no CI results can be merged with “Merge without CI results”."
+            checked={project.requireCi}
+            onChange={(v) => toggle({ requireCi: v })}
+          />
+          <ToggleRow
             id="draftPr"
             title="Open as draft"
             description="Draft PRs are marked ready automatically when you hit Merge."
@@ -292,8 +299,8 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
         </Section>
 
         <Section
-          title="Sandbox checks"
-          description="Only used when the repo has no CI and an E2B key is set in Settings → GitHub. Hotfix runs exactly these commands; the AI never writes them."
+          title="Sandbox"
+          description="Hotfix reproduces each failure before opening a PR: it runs the AI's regression test inside your test command, first on the revision production ran (it must fail with the production error), then with the patch (it must pass). Repos without CI also get these checks on the PR. Needs an E2B key in Settings, or SANDBOX_RUNNER=docker on the server. Hotfix runs exactly these commands; the AI never writes them."
         >
           <Field>
             <FieldLabel htmlFor="p-install">Install</FieldLabel>
@@ -328,8 +335,9 @@ export function ProjectSettingsForm({ project }: { project: ProjectDTO }) {
               onChange={set("checkTest")}
             />
             <FieldDescription>
-              Use <code className="font-mono">{"{files}"}</code> for the changed files, e.g.{" "}
-              <code className="font-mono">{"vitest related {files} --run"}</code>.
+              Use <code className="font-mono">{"{files}"}</code> for the files to test (the
+              regression test when reproducing), e.g.{" "}
+              <code className="font-mono">{"vitest run {files}"}</code>.
             </FieldDescription>
           </Field>
         </Section>
