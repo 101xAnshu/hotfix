@@ -11,7 +11,7 @@ import { decryptJson, encryptJson, randomToken } from "../../lib/crypto";
 import { badRequest, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
-import type { NotifyKind } from "../jobs/queue";
+import { enqueue, type HandoffReason, type NotifyKind } from "../jobs/queue";
 import { buildMessage, type NotificationMessage, notificationLinks } from "./message";
 import { sendDiscord } from "./senders/discord";
 import {
@@ -255,11 +255,25 @@ export async function removeFixActions(incidentId: string, fixIds: string[], mes
   }
 }
 
-/** Fan a pipeline event out to every enabled channel in the workspace. */
+/**
+ * A failed destination is retried on its own: first after 30s, then with the job queue's
+ * exponential backoff (20s, 40s, 80s, 160s), five attempts in all.
+ */
+export const NOTIFY_RETRY_DELAY_MS = 30_000;
+export const NOTIFY_MAX_ATTEMPTS = 5;
+
+export class DeliveryError extends Error {}
+
+/**
+ * Fan a pipeline event out to every enabled channel in the workspace. A destination that fails
+ * is retried on its own (notify_channel job, with backoff); the others aren't sent it again.
+ * With `only`, deliver to that one channel and throw when it fails (the retry job).
+ */
 export async function notifyIncident(
   incidentId: string,
   kind: NotifyKind,
   fixId?: string,
+  opts: { reason?: HandoffReason; only?: string } = {},
 ): Promise<void> {
   const incident = await prisma.incident.findUnique({
     where: { id: incidentId },
@@ -281,9 +295,9 @@ export async function notifyIncident(
   )
     return;
   const channels = await prisma.notificationChannel.findMany({
-    where: { workspaceId: incident.workspaceId, enabled: true },
+    where: { workspaceId: incident.workspaceId, enabled: true, id: opts.only },
   });
-  if (kind === "merged" && incident.fixes[0]) {
+  if (kind === "merged" && incident.fixes[0] && !opts.only) {
     const siblings = await prisma.fix.findMany({
       where: {
         incidentId,
@@ -305,6 +319,7 @@ export async function notifyIncident(
     project: incident.project,
     analysis: incident.analyses[0] ?? null,
     fix: incident.fixes[0] ?? null,
+    reason: opts.reason,
   });
   const extra = {
     incident: {
@@ -319,7 +334,7 @@ export async function notifyIncident(
   };
 
   // After a merge, strip the buttons from earlier chat messages so nobody double-taps.
-  if (kind === "merged" && incident.fixes[0]) {
+  if (kind === "merged" && incident.fixes[0] && !opts.only) {
     const notifications = await prisma.notification.findMany({
       where: { incidentId, fixId: incident.fixes[0].id, externalId: { not: null } },
       include: { channel: true },
@@ -407,7 +422,17 @@ export async function notifyIncident(
         where: { id: channel.id },
         data: { lastError: message },
       });
-      await logActivity(incidentId, "notification.failed", `${channel.name}: ${message}`);
+      if (opts.only) throw new DeliveryError(`${channel.name}: ${message}`);
+      await logActivity(
+        incidentId,
+        "notification.failed",
+        `${channel.name}: ${message}. Retrying this destination with backoff.`,
+      );
+      await enqueue(
+        "notify_channel",
+        { incidentId, kind, fixId, reason: opts.reason, channelId: channel.id },
+        { delayMs: NOTIFY_RETRY_DELAY_MS, maxAttempts: NOTIFY_MAX_ATTEMPTS },
+      );
     }
   }
   if (delivered > 0) {

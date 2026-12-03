@@ -42,7 +42,13 @@ function decode(token: string): ActionPayload & { exp: number } {
   return payload;
 }
 
-function unavailableReason(action: ActionKind, status: string, stage: string, fix: Fix | null) {
+function unavailableReason(
+  action: ActionKind,
+  status: string,
+  stage: string,
+  fix: Fix | null,
+  requireCi: boolean,
+) {
   if (action === "resolve")
     return status === "resolved" ? "This incident is already resolved." : null;
   if (!fix) return "There is no patch available for this action.";
@@ -61,10 +67,12 @@ function unavailableReason(action: ActionKind, status: string, stage: string, fi
       : "This patch cannot be dismissed yet.";
   if (fix.status !== "pr_open" || !fix.prNumber) return "There is no open pull request to merge.";
   if (fix.ciStatus === "unknown") return null;
-  if (!ciAllowsMerge(fix.ciStatus))
+  if (!ciAllowsMerge(fix.ciStatus, requireCi))
     return fix.ciStatus === "pending"
       ? "CI is still running."
-      : "CI failed. Review the checks on GitHub.";
+      : fix.ciStatus === "failed"
+        ? "CI failed. Review the checks on GitHub."
+        : "This project requires passing CI before merge, and no CI results came in.";
   return null;
 }
 
@@ -74,7 +82,7 @@ export async function describeAction(token: string): Promise<ActionLinkDTO> {
     where: { id: p.i, workspaceId: p.w },
     include: {
       ...incidentSummaryInclude,
-      project: { select: { name: true, repoOwner: true, repoName: true } },
+      project: { select: { name: true, repoOwner: true, repoName: true, requireCi: true } },
       analyses: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -91,7 +99,13 @@ export async function describeAction(token: string): Promise<ActionLinkDTO> {
           include: { analysis: { select: { rootCause: true, confidence: true } } },
         })
       : null;
-  const reason = unavailableReason(p.a, incident.status, incident.stage, fix);
+  const reason = unavailableReason(
+    p.a,
+    incident.status,
+    incident.stage,
+    fix,
+    incident.project.requireCi,
+  );
   const analysis = fix ? fix.analysis : incident.analyses[0];
   return {
     action: p.a,
