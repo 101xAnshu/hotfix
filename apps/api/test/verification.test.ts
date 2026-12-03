@@ -7,6 +7,7 @@ import {
 import { closestTest, relativeImports, TEST_FILE } from "../src/modules/analysis/context";
 import { mergeBlockedReason, verificationSection } from "../src/modules/fixes/fixes.service";
 import { countsAsRecurrence } from "../src/modules/fixes/verify";
+import { incidentTitle } from "../src/modules/ingest/ingest.service";
 import { buildMessage } from "../src/modules/notifications/message";
 import { pagerDutyAction } from "../src/modules/notifications/senders/pagerduty";
 import { DockerRunner } from "../src/modules/sandbox/docker";
@@ -644,4 +645,16 @@ describe.skipIf(!process.env.HOTFIX_DOCKER_TESTS)("Docker runner", () => {
     const left = Bun.spawnSync(["docker", "ps", "-a", "--filter", "name=hotfix-sandbox-", "-q"]);
     expect(left.stdout.toString().trim()).toBe("");
   }, 120_000);
+});
+
+test("incident titles skip the blank first line of multi-line errors", () => {
+  expect(
+    incidentTitle({
+      errorType: "PrismaClientKnownRequestError",
+      message:
+        "\nInvalid `prisma.order.create()` invocation in\n/app/src/webhooks.ts:20:17\n\nUnique constraint failed on the fields: (`providerEventId`)",
+    }),
+  ).toBe(
+    "PrismaClientKnownRequestError: Invalid `prisma.order.create()` invocation in Unique constraint failed on the fields: (`providerEventId`)",
+  );
 });

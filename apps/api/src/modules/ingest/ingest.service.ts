@@ -8,6 +8,7 @@ import {
 import {
   fingerprint,
   formatCulprit,
+  messageKey,
   type NormalizedEvent,
   normalizeRoute,
   topFrame,
@@ -53,7 +54,7 @@ export function shouldIgnore(
 }
 
 export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "message">): string {
-  const first = event.message.split("\n")[0]!.trim();
+  const first = messageKey(event.message);
   return truncate(event.errorType ? `${event.errorType}: ${first}` : first, 140);
 }
 
