@@ -6,6 +6,7 @@ import {
   editPolicyViolation,
   MAX_CHANGED_LINES,
   PatchError,
+  protectedPathReason,
   suspiciousAdditions,
   toUnifiedDiff,
 } from "@hotfix/shared/patch";
@@ -17,10 +18,13 @@ import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient, type LlmClient, LlmError } from "../llm";
 import { removeFixActions } from "../notifications/notifications.service";
 import { getSecrets } from "../settings/settings.service";
-import { buildRepoContext, type RepoContext } from "./context";
+import { buildRepoContext, type RepoContext, TEST_FILE } from "./context";
 import { evidenceSummary, UNVERIFIED_CONFIDENCE_CAP, verifyEvidence } from "./evidence";
 import { buildRepairPrompt, buildUserPrompt, SYSTEM_PROMPT } from "./prompt";
 import { introducedSyntaxErrors } from "./syntax";
+
+/** Regression tests stay small: one focused test file. */
+export const MAX_TEST_LINES = 200;
 
 const LINE_PREFIX = /^\s*\d+\| ?/;
 
@@ -88,6 +92,41 @@ export async function validateEdits(
     if (err instanceof PatchError) return { ok: false, errors: [err.message] };
     throw err;
   }
+}
+
+/**
+ * The model's regression test: a new test file, named like a test, outside protected paths,
+ * small, and parseable. It runs only inside the project's own test command in the sandbox.
+ */
+export function validateRegressionTest(
+  test: { path: string; content: string } | null | undefined,
+  context: Pick<RepoContext, "allPaths">,
+): { ok: true; test: { path: string; content: string } } | { ok: false; errors: string[] } {
+  if (!test)
+    return {
+      ok: false,
+      errors: ["regressionTest is missing; write one that reproduces the failure"],
+    };
+  const path = test.path.trim().replace(/^\.?\/+/, "");
+  const content = stripLineNumbers(test.content);
+  const errors: string[] = [];
+  if (path.includes("..") || path.startsWith("/") || path.includes("\0"))
+    errors.push(`The regression test path ${path} is outside the repository`);
+  else if (protectedPathReason(path))
+    errors.push(`The regression test can't be written to ${path} (${protectedPathReason(path)})`);
+  else if (!TEST_FILE.test(path))
+    errors.push(`${path} doesn't look like a test file; name it like the project's existing tests`);
+  else if (context.allPaths.includes(path))
+    errors.push(`${path} already exists; the regression test must be a new file`);
+  const lines = content.split("\n").length;
+  if (lines > MAX_TEST_LINES)
+    errors.push(`The regression test has ${lines} lines; keep it under ${MAX_TEST_LINES}`);
+  if (!content.trim()) errors.push("The regression test is empty");
+  if (!errors.length) {
+    const syntax = introducedSyntaxErrors([{ path, before: null, after: content }]);
+    errors.push(...syntax.errors.map((e) => `The regression test doesn't parse: ${e}`));
+  }
+  return errors.length ? { ok: false, errors } : { ok: true, test: { path, content } };
 }
 
 export async function setFirstAnalysisTitle(
@@ -236,6 +275,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
 
   let diagnosis: Diagnosis;
   let fix: ValidatedFix | null = null;
+  let regressionTest: { path: string; content: string } | null = null;
   let inputTokens = 0;
   let outputTokens = 0;
   let modelUsed = secrets.llm.model;
@@ -253,15 +293,23 @@ export async function runAnalysis(incidentId: string): Promise<void> {
       const fetchFile = (path: string) =>
         gh.getFile(project.repoOwner, project.repoName, path, context!.baseSha);
       let check = await validateEdits(diagnosis.fix.edits, context, fetchFile);
-      if (!check.ok) {
-        logger.info("patch failed, asking model to repair", { incidentId, errors: check.errors });
+      let testCheck = validateRegressionTest(diagnosis.regressionTest, context);
+      if (!check.ok || !testCheck.ok) {
+        const errors = [
+          ...(check.ok ? [] : check.errors),
+          ...(testCheck.ok ? [] : testCheck.errors),
+        ];
+        logger.info("patch or test rejected, asking model to repair", { incidentId, errors });
         messages.push({ role: "assistant", content: result.rawText });
-        messages.push({ role: "user", content: buildRepairPrompt(check.errors) });
+        messages.push({ role: "user", content: buildRepairPrompt(errors) });
         trace.push({
           kind: "check",
-          label: "Patch didn't apply, asked for a corrected one",
-          detail: check.errors.join("; ").slice(0, 300),
+          label: check.ok
+            ? "The regression test was rejected, asked for a corrected one"
+            : "Patch didn't apply, asked for a corrected one",
+          detail: errors.join("; ").slice(0, 300),
         });
+        const previousTest = testCheck;
         result = await askModel();
         inputTokens += result.usage.inputTokens;
         outputTokens += result.usage.outputTokens;
@@ -269,7 +317,14 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         check = diagnosis.fix
           ? await validateEdits(diagnosis.fix.edits, context, fetchFile)
           : check;
+        testCheck = validateRegressionTest(diagnosis.regressionTest, context);
+        if (!testCheck.ok && previousTest.ok) testCheck = previousTest;
       }
+      if (testCheck.ok) regressionTest = testCheck.test;
+      else if (diagnosis.fix)
+        fixNotes.push(
+          `No usable regression test, so the failure can't be reproduced (${testCheck.errors.join("; ")}).`,
+        );
       if (check.ok && diagnosis.fix) {
         fix = check.fix;
         trace.push({
@@ -315,7 +370,21 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     : diagnosis.confidence;
 
   // Patches that add network calls, process execution, env access etc. wait for a human.
-  const heldFor = fix ? suspiciousAdditions(fix.diff) : [];
+  const heldFor = fix
+    ? [
+        ...new Set([
+          ...suspiciousAdditions(fix.diff),
+          ...(regressionTest
+            ? suspiciousAdditions(
+                regressionTest.content
+                  .split("\n")
+                  .map((l) => `+${l}`)
+                  .join("\n"),
+              ).map((r) => `regression test ${r}`)
+            : []),
+        ]),
+      ]
+    : [];
   if (heldFor.length)
     fixNotes.push(
       `Held for review: the patch ${heldFor.join(", ")}. Read the diff before opening a PR.`,
@@ -330,15 +399,15 @@ export async function runAnalysis(incidentId: string): Promise<void> {
       "Not opened automatically: none of the evidence for this diagnosis matched your code. Check the diagnosis before opening a PR.",
     );
 
-  // 4. Persist.
-  const willOpenPr =
+  // 4. Persist. A PR opens automatically only after the failure is reproduced (reproduce_fix).
+  const autoOpen =
     !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified && !stacklessGuess;
   await prisma.$transaction(async (tx) => {
     await tx.incident.update({
       where: { id: incidentId },
       data: {
         severity: diagnosis.severity,
-        stage: fix ? (willOpenPr ? "fixing" : "fix_ready") : "diagnosed",
+        stage: fix ? "reproducing" : "diagnosed",
       },
     });
     await setFirstAnalysisTitle(tx, incidentId, diagnosis.title);
@@ -391,15 +460,40 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         explanation: diagnosis.fix.explanation,
         edits: fix.edits as unknown as Prisma.InputJsonValue,
         diff: fix.diff,
+        testPath: regressionTest?.path ?? null,
+        testContent: regressionTest?.content ?? null,
+        autoOpen,
       },
     });
-    await logActivity(incidentId, "fix.ready", `Patch ready: ${fix.edits.length} edit(s)`);
-    if (willOpenPr) {
-      await enqueue("open_pull_request", { fixId: created.id });
-      return; // the PR job sends the notification
-    }
+    await logActivity(
+      incidentId,
+      "fix.ready",
+      `Patch ready: ${fix.edits.length} edit(s)${regressionTest ? `, regression test ${regressionTest.path}` : ", no regression test"}`,
+    );
+    // Reproduces the failure, then opens the PR or hands off (and notifies either way).
+    await enqueue("reproduce_fix", { fixId: created.id }, { maxAttempts: 2 });
+    return;
   }
-  await enqueue("notify", { incidentId, kind: "diagnosed" });
+  // No patch: hand off when Hotfix could read the code; otherwise it's a plain diagnosis.
+  await enqueue(
+    "notify",
+    context
+      ? {
+          incidentId,
+          kind: "handoff",
+          reason: unverified ? "unverified_evidence" : handoffReasonWithoutPatch(diagnosis),
+        }
+      : { incidentId, kind: "diagnosed" },
+  );
+}
+
+/** Categories for causes outside the code, where no patch is the right answer. */
+const NOT_CODE =
+  /config|env|dependency|network|infra|external|third|outage|quota|credential|permission|data/i;
+
+/** No patch: the cause is outside the code, or Hotfix couldn't produce one that applies. */
+export function handoffReasonWithoutPatch(d: Pick<Diagnosis, "fix" | "category">) {
+  return !d.fix && NOT_CODE.test(d.category) ? ("not_code" as const) : ("no_patch" as const);
 }
 
 export function needsFileEvidence(

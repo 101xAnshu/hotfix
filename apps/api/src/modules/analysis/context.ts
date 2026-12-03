@@ -31,6 +31,12 @@ export interface RepoContext {
     patch: string;
   }[];
   manifest: { path: string; content: string } | null;
+  /** An existing test near the failing code, so the regression test follows the project's style. */
+  exampleTest: { path: string; content: string } | null;
+  /** Test helpers the example test imports (fixtures, fakes), so the model knows what they do. */
+  testHelpers: { path: string; content: string }[];
+  /** Up to 30 existing test paths (naming conventions for the new test). */
+  testPaths: string[];
   /** The deploy that went out shortly before the problem started, with its commits. */
   deploy: {
     label: string;
@@ -49,6 +55,53 @@ const MAX_FULL_LINES = 700;
 const WINDOW = 160;
 const MAX_FILE_BYTES = 400_000;
 const RECENT_COMMIT_WINDOW_DAYS = 21;
+const EXAMPLE_TEST_CHARS = 6000;
+
+/** Test files by common conventions (JS/TS, Python, Go, Ruby). */
+export const TEST_FILE =
+  /(^|\/)(__tests__|tests?|spec)\/[^/]+\.[a-z]+$|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py)$|(^|\/)test_[^/]+\.py$|_spec\.rb$/;
+
+/** Repo paths of the relative imports in a source file (`./helpers` → `test/helpers.ts`). */
+export function relativeImports(path: string, content: string, allPaths: string[]): string[] {
+  const dir = path.split("/").slice(0, -1);
+  const found: string[] = [];
+  for (const m of content.matchAll(/from\s+["'](\.{1,2}\/[^"']+)["']/g)) {
+    const parts = [...dir];
+    for (const seg of m[1]!.split("/")) {
+      if (seg === "..") parts.pop();
+      else if (seg !== ".") parts.push(seg);
+    }
+    const base = parts.join("/").replace(/\.[cm]?[jt]sx?$/, "");
+    const hit = ["ts", "tsx", "js", "mjs", "cjs", "jsx"]
+      .flatMap((ext) => [`${base}.${ext}`, `${base}/index.${ext}`])
+      .find((p) => allPaths.includes(p));
+    if (hit && !found.includes(hit)) found.push(hit);
+  }
+  return found;
+}
+
+/** The existing test that shares the longest directory prefix with `near` (ties: shortest path). */
+export function closestTest(near: string, tests: string[]): string | null {
+  const dirs = near.split("/").slice(0, -1);
+  const base =
+    near
+      .split("/")
+      .pop()
+      ?.replace(/\.[^.]+$/, "") ?? "";
+  let best: string | null = null;
+  let bestScore = -1;
+  for (const t of tests) {
+    const parts = t.split("/");
+    let shared = 0;
+    while (shared < dirs.length && parts[shared] === dirs[shared]) shared++;
+    const score = shared * 10 + (base && t.includes(base) ? 5 : 0);
+    if (score > bestScore || (score === bestScore && best && t.length < best.length)) {
+      best = t;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 
 function windowAround(content: string, lines: number[]) {
   const all = content.split("\n");
@@ -199,6 +252,28 @@ export async function buildRepoContext(
     }
   }
 
+  const prefixed = project.pathPrefix
+    ? allPaths.filter((p) => p.startsWith(`${project.pathPrefix}/`))
+    : allPaths;
+  const testPaths = prefixed.filter((p) => TEST_FILE.test(p) && !p.includes("node_modules/"));
+  let exampleTest: RepoContext["exampleTest"] = null;
+  const examplePath = files[0] ? closestTest(files[0].path, testPaths) : (testPaths[0] ?? null);
+  if (examplePath) {
+    const content = await gh.getFile(owner, repo, examplePath, baseSha).catch(() => null);
+    if (content) exampleTest = { path: examplePath, content: content.slice(0, EXAMPLE_TEST_CHARS) };
+  }
+  const testHelpers: RepoContext["testHelpers"] = [];
+  if (exampleTest) {
+    // Only helpers that live with the tests; source files come from the stack trace.
+    for (const helper of relativeImports(exampleTest.path, exampleTest.content, allPaths)
+      .filter((p) => TEST_FILE.test(p) || /(^|\/)(tests?|__tests__|spec)\//.test(p))
+      .slice(0, 2)) {
+      const content = await gh.getFile(owner, repo, helper, baseSha).catch(() => null);
+      if (content)
+        testHelpers.push({ path: helper, content: content.slice(0, EXAMPLE_TEST_CHARS) });
+    }
+  }
+
   try {
     // The most recent change to the failing file is the #1 regression suspect.
     const cutoff = Date.now() - RECENT_COMMIT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -297,6 +372,9 @@ export async function buildRepoContext(
     recentCommits,
     suspectDiffs,
     manifest,
+    exampleTest,
+    testHelpers,
+    testPaths: testPaths.slice(0, 30),
     deploy: deployCtx,
     notes,
     trace,

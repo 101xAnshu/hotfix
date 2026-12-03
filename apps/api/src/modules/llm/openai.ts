@@ -217,5 +217,6 @@ export function withOptionalDefaults(value: unknown): unknown {
     ...v,
     evidence: Array.isArray(v.evidence) ? v.evidence : [],
     manualSteps: Array.isArray(v.manualSteps) ? v.manualSteps : [],
+    regressionTest: v.regressionTest ?? null,
   };
 }
