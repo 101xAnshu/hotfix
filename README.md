@@ -21,7 +21,7 @@ When it can't prove a fix, it tells you what it checked and what to look at next
 
 <br>
 
-<img src="docs/readme/incident.webp" alt="A Hotfix incident page: a TypeError in taxFor, its root cause, four pieces of evidence each checked against the repo, and the progress from Caught to CI, with Merged still to do" width="100%">
+<img src="docs/readme/incident.webp" alt="A Hotfix incident page for a checkout crash on an empty cart: every step from Caught through Reproduced, CI and Merged to Recovered is done, the regression test failed 3 of 3 runs on the production commit and passed 3 of 3 with the fix, and the activity shows recovery confirmed an hour after the release with the fix went live" width="100%">
 
 ## What it is
 
@@ -82,7 +82,7 @@ It runs on your own server with the model you choose. Your code goes to that mod
 7. **You get a message** with the cause, the evidence count, the reproduction, the CI result and a Merge button.
 8. **After the merge,** Hotfix confirms recovery once a release with the fix has run without the error.
 
-<p align="center"><img src="docs/readme/fix.webp" alt="The proposed fix for the tax bug: a three-line diff in src/lib/tax.ts that restores the safe lookup, with View on GitHub, Dismiss and Merge PR buttons" width="80%"><br><sub>The fix, as a PR. Merge here, on GitHub, or from your phone.</sub></p>
+<p align="center"><img src="docs/readme/fix.webp" alt="The proposed fix for a dashboard crash: the failure reproduced 3 of 3 times before the fix and the test passed 3 of 3 after, CI passed on three checks, and a one-line diff in src/lib/auth.ts, with View on GitHub, Dismiss and Merge PR buttons" width="80%"><br><sub>The fix, as a PR, with the proof. Merge here, on GitHub, or from your phone.</sub></p>
 
 With a sandbox configured (your [E2B](https://e2b.dev) key, or a local Docker container with `SANDBOX_RUNNER=docker`), Hotfix reproduces the failure before it opens a PR. The model writes a regression test from the stack trace and the event; Hotfix runs it inside your own test command, first on the revision production was running (it must fail with the production error, every time), then with the patch (it must pass, every time). Without that proof the patch is labeled "Incident fix unverified" and no PR opens on its own. The commands are always the ones you typed in the project settings; the AI-written test and patch run only inside them, in an isolated sandbox with network access cut after install. Repos without CI also get these commands run against the PR.
 
