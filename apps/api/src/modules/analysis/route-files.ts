@@ -61,7 +61,16 @@ export function modulesUsedIn(
   content: string,
   snippet: string,
   allPaths: string[],
+  opts: { callsOnly?: boolean } = {},
 ): string[] {
+  // A call that computes something, not `throw notFound(...)` or `new HttpError(...)`, and not a
+  // shared object like `prisma.order` or `config.port`.
+  const used = (n: string) =>
+    opts.callsOnly
+      ? new RegExp(`(?<!\\bthrow\\s+|\\bnew\\s+|\\.)\\b${esc(n)}\\s*(?:<[^>()]*>)?\\(`).test(
+          snippet,
+        )
+      : new RegExp(`\\b${esc(n)}\\b`).test(snippet);
   const dir = path.split("/").slice(0, -1);
   const found: string[] = [];
   for (const m of content.matchAll(
@@ -79,7 +88,7 @@ export function modulesUsedIn(
           .trim(),
       )
       .filter(Boolean);
-    if (!names.some((n) => new RegExp(`\\b${esc(n)}\\b`).test(snippet))) continue;
+    if (!names.some(used)) continue;
     const parts = [...dir];
     for (const seg of m[3]!.split("/")) {
       if (seg === "..") parts.pop();
@@ -131,5 +140,5 @@ export function calleesBefore(
     .slice(Math.max(0, failingLine - 1 - above), failingLine + 2)
     .filter((l) => !/^\s*(?:import|export\s+\{[^}]*\}\s+from)\b/.test(l))
     .join("\n");
-  return modulesUsedIn(path, content, snippet, allPaths);
+  return modulesUsedIn(path, content, snippet, allPaths, { callsOnly: true });
 }

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildRepoContext, schemaFiles } from "../src/modules/analysis/context";
 import {
+  calleesBefore,
   findRouteLine,
   handlerModules,
   routeCandidates,
@@ -123,6 +124,25 @@ describe("finding a route's handler by its code", () => {
       "src/checkout/checkout.ts",
       "src/checkout/discounts.ts",
     ]);
+  });
+
+  test("only helpers that compute something, not error constructors or shared objects", () => {
+    const content = [
+      'import { badRequest, HttpError } from "./lib/errors";',
+      'import { config } from "./config";',
+      'import { prisma } from "./db";',
+      'import { discountFor } from "./discounts";',
+      "export async function checkout(input: any) {",
+      "  if (!input) throw badRequest('empty');",
+      "  if (input.x) throw new HttpError(400, 'x');",
+      "  const order = await prisma.order.findUnique({});",
+      "  const url = config.paymentsUrl;",
+      "  const d = discountFor(input.code, 100);",
+      "  return charge(url, d);",
+      "}",
+    ].join("\n");
+    const paths = ["src/lib/errors.ts", "src/config.ts", "src/db.ts", "src/discounts.ts"];
+    expect(calleesBefore("src/checkout.ts", content, 11, paths)).toEqual(["src/discounts.ts"]);
   });
 
   test("the data model comes along, read-only", async () => {
