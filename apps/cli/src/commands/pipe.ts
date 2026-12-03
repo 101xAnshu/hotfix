@@ -10,6 +10,7 @@ export async function pipe(args: ParsedArgs) {
     url: str(args.flags, "url"),
     key: str(args.flags, "key"),
     env: str(args.flags, "env"),
+    release: str(args.flags, "release"),
   });
   if (!cfg.url || !cfg.key)
     fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} or pass --url and --key.`);
@@ -22,7 +23,11 @@ export async function pipe(args: ParsedArgs) {
 
   const watcher = new LogWatcher((err) => {
     const p = client
-      .report(err, { environment: cfg.environment, service: str(args.flags, "service") })
+      .report(err, {
+        environment: cfg.environment,
+        service: str(args.flags, "service"),
+        release: cfg.release,
+      })
       .then((res) => {
         const inc = res.incidents[0];
         if (inc)

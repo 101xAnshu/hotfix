@@ -18,6 +18,7 @@ export async function run(args: ParsedArgs) {
     url: str(args.flags, "url"),
     key: str(args.flags, "key"),
     env: str(args.flags, "env"),
+    release: str(args.flags, "release"),
   });
   const report = args.flags.report !== false && !!cfg.url && !!cfg.key;
   const fixWith = str(args.flags, "fix-with");
@@ -43,7 +44,11 @@ export async function run(args: ParsedArgs) {
     let incidentUrl: string | undefined;
     if (client) {
       try {
-        const res = await client.report(err, { environment: cfg.environment, command });
+        const res = await client.report(err, {
+          environment: cfg.environment,
+          command,
+          release: cfg.release,
+        });
         const inc = res.incidents[0];
         if (inc) {
           incidentUrl = inc.url;

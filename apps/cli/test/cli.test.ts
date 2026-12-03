@@ -82,3 +82,35 @@ test("writeRc confirms whether git ignores the key", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+describe("release", () => {
+  const { resolveRelease } = require("../src/config") as typeof import("../src/config");
+  const { mkdtempSync, writeFileSync } = require("node:fs") as typeof import("node:fs");
+  const { tmpdir } = require("node:os") as typeof import("node:os");
+  const { join } = require("node:path") as typeof import("node:path");
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+
+  function repo() {
+    const dir = mkdtempSync(join(tmpdir(), "hotfix-cli-release-"));
+    const git = (...a: string[]) => spawnSync("git", a, { cwd: dir, encoding: "utf8" });
+    git("init", "-q");
+    writeFileSync(join(dir, "a.txt"), "a");
+    git("add", "a.txt");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a");
+    return { dir, head: git("rev-parse", "HEAD").stdout.trim() };
+  }
+
+  test("--release wins, then the platform's commit variable", () => {
+    expect(resolveRelease("abc1234", { VERCEL_GIT_COMMIT_SHA: "def" }, "/")).toBe("abc1234");
+    expect(resolveRelease(undefined, { RENDER_GIT_COMMIT: "fed987" }, "/")).toBe("fed987");
+    expect(resolveRelease(undefined, { HOTFIX_RELEASE: "x1", GITHUB_SHA: "y2" }, "/")).toBe("x1");
+  });
+
+  test("a clean checkout's HEAD, never a dirty one", () => {
+    const { dir, head } = repo();
+    expect(resolveRelease(undefined, {}, dir)).toBe(head);
+    writeFileSync(join(dir, "a.txt"), "changed");
+    expect(resolveRelease(undefined, {}, dir)).toBeNull();
+    expect(resolveRelease(undefined, {}, tmpdir())).toBeNull();
+  });
+});

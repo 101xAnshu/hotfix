@@ -33,9 +33,44 @@ function readRc(path: string | null): Partial<HotfixConfig> {
   }
 }
 
+/** Commit SHA variables that hosting and CI platforms set for the running build. */
+export const RELEASE_ENV_VARS = [
+  "HOTFIX_RELEASE",
+  "VERCEL_GIT_COMMIT_SHA",
+  "RENDER_GIT_COMMIT",
+  "RAILWAY_GIT_COMMIT_SHA",
+  "CF_PAGES_COMMIT_SHA",
+  "HEROKU_SLUG_COMMIT",
+  "SOURCE_VERSION",
+  "GITHUB_SHA",
+  "CI_COMMIT_SHA",
+  "COMMIT_SHA",
+  "GIT_COMMIT",
+] as const;
+
+/**
+ * The release the command runs: `--release`, a platform's commit variable, or the git HEAD of a
+ * clean checkout. Null when unknown (a dirty checkout isn't any commit), so Hotfix reproduces on
+ * the default branch and says so.
+ */
+export function resolveRelease(
+  flag: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+): string | null {
+  if (flag) return flag;
+  for (const name of RELEASE_ENV_VARS) if (env[name]) return env[name]!.trim();
+  const git = (...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8" });
+  const head = git("rev-parse", "HEAD");
+  if (head.status !== 0) return null;
+  const dirty = git("status", "--porcelain", "--untracked-files=no");
+  if (dirty.status !== 0 || dirty.stdout.trim()) return null;
+  return head.stdout.trim() || null;
+}
+
 /** flags > env vars > nearest .hotfixrc > ~/.hotfixrc */
 export function resolveConfig(
-  flags: { url?: string; key?: string; env?: string },
+  flags: { url?: string; key?: string; env?: string; release?: string },
   cwd = process.cwd(),
 ) {
   const rcPath = findRc(cwd);
@@ -43,7 +78,8 @@ export function resolveConfig(
   const url = (flags.url ?? process.env.HOTFIX_URL ?? rc.url ?? "").replace(/\/+$/, "");
   const key = flags.key ?? process.env.HOTFIX_KEY ?? rc.key ?? "";
   const environment = flags.env ?? process.env.HOTFIX_ENV ?? rc.environment ?? "development";
-  return { url, key, environment, rcPath };
+  const release = resolveRelease(flags.release, process.env, cwd);
+  return { url, key, environment, release, rcPath };
 }
 
 export function writeRc(dir: string, config: HotfixConfig) {

@@ -23,6 +23,8 @@ ${c.bold("Options")}
   --fix-with claude|codex   hand each new crash to Claude Code or Codex (uses your own subscription)
   --no-report               detect locally only, don't send to Hotfix
   --env <name>              environment label (default: development)
+  --release <sha>           commit the process runs (default: HOTFIX_RELEASE, your platform's
+                            commit variable, or git HEAD of a clean checkout)
   --url, --key              override .hotfixrc / HOTFIX_URL / HOTFIX_KEY
 
 ${c.bold("Examples")}

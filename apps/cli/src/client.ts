@@ -22,7 +22,7 @@ export class HotfixClient {
 
   async report(
     error: DetectedError,
-    meta: { environment: string; service?: string; command?: string },
+    meta: { environment: string; service?: string; command?: string; release?: string | null },
   ): Promise<IngestResultDTO> {
     // Local absolute paths → repo-relative, so frames map cleanly onto the repository.
     const cwd = `${process.cwd().replace(/\\/g, "/")}/`;
@@ -38,6 +38,7 @@ export class HotfixClient {
         stack: relative(error.stack),
         level: error.level,
         environment: meta.environment,
+        release: meta.release ?? undefined,
         service: meta.service,
         context: { source: "cli", command: meta.command, cwd: process.cwd() },
       }),
@@ -57,12 +58,16 @@ export class HotfixClient {
     return (await res.json()) as { shortId: string; prompt: string };
   }
 
-  async reportText(text: string, environment: string): Promise<IngestResultDTO> {
+  async reportText(
+    text: string,
+    environment: string,
+    release?: string | null,
+  ): Promise<IngestResultDTO> {
     const res = await fetch(this.endpoint("/text"), {
       method: "POST",
       headers: { "content-type": "application/json", "user-agent": "hotfix-cli" },
       signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ text, environment, source: "cli" }),
+      body: JSON.stringify({ text, environment, release: release ?? undefined, source: "cli" }),
     });
     if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
     return (await res.json()) as IngestResultDTO;
