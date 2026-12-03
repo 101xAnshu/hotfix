@@ -15,9 +15,11 @@ import { githubForProject } from "../github/github.app";
 import type { CiCheck, GithubClient } from "../github/github.client";
 import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient } from "../llm";
+import { recheckAfterRepair } from "../sandbox/reproduce";
 import { describeSandboxResult } from "../sandbox/runner";
 import { runSandboxChecks, sandboxViews } from "../sandbox/sandbox.service";
 import { getSecrets } from "../settings/settings.service";
+import { refreshPullRequestBody } from "./fixes.service";
 
 /**
  * After Hotfix opens a PR it waits for the repo's own CI. People are only asked to merge once
@@ -137,10 +139,11 @@ async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summar
   });
   if (!count) return;
   const incidentId = fix.incidentId;
+  await refreshPullRequestBody(fix.id);
   if (state === "failed") {
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
     await logActivity(incidentId, "ci.failed", `CI failed on PR #${fix.prNumber}: needs a human`);
-    await enqueue("notify", { incidentId, fixId: fix.id, kind: "ci_failed" });
+    await enqueue("notify", { incidentId, fixId: fix.id, kind: "handoff", reason: "ci_failed" });
     return;
   }
   await logActivity(
@@ -240,6 +243,11 @@ async function handleFailure(fix: LoadedFix, gh: GithubClient, names: string, fa
       return `the repair attempt errored (${(err as Error).message})`;
     });
     if (repaired === true) {
+      const repairedFix = await prisma.fix.findUnique({ where: { id: fix.id } });
+      if (repairedFix?.headSha)
+        await recheckAfterRepair(fix.id, repairedFix.headSha).catch((err) =>
+          logger.warn("could not re-run the regression test after the repair", { err }),
+        );
       await logActivity(
         fix.incidentId,
         "ci.repaired",

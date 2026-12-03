@@ -144,6 +144,23 @@ export class GithubClient {
     };
   }
 
+  /** Whether `ref` contains `commit` (it's the same commit or a descendant). */
+  async containsCommit(owner: string, repo: string, commit: string, ref: string) {
+    try {
+      const { data } = await this.octokit.repos.compareCommitsWithBasehead({
+        owner,
+        repo,
+        basehead: `${commit}...${ref}`,
+        per_page: 1,
+      });
+      return data.status === "identical" || data.status === "ahead";
+    } catch (err) {
+      // Unknown commit (a release built from another repo or a force-pushed branch).
+      if ((err as { status?: number }).status === 404) return false;
+      throw err;
+    }
+  }
+
   async getCommit(owner: string, repo: string, sha: string): Promise<CommitDetail> {
     const { data } = await this.octokit.repos.getCommit({ owner, repo, ref: sha });
     return {
@@ -276,6 +293,7 @@ export class GithubClient {
     title: string;
     body: string;
     draft?: boolean;
+    labels?: string[];
   }) {
     const { data } = await this.octokit.pulls.create({
       owner: opts.owner,
@@ -291,7 +309,7 @@ export class GithubClient {
         owner: opts.owner,
         repo: opts.repo,
         issue_number: data.number,
-        labels: ["hotfix"],
+        labels: opts.labels ?? ["hotfix"],
       });
     } catch {
       // Labels are best effort (token may lack issues:write).
@@ -307,7 +325,12 @@ export class GithubClient {
       draft: !!data.draft,
       mergeable: data.mergeable,
       headSha: data.head.sha,
+      mergeCommitSha: data.merge_commit_sha,
     };
+  }
+
+  async updatePullRequestBody(owner: string, repo: string, number: number, body: string) {
+    await this.octokit.pulls.update({ owner, repo, pull_number: number, body });
   }
 
   async markReadyForReview(owner: string, repo: string, number: number) {
