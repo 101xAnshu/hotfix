@@ -67,11 +67,38 @@ export function matchesProductionError(
   });
 }
 
+/** The HTTP status a failing test received, from vitest, jest or supertest assertion output. */
+export function receivedStatuses(output: string): number[] {
+  const found: number[] = [];
+  for (const re of [
+    /expected (\d{3}) to (?:be|equal|deeply equal|strictly equal)\b/g,
+    /Received:\s+(\d{3})\b/g,
+    /expected \d{3} "[^"]*", got (\d{3})\b/g,
+  ])
+    for (const m of output.matchAll(re)) found.push(Number(m[1]));
+  return found;
+}
+
+/**
+ * Some production errors only surface as an HTTP status (the app turns them into a 413 or a
+ * 502 response), so the test sees the status, not the error. That counts when the test
+ * received the exact error status production reported.
+ */
+export function matchesProductionStatus(output: string, status: number | null | undefined) {
+  return !!status && status >= 400 && receivedStatuses(output).includes(status);
+}
+
+function statusOf(metadata: unknown): number | null {
+  const status = (metadata as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : null;
+}
+
 /** Turn a sandbox result into a ReproductionRun. */
 export function judgeRun(
   result: SandboxResult,
   errorType: string | null,
   message: string,
+  status?: number | null,
 ): ReproductionRun {
   const tests = result.steps.filter((s) => s.name === "test");
   const setupFailed = result.steps.find((s) => s.name !== "test" && s.exitCode !== 0);
@@ -89,7 +116,10 @@ export function judgeRun(
   }
   const runs = tests.map((s) => ({
     exitCode: s.exitCode,
-    matched: s.exitCode !== 0 && matchesProductionError(s.output, errorType, message),
+    matched:
+      s.exitCode !== 0 &&
+      (matchesProductionError(s.output, errorType, message) ||
+        matchesProductionStatus(tail(s.output), status)),
   }));
   const shown = tests.find((s) => s.exitCode !== 0) ?? tests[tests.length - 1]!;
   return {
@@ -214,6 +244,7 @@ export async function runReproduction(
   const repo = project.repoName;
   const message = incident.events[0]?.message ?? incident.message;
   const errorType = incident.events[0]?.errorType ?? incident.errorType;
+  const prodStatus = statusOf(incident.events[0]?.metadata);
 
   const head = await gh.getBranchSha(owner, repo, project.defaultBranch);
   let revision = productionRevision(incident.events);
@@ -238,7 +269,7 @@ export async function runReproduction(
     overlay: [test],
     testRuns: REPRODUCTION_RUNS,
   });
-  const before = judgeRun(beforeResult, errorType, message);
+  const before = judgeRun(beforeResult, errorType, message, prodStatus);
   let after: ReproductionRun | null = null;
   if (before.runs.length > 0 && before.runs.every((r) => r.matched)) {
     // Reproduced: apply the patch on the PR's base and run the same test.
@@ -267,7 +298,7 @@ export async function runReproduction(
         overlay: [...patched.map((p) => ({ path: p.path, content: p.after })), test],
         testRuns: REPRODUCTION_RUNS,
       });
-      after = judgeRun(afterResult, errorType, message);
+      after = judgeRun(afterResult, errorType, message, prodStatus);
     }
   }
   const verdict = classify(before, after);

@@ -16,6 +16,7 @@ import {
   classify,
   judgeRun,
   matchesProductionError,
+  matchesProductionStatus,
   productionRevision,
   runReproduction,
 } from "../src/modules/sandbox/reproduce";
@@ -696,4 +697,39 @@ test("a spike's prompt carries the errors on its route", async () => {
   expect(text).toContain("<related_incidents");
   expect(text).toContain("message: Payment provider timed out after 3000ms");
   expect(text).toContain("at charge (src/payments/client.ts:48:15)");
+});
+
+describe("reproduction through the HTTP status", () => {
+  test("a test that receives the production error status reproduces it", () => {
+    expect(
+      matchesProductionStatus("AssertionError: expected 413 to be 200 // Object.is", 413),
+    ).toBe(true);
+    expect(matchesProductionStatus("Expected: 200\nReceived: 502", 502)).toBe(true);
+    expect(
+      matchesProductionStatus('Error: expected 200 "OK", got 413 "Payload Too Large"', 413),
+    ).toBe(true);
+    expect(matchesProductionStatus("expected 404 to be 200", 413)).toBe(false);
+    expect(matchesProductionStatus("expected 200 to be 413", 413)).toBe(false);
+    expect(matchesProductionStatus("expected 404 to be 200", 404)).toBe(true);
+    expect(matchesProductionStatus("expected 413 to be 200", null)).toBe(false);
+    expect(matchesProductionStatus("expected 200 to be 201", 200)).toBe(false);
+  });
+
+  test("judgeRun uses it only when the error text itself isn't in the output", () => {
+    const out = "AssertionError: expected 413 to be 200";
+    const r = judgeRun(
+      result(step(1, out), step(1, out), step(1, out)),
+      "PayloadTooLargeError",
+      "request entity too large",
+      413,
+    );
+    expect(r.runs.every((x) => x.matched)).toBe(true);
+    const wrong = judgeRun(
+      result(step(1, out)),
+      "PayloadTooLargeError",
+      "request entity too large",
+      500,
+    );
+    expect(wrong.runs[0]!.matched).toBe(false);
+  });
 });
