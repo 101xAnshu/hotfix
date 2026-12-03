@@ -1,0 +1,103 @@
+import { describe, expect, test } from "bun:test";
+import { buildRepoContext } from "../src/modules/analysis/context";
+import {
+  findRouteLine,
+  handlerModules,
+  routeCandidates,
+} from "../src/modules/analysis/route-files";
+import type { GithubClient } from "../src/modules/github/github.client";
+
+const APP = `import express from "express";
+import { saveProductImage, imageUpload } from "./catalog/images";
+import { confirmOrder, listCustomerOrders } from "./orders/orders";
+import { prisma } from "./db";
+
+export function createApp() {
+  const app = express();
+  app.use(express.json({ limit: "100kb" }));
+  app.put("/products/:id/image", async (req, res) => {
+    res.json(await saveProductImage(req.params.id, imageUpload.parse(req.body)));
+  });
+  app.get("/customers/:id/orders", async (req, res) => {
+    res.json({ orders: await listCustomerOrders(req.params.id) });
+  });
+  return app;
+}`;
+
+const FILES: Record<string, string> = {
+  "src/app.ts": APP,
+  "src/orders/orders.ts": "export async function listCustomerOrders(id: string) { return []; }",
+  "src/catalog/images.ts": "export async function saveProductImage() {}",
+  "src/observability.ts": "export function requestMetrics(req, res, next) {\n  next();\n}",
+  "src/db.ts": "export const prisma = {};",
+  "test/orders.test.ts": 'it("x", () => {});',
+};
+
+function gh(): GithubClient {
+  return {
+    getBranchSha: async () => "base",
+    listFiles: async () => Object.keys(FILES),
+    getFile: async (_o: string, _r: string, path: string) => FILES[path] ?? null,
+    listCommits: async () => [],
+    getCommit: async () => ({ sha: "x", message: "", author: null, date: null, files: [] }),
+  } as unknown as GithubClient;
+}
+
+const project = { repoOwner: "o", repoName: "r", defaultBranch: "main", pathPrefix: "" };
+
+describe("finding a route's handler by its code", () => {
+  test("Express, Flask and router-mounted paths", () => {
+    expect(findRouteLine("/customers/:id/orders", APP)).toEqual({ line: 12, exact: true });
+    expect(findRouteLine("/users/:id", '@app.route("/users/<int:user_id>")')).toEqual({
+      line: 1,
+      exact: true,
+    });
+    // router.get("/:id/orders") mounted under app.use("/customers", router)
+    expect(findRouteLine("/customers/:id/orders", 'router.get("/:id/orders", h)')).toEqual({
+      line: 1,
+      exact: false,
+    });
+    expect(findRouteLine("/customers/:id", 'router.get("/:id", h)')).toBeNull();
+    expect(findRouteLine("/checkout", 'const url = "/checkout-old";')).toBeNull();
+  });
+
+  test("follows the handler into the module it calls", () => {
+    expect(handlerModules("src/app.ts", APP, 12, Object.keys(FILES))).toEqual([
+      "src/orders/orders.ts",
+    ]);
+  });
+
+  test("searches server-looking source files first, never tests or dependencies", () => {
+    const c = routeCandidates([
+      "src/lib/money.ts",
+      "src/app.ts",
+      "node_modules/express/index.js",
+      "test/app.test.ts",
+      "src/routes/orders.ts",
+    ]);
+    expect(c.slice(0, 2).sort()).toEqual(["src/app.ts", "src/routes/orders.ts"]);
+    expect(c).not.toContain("node_modules/express/index.js");
+    expect(c).not.toContain("test/app.test.ts");
+  });
+
+  test("a slow route with no stack trace gets its handler and the function it calls", async () => {
+    const ctx = await buildRepoContext(gh(), project, [], "/customers/:id/orders");
+    expect(ctx.files.map((f) => f.path)).toEqual(["src/app.ts", "src/orders/orders.ts"]);
+    expect(ctx.files[0]!.frameLines).toEqual([12]);
+  });
+
+  test("a stack that stops in middleware still gets the route's handler", async () => {
+    const ctx = await buildRepoContext(
+      gh(),
+      project,
+      [{ file: "/app/src/observability.ts", line: 2, fn: "requestMetrics", inApp: true }],
+      "/products/:id/image",
+    );
+    expect(ctx.files.map((f) => f.path)).toEqual([
+      "src/observability.ts",
+      "src/app.ts",
+      "src/catalog/images.ts",
+    ]);
+    expect(ctx.notes.join(" ")).toContain("stops before the handler for /products/:id/image");
+  });
+});

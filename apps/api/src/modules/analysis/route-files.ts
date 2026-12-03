@@ -1,0 +1,98 @@
+/**
+ * Find the code that handles a route when the file layout doesn't say (Express, Fastify, Hono,
+ * Flask, Gin...): look for the route's path as a string in likely server files, then follow
+ * the handler into the module it's imported from.
+ */
+
+const CODE = /\.(?:[cm]?[jt]sx?|py|go|rb)$/;
+const SERVER_NAME =
+  /(?:^|\/)(?:app|server|index|main|api|routes?|router|controllers?|handlers?|endpoints?|views)(?:[./]|$)/i;
+const TEST_OR_VENDOR =
+  /(?:^|\/)(?:node_modules|dist|build|\.next|vendor|__tests__|tests?|spec|fixtures)\/|\.(?:test|spec)\./;
+
+/** Files worth searching for a route, likely server files first. */
+export function routeCandidates(paths: string[], max = 25): string[] {
+  const code = paths.filter((p) => CODE.test(p) && !TEST_OR_VENDOR.test(p));
+  const score = (p: string) => (SERVER_NAME.test(p) ? 0 : 1) + p.split("/").length / 100;
+  return [...code].sort((a, b) => score(a) - score(b)).slice(0, max);
+}
+
+const ROUTE_DECL =
+  /\.(?:get|post|put|patch|delete|all|use|route)\s*\(|^\s*@\w+\.(?:route|get|post|put|patch|delete)\b/;
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A route path as it would appear in source: ":id" matches ":param", "{param}", "<param>". */
+function routePattern(segs: string[]): RegExp {
+  const body = segs
+    .map((s) =>
+      s.startsWith(":") ? "(?::[\\w$]+|\\{[\\w$]+\\}|<(?:\\w+:)?\\w+>|\\$\\{[^}]+\\})" : esc(s),
+    )
+    .join("/");
+  return new RegExp(`["'\`]/${body}/?["'\`]`);
+}
+
+/**
+ * The 1-based line where `content` declares `route`, or null. Tries the full path first, then
+ * shorter tails (for routers mounted under a prefix), never just a lone parameter.
+ */
+export function findRouteLine(
+  route: string,
+  content: string,
+): { line: number; exact: boolean } | null {
+  const segs = route.split("/").filter(Boolean);
+  const lines = content.split("\n");
+  for (let start = 0; start < segs.length; start++) {
+    const tail = segs.slice(start);
+    if (tail.every((s) => s.startsWith(":"))) break;
+    const re = routePattern(tail);
+    const i = lines.findIndex((l) => re.test(l));
+    if (i !== -1) return { line: i + 1, exact: start === 0 };
+  }
+  return null;
+}
+
+/**
+ * Relative modules whose imported names are used by the handler around `line` (the line
+ * declaring the route and the next few), resolved against `allPaths`.
+ */
+export function handlerModules(
+  path: string,
+  content: string,
+  line: number,
+  allPaths: string[],
+  window = 8,
+): string[] {
+  const after = content.split("\n").slice(line - 1, line - 1 + window);
+  // Stop at the next route declaration, so a neighbouring route's calls don't count.
+  const next = after.findIndex((l, i) => i > 0 && ROUTE_DECL.test(l));
+  const handler = (next === -1 ? after : after.slice(0, next)).join("\n");
+  const dir = path.split("/").slice(0, -1);
+  const found: string[] = [];
+  for (const m of content.matchAll(
+    /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+["'](\.{1,2}\/[^"']+)["']/g,
+  )) {
+    const names = m[1]!
+      .split(",")
+      .map((n) =>
+        n
+          .trim()
+          .split(/\s+as\s+/)
+          .pop()!
+          .trim(),
+      )
+      .filter(Boolean);
+    if (!names.some((n) => new RegExp(`\\b${esc(n)}\\b`).test(handler))) continue;
+    const parts = [...dir];
+    for (const seg of m[2]!.split("/")) {
+      if (seg === "..") parts.pop();
+      else if (seg !== ".") parts.push(seg);
+    }
+    const base = parts.join("/").replace(/\.[cm]?[jt]sx?$/, "");
+    const hit = ["ts", "tsx", "js", "mjs", "cjs", "jsx"]
+      .flatMap((ext) => [`${base}.${ext}`, `${base}/index.${ext}`])
+      .find((p) => allPaths.includes(p));
+    if (hit && !found.includes(hit)) found.push(hit);
+  }
+  return found;
+}

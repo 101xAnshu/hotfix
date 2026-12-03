@@ -4,6 +4,7 @@ import { filesForRoute, resolveRepoPath } from "@hotfix/shared/logs";
 import { protectedPathReason } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
+import { findRouteLine, handlerModules, routeCandidates } from "./route-files";
 
 export interface ContextFile {
   path: string;
@@ -113,6 +114,32 @@ function windowAround(content: string, lines: number[]) {
   return { shown: all.slice(min - 1, max).join("\n"), startLine: min, partial: true };
 }
 
+/**
+ * Files that declare `route` (searched by content, for frameworks whose file layout doesn't
+ * name routes) plus the modules their handlers call into.
+ */
+async function routeHandlerFiles(
+  read: (path: string) => Promise<string | null>,
+  route: string,
+  paths: string[],
+  skip: Set<string>,
+): Promise<Map<string, number[]>> {
+  const found = new Map<string, number[]>();
+  let best: { path: string; line: number; content: string } | null = null;
+  for (const path of routeCandidates(paths.filter((p) => !skip.has(p)))) {
+    const content = await read(path);
+    const hit = content && findRouteLine(route, content);
+    if (!hit || !content) continue;
+    if (!best || hit.exact) best = { path, line: hit.line, content };
+    if (hit.exact) break;
+  }
+  if (!best) return found;
+  found.set(best.path, [best.line]);
+  for (const module of handlerModules(best.path, best.content, best.line, paths).slice(0, 2))
+    if (!skip.has(module)) found.set(module, []);
+  return found;
+}
+
 export async function buildRepoContext(
   gh: GithubClient,
   project: Pick<Project, "repoOwner" | "repoName" | "defaultBranch" | "pathPrefix">,
@@ -138,6 +165,15 @@ export async function buildRepoContext(
     return ms;
   };
   const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
+  const readCache = new Map<string, Promise<string | null>>();
+  const readFile = (path: string) => {
+    let hit = readCache.get(path);
+    if (!hit) {
+      hit = gh.getFile(owner, repo, path, baseSha, MAX_FILE_BYTES).catch(() => null);
+      readCache.set(path, hit);
+    }
+    return hit;
+  };
   const allPaths = await gh.listFiles(owner, repo, baseSha);
   trace.push({
     kind: "check",
@@ -164,6 +200,22 @@ export async function buildRepoContext(
       : allPaths;
     for (const path of filesForRoute(route, scoped.length ? scoped : allPaths))
       byPath.set(path, []);
+    if (byPath.size === 0) {
+      const handlers = await routeHandlerFiles(
+        readFile,
+        route,
+        scoped.length ? scoped : allPaths,
+        new Set(),
+      );
+      for (const [path, lines] of handlers) byPath.set(path, lines);
+      if (handlers.size)
+        trace.push({
+          kind: "check",
+          label: `Found the handler for ${route} by searching the code`,
+          detail: [...handlers.keys()].join(", "),
+          ms: lap(),
+        });
+    }
     notes.push(
       byPath.size
         ? `No stack frame points into the repository. These files were picked because they handle the route ${route}; the failing line is unknown, so only propose edits you can tie to the error message.`
@@ -217,12 +269,36 @@ export async function buildRepoContext(
   const files: ContextFile[] = [];
   await Promise.all(
     [...byPath.entries()].map(async ([path, lines]) => {
-      const content = await gh.getFile(owner, repo, path, baseSha, MAX_FILE_BYTES);
+      const content = await readFile(path);
       if (content === null || Buffer.byteLength(content) > MAX_FILE_BYTES) return;
       files.push({ path, content, frameLines: lines, ...windowAround(content, lines) });
     }),
   );
   files.sort((a, b) => [...byPath.keys()].indexOf(a.path) - [...byPath.keys()].indexOf(b.path));
+  // The stack can stop in middleware (body parsers, auth) before the route's own code runs.
+  // Then the files shown don't declare the route: add its handler.
+  if (route && mappedStack && !files.some((f) => findRouteLine(route, f.content))) {
+    const scoped = project.pathPrefix
+      ? allPaths.filter((p) => p.startsWith(`${project.pathPrefix}/`))
+      : allPaths;
+    const handlers = await routeHandlerFiles(
+      readFile,
+      route,
+      scoped,
+      new Set(files.map((f) => f.path)),
+    );
+    for (const [path, lines] of handlers) {
+      if (files.length >= MAX_FILES + 2) break;
+      const content = await readFile(path);
+      if (content === null || Buffer.byteLength(content) > MAX_FILE_BYTES) continue;
+      files.push({ path, content, frameLines: lines, ...windowAround(content, lines) });
+      byPath.set(path, lines);
+    }
+    if (handlers.size)
+      notes.push(
+        `The stack trace stops before the handler for ${route}. ${[...handlers.keys()].join(" and ")} were added because they declare and implement that route.`,
+      );
+  }
   const suspectDiffs = files.flatMap((file) => recentChanges.get(file.path) ?? []);
   const fileMs = lap();
   for (const f of files) {
