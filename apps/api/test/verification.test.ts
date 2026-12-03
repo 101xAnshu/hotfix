@@ -658,3 +658,42 @@ test("incident titles skip the blank first line of multi-line errors", () => {
     "PrismaClientKnownRequestError: Invalid `prisma.order.create()` invocation in Unique constraint failed on the fields: (`providerEventId`)",
   );
 });
+
+test("a spike's prompt carries the errors on its route", async () => {
+  const { buildUserPrompt } = await import("../src/modules/analysis/prompt");
+  const now = new Date();
+  const text = buildUserPrompt({
+    incident: {
+      title: "5xx on /checkout went from 3% to 80%",
+      message: "spike",
+      errorType: null,
+      occurrences: 1,
+      firstSeenAt: now,
+      lastSeenAt: now,
+      environment: "production",
+      route: "/checkout",
+      culprit: null,
+    } as never,
+    project: { repoOwner: "o", repoName: "r", defaultBranch: "main", pathPrefix: "" } as never,
+    events: [],
+    context: null,
+    githubAvailable: false,
+    related: [
+      {
+        kind: "error",
+        occurrences: 40,
+        firstSeenAt: now,
+        title: "PaymentProviderError: timed out",
+        message: "Payment provider timed out after 3000ms",
+        events: [
+          {
+            stack: "PaymentProviderError: timed out\n    at charge (src/payments/client.ts:48:15)",
+          },
+        ],
+      },
+    ] as never,
+  });
+  expect(text).toContain("<related_incidents");
+  expect(text).toContain("message: Payment provider timed out after 3000ms");
+  expect(text).toContain("at charge (src/payments/client.ts:48:15)");
+});

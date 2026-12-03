@@ -1,5 +1,5 @@
 import { type Prisma, prisma } from "@hotfix/db";
-import type { Diagnosis, FileEdit, TraceStep } from "@hotfix/shared";
+import type { Diagnosis, FileEdit, StackFrame, TraceStep } from "@hotfix/shared";
 import {
   applyEdits,
   changedLines,
@@ -14,6 +14,7 @@ import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { deployLabel, findRecentDeploy } from "../deploys/deploys.service";
 import { githubForProject } from "../github/github.app";
+import { borrowedFrames, relatedIncidents } from "../incidents/related";
 import { enqueue } from "../jobs/queue";
 import { type ChatTurn, createLlmClient, type LlmClient, LlmError } from "../llm";
 import { removeFixActions } from "../notifications/notifications.service";
@@ -210,13 +211,15 @@ export async function runAnalysis(incidentId: string): Promise<void> {
       })
     : null;
   let context: RepoContext | null = null;
+  const related = await relatedIncidents(incident);
+  const ownFrames = (incident.events[0]?.frames as unknown as StackFrame[] | null) ?? [];
   if (gh) {
     try {
       const deploy = await findRecentDeploy(project.id, incident.firstSeenAt);
       context = await buildRepoContext(
         gh,
         project,
-        (incident.events[0]?.frames as never) ?? [],
+        ownFrames.length ? ownFrames : borrowedFrames(related),
         incident.route,
         deploy && { ...deploy, label: deployLabel(deploy) },
       );
@@ -244,6 +247,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         events: incident.events,
         context,
         githubAvailable: !!context,
+        related,
         failedFix: await prisma.fix.findFirst({
           where: { incidentId, outcome: "recurred" },
           orderBy: { mergedAt: "desc" },
