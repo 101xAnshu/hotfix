@@ -108,6 +108,25 @@ describe("fingerprint", () => {
     );
   });
 
+  test("multi-line errors group by what went wrong, not where the build lives", () => {
+    const prisma = (dir: string, line: number, cause: string) =>
+      `\nInvalid \`tx.shipment.create()\` invocation in\n${dir}/src/orders/orders.ts:${line}:22\n\n  16 if (parcels <= 3) return;\n→ ${line} return tx.shipment.create(\n${cause}`;
+    const closed = "Transaction API error: Transaction already closed: A query cannot be executed.";
+    const a = normalizeMessage(prisma("/srv/releases/abc123", 19, closed));
+    const b = normalizeMessage(prisma("/srv/releases/def456", 21, closed));
+    expect(a).toBe(b);
+    expect(a).toContain("Transaction already closed");
+    expect(
+      normalizeMessage(prisma("/srv/x", 19, "Unique constraint failed on the fields: (`id`)")),
+    ).not.toBe(a);
+    expect(normalizeMessage("Cannot read properties of null (reading 'country')\nmore")).toBe(
+      "Cannot read properties of null (reading <str>)",
+    );
+    expect(normalizeMessage("Failed in /home/u/app/src/x.ts:12:3 badly")).toBe(
+      "Failed in <path> badly",
+    );
+  });
+
   test("normalizeMessage strips volatile parts", () => {
     expect(normalizeMessage(`Failed to fetch "https://x.dev/a?b=1" after 3 tries`)).toBe(
       "Failed to fetch <str> after <n> tries",

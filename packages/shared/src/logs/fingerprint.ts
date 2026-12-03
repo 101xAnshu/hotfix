@@ -8,8 +8,8 @@ import { topFrame } from "./stack";
  * it embeds ids, numbers, paths, urls or quoted values.
  */
 export function normalizeMessage(message: string): string {
-  return message
-    .split("\n")[0]!
+  return messageKey(message)
+    .replace(/(?:[A-Za-z]:)?(?:\/[\w.@+-]+)+\.(?:[cm]?[jt]sx?|py|go|rb)(?::\d+){0,2}/g, "<path>")
     .replace(/https?:\/\/[^\s'"`]+/g, "<url>")
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "<email>")
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<uuid>")
@@ -21,6 +21,25 @@ export function normalizeMessage(message: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 300);
+}
+
+/** Code excerpts and file locations that some errors (Prisma) print between their lines. */
+const EXCERPT = /^\s*(?:→\s*)?\d+\s|^\s*(?:[A-Za-z]:)?\/\S+:\d+:\d+\s*$/;
+
+/**
+ * The lines that say what went wrong. Usually the first non-empty line. When that line only
+ * introduces the error ("Invalid `prisma.order.create()` invocation in"), the last line says
+ * what actually happened, so both count.
+ */
+export function messageKey(message: string): string {
+  const lines = message
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !EXCERPT.test(l));
+  const first = lines[0] ?? "";
+  const last = lines.at(-1) ?? "";
+  const introOnly = /(?:\bin|:)$/.test(first) && last !== first;
+  return introOnly ? `${first} ${last}` : first;
 }
 
 export interface FingerprintInput {
