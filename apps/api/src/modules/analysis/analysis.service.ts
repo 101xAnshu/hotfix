@@ -1,5 +1,6 @@
 import { type Prisma, prisma } from "@hotfix/db";
 import type { Diagnosis, FileEdit, StackFrame, TraceStep } from "@hotfix/shared";
+import { framesFromMessage } from "@hotfix/shared/logs";
 import {
   applyEdits,
   changedLines,
@@ -212,7 +213,11 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     : null;
   let context: RepoContext | null = null;
   const related = await relatedIncidents(incident);
-  const ownFrames = (incident.events[0]?.frames as unknown as StackFrame[] | null) ?? [];
+  const stackFrames = (incident.events[0]?.frames as unknown as StackFrame[] | null) ?? [];
+  // All frames inside a library (an ORM, a parser): the message may still name the app's line.
+  const ownFrames = stackFrames.some((f) => f.inApp)
+    ? stackFrames
+    : [...framesFromMessage(incident.events[0]?.message ?? incident.message), ...stackFrames];
   if (gh) {
     try {
       const deploy = await findRecentDeploy(project.id, incident.firstSeenAt);

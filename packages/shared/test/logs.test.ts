@@ -242,6 +242,16 @@ describe("generic normalizer", () => {
     expect(fingerprint(fromJson)).toBe(fingerprint(fromText!));
   });
 
+  test("a library-only stack still points at the app line named in the message", async () => {
+    const { framesFromMessage } = await import("../src/logs");
+    const message =
+      "\nInvalid `tx.shipment.create()` invocation in\n/srv/releases/abc/src/orders/orders.ts:19:22\n\n→ 19 return tx.shipment.create(\nTransaction already closed";
+    expect(framesFromMessage(message)).toEqual([
+      { file: "/srv/releases/abc/src/orders/orders.ts", line: 19, column: 22, inApp: true },
+    ]);
+    expect(framesFromMessage("at /app/node_modules/@prisma/client/runtime.js:12:3")).toEqual([]);
+  });
+
   test("generic events keep the HTTP status they ended with", async () => {
     const { normalizeGeneric } = await import("../src/logs");
     expect(normalizeGeneric({ message: "request entity too large", status: 413 }).status).toBe(413);

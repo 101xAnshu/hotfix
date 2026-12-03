@@ -82,6 +82,23 @@ export function parseStack(stack: string): StackFrame[] {
 }
 
 /** The frame most likely to be "your code": first in-app frame, else first frame. */
+/**
+ * Source locations written into an error's message, like Prisma's "Invalid `x()` invocation
+ * in /app/src/orders.ts:19:22". When every stack frame is inside a library, that's the only
+ * pointer to the application code.
+ */
+export function framesFromMessage(message: string): StackFrame[] {
+  const frames: StackFrame[] = [];
+  for (const m of message.matchAll(
+    /((?:[A-Za-z]:)?(?:\/[\w.@+-]+)+\.(?:[cm]?[jt]sx?|py|go|rb)):(\d+)(?::(\d+))?/g,
+  )) {
+    const file = m[1]!;
+    if (!isInApp(file)) continue;
+    frames.push({ file, line: Number(m[2]), column: m[3] ? Number(m[3]) : undefined, inApp: true });
+  }
+  return frames;
+}
+
 export function topFrame(frames: StackFrame[]): StackFrame | undefined {
   return frames.find((f) => f.inApp) ?? frames[0];
 }
