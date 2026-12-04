@@ -35,12 +35,18 @@ function CommandDialog({
   children,
   className,
   showCloseButton = false,
+  instant = true,
+  filter,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
+  /** How items match the query; cmdk's fuzzy match when left out. */
+  filter?: React.ComponentProps<typeof CommandPrimitive>["filter"]
   title?: string
   description?: string
   className?: string
   showCloseButton?: boolean
+  /** Opens with no animation: right for a palette used many times a day. */
+  instant?: boolean
 }) {
   return (
     <Dialog {...props}>
@@ -54,10 +60,10 @@ function CommandDialog({
           className
         )}
         showCloseButton={showCloseButton}
-        instant
+        instant={instant}
       >
         {/* cmdk's items need a <Command> root, or they throw on mount. */}
-        <Command>{children}</Command>
+        <Command filter={filter}>{children}</Command>
       </DialogContent>
     </Dialog>
   )

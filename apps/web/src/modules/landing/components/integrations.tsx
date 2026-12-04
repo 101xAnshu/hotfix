@@ -76,20 +76,20 @@ export function Integrations() {
         <SectionHead
           title={
             <>
-              Your server.
+              Your server,
               <br />
-              Your model. Your stack.
+              your model, your stack
             </>
           }
-          body="Connect your error sources. Choose your model. Get the result where you work."
+          body="Connect your error sources. Choose your model. Get the result where you work"
         />
         <div className="mt-14 grid gap-4 min-[960px]:grid-cols-3">
           {ROWS.map((r) => (
             <div key={r.id}>
               <div
                 id={r.id}
-                className="flex h-full flex-col rounded-xl border border-[var(--l-line)] bg-[var(--l-surface)] p-6"
-                style={{ boxShadow: "inset 0 1px 0 rgb(255 255 255 / 0.04)" }}
+                data-spotlight
+                className="flex h-full flex-col rounded-xl border border-[var(--l-line)] bg-[var(--l-surface)] p-6 transition-[opacity,border-color,box-shadow] duration-300 ease-out data-[spot=off]:opacity-40 data-[spot=on]:border-[#3eeba3]/45 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)] data-[spot=on]:shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_0_0_4px_rgb(62_235_163/0.07)]"
               >
                 <div className="flex items-baseline justify-between">
                   <p className="text-[16px] font-[450] tracking-[-0.01em]">{r.label}</p>

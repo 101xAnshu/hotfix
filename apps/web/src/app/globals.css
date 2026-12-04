@@ -143,6 +143,11 @@ html:has(.landing) body {
 html:has(.landing) {
   scrollbar-gutter: auto;
 }
+/* The docs keep the product's reserved scrollbar space, so locking scroll for the search dialog
+   never shifts the page sideways. */
+html:has(.docs) {
+  scrollbar-gutter: stable;
+}
 .landing {
   --l-bg: #0a0a0a;
   --l-surface: #111111;
@@ -250,9 +255,20 @@ html:has(.landing) {
   inherits: false;
   initial-value: 0deg;
 }
+/* The bottom of the window is faded out, so the beam only takes its time where it can be seen:
+   up the left side, over the top and down the right (about 7.5s), then it crosses the hidden
+   bottom in half a second and comes back on the left. The head of the arc sits 348deg past the
+   start angle: from -108deg it rises out of the fade on the left, and by 164deg its tail has
+   faded out on the right. 252deg is -108deg one turn on, so the loop has no seam. */
 @keyframes l-beam {
-  to {
-    --l-beam: 360deg;
+  0% {
+    --l-beam: -108deg;
+  }
+  94% {
+    --l-beam: 164deg;
+  }
+  100% {
+    --l-beam: 252deg;
   }
 }
 .landing .l-beam {
@@ -269,13 +285,175 @@ html:has(.landing) {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: l-beam 10s linear infinite;
+  animation: l-beam 8s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .landing .l-beam {
     animation: none;
     opacity: 0;
   }
+}
+
+/* Docs: the layout, type scale and spacing of nextjs.org/docs, in the landing page's palette. */
+html:has(.docs),
+html:has(.docs) body {
+  background: #0a0a0a;
+}
+.docs {
+  --l-bg: #0a0a0a;
+  background: #0a0a0a;
+}
+/* In-page jumps and keyboard focus land clear of the sticky header (and, below 1280px, the bar
+   under it), with a heading's own margin on top, as on nextjs.org. */
+html:has(.docs) {
+  scroll-padding-top: 64px;
+}
+.docs [id] {
+  scroll-margin-top: 112px;
+}
+@media (max-width: 1279px) {
+  html:has(.docs) {
+    scroll-padding-top: 118px;
+  }
+  .docs [id] {
+    scroll-margin-top: 24px;
+  }
+}
+/* Scrollbars in the docs: a thin rounded thumb on a clear track, no arrow buttons. */
+.docs .docs-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+}
+.docs .docs-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.docs .docs-scroll::-webkit-scrollbar-button {
+  display: none;
+}
+.docs .docs-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.docs .docs-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.16) padding-box;
+}
+.docs .docs-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(255 255 255 / 0.28);
+}
+/* The sidebars scroll without showing a bar, as on nextjs.org. */
+.docs :is(aside, #docs-menu) {
+  scrollbar-width: none;
+}
+.docs :is(aside, #docs-menu)::-webkit-scrollbar {
+  display: none;
+}
+.docs-prose {
+  font-size: 16px;
+  line-height: 28px;
+  color: rgb(237 237 237 / 0.9);
+}
+.docs-prose > :first-child {
+  margin-top: 0;
+}
+.docs-prose p {
+  margin: 0 0 20px;
+  text-wrap: pretty;
+}
+.docs-prose h2 {
+  margin: 48px 0 24px;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 450;
+  letter-spacing: -0.04em;
+  color: #ededed;
+  text-wrap: balance;
+}
+.docs-prose h3 {
+  margin: 32px 0 12px;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  color: #ededed;
+  text-wrap: balance;
+}
+.docs-prose :is(h2, h3) > a {
+  color: inherit;
+  text-decoration: none;
+}
+.docs-prose ul,
+.docs-prose ol {
+  margin: 20px 0;
+}
+.docs-prose ul {
+  padding-left: 20px;
+  list-style: disc;
+}
+.docs-prose ol {
+  padding-left: 26px;
+  list-style: decimal;
+}
+.docs-prose li {
+  margin: 8px 0;
+  padding-left: 8px;
+}
+.docs-prose li::marker {
+  color: #8f8f8f;
+}
+.docs-prose li > :is(ul, ol) {
+  margin: 8px 0;
+}
+.docs-prose strong {
+  font-weight: 500;
+  color: #ededed;
+}
+.docs-prose a:not(.docs-bare) {
+  color: #ededed;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: #5e5e5e;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 150ms ease;
+}
+.docs-prose a:not(.docs-bare):hover {
+  text-decoration-color: #ededed;
+}
+.docs-prose :not(pre) > code {
+  padding: 2px 3px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 5px;
+  background: #1a1a1a;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.2;
+  color: #ededed;
+  overflow-wrap: anywhere;
+}
+.docs-prose table {
+  margin: 28px 0;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.docs-prose th {
+  padding: 10px 9.6px 12.8px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  text-align: start;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 450;
+  color: #ededed;
+}
+.docs-prose td {
+  padding: 11.2px 8.4px 11.2px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  vertical-align: top;
+}
+.docs-prose td > code {
+  white-space: nowrap;
 }
 
 /* Marketing: a light page bookended by dark "ink" bands. */

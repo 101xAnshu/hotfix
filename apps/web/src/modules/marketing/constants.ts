@@ -1,5 +1,5 @@
 export const GITHUB_URL = "https://github.com/101xAnshu/hotfix";
-export const DOCS_URL = `${GITHUB_URL}#readme`;
+export const DOCS_URL = "/docs";
 export const INSTALL_CMD = "npx hotfix-cli run -- npm run dev";
 
 export const SOURCES = ["Vercel", "Sentry", "CLI", "Docker", "HTTP"] as const;

@@ -171,7 +171,8 @@ export function Chip({
 }
 
 /** A status chip: tinted fill, no border, as the product marks a stage. */
-export const STATUS: Record<"red" | "amber" | "blue" | "mint", string> = {
+export const STATUS: Record<"red" | "amber" | "blue" | "mint" | "grey", string> = {
+  grey: "bg-white/[0.06] text-[#bdbdbd]",
   red: "bg-[#ff6b6e]/[0.12] text-[#ff8f91]",
   amber: "bg-[#f2b450]/[0.12] text-[#f5c477]",
   blue: "bg-[#6aa8f8]/[0.12] text-[#94c0fa]",
@@ -187,11 +188,60 @@ export function Status({
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center rounded-md px-2 text-[12px] font-medium whitespace-nowrap",
+        "inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium whitespace-nowrap transition-colors duration-300",
         STATUS[tone],
       )}
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * A feature card: an illustration on top, cut off by the card's lower edge the way a product
+ * screenshot is cropped, then a title and a line of copy.
+ */
+export function BentoCard({
+  title,
+  body,
+  art,
+  label,
+  className,
+  onHover,
+  onLeave,
+}: {
+  title: string;
+  body: string;
+  art: React.ReactNode;
+  label?: string;
+  className?: string;
+  /** Called when a mouse comes over the card, to play its illustration. */
+  onHover?: () => void;
+  /** Called when the mouse leaves, to put the illustration back at rest. */
+  onLeave?: () => void;
+}) {
+  return (
+    <div
+      onPointerEnter={onHover && ((e) => e.pointerType === "mouse" && onHover())}
+      onPointerLeave={onLeave && ((e) => e.pointerType === "mouse" && onLeave())}
+      className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0c0c] shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]"
+    >
+      <div
+        role="img"
+        aria-label={label}
+        className={cn(
+          "pointer-events-none relative overflow-hidden select-none [mask-image:linear-gradient(to_bottom,#000_calc(100%-40px),transparent)]",
+          className,
+        )}
+      >
+        <div className="absolute inset-x-5 top-5 -bottom-px sm:inset-x-8 sm:top-8">{art}</div>
+      </div>
+      <div className="px-5 pt-5 pb-7 sm:px-8 sm:pb-8">
+        <p className="text-[17px] leading-6 font-[450] tracking-[-0.01em]">{title}</p>
+        <p className="mt-2 max-w-[440px] text-[14.5px] leading-[23px] text-pretty text-[var(--l-dim)]">
+          {body}
+        </p>
+      </div>
+    </div>
   );
 }

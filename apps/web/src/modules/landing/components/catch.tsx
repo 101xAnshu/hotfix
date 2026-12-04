@@ -165,10 +165,10 @@ export function Catch() {
               <>
                 Every error,
                 <br />
-                with its context.
+                with its context
               </>
             }
-            body="Repeated errors become one incident. Fixed bugs reopen as regressions. Every route is watched for error-rate and latency jumps."
+            body="Repeated errors become one incident. Fixed bugs reopen as regressions. Every route is watched for error-rate and latency jumps"
           />
         </div>
         <div className="min-[960px]:col-span-7">

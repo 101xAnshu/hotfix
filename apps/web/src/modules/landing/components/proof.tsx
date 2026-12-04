@@ -1,158 +1,176 @@
-import {
-  CaretDownIcon,
-  CheckCircleIcon,
-  PlayIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react/dist/ssr";
+"use client";
+
 import { cn } from "@/lib/utils";
 import { STORY } from "../story";
-import { Container, SectionHead, Status } from "./ui";
+import { Spinner, Swap, usePlay } from "./motion";
+import { BentoCard, Container, SectionHead, Status, Window } from "./ui";
 
-type Run = {
+/* One run of the regression test: three runs, each spinning then finishing, then the verdict. */
+const RUN = [500, 650, 300, 550, 300, 550] as const;
+const DONE = RUN.length; // the verdict
+
+type Side = {
   tone: "red" | "mint";
-  status: string;
-  target: React.ReactNode;
-  lines: React.ReactNode[];
-  summary: string;
-  diff?: boolean;
+  verdict: string;
+  target: string;
   title: string;
   body: string;
-  icon: React.ReactNode;
 };
 
-const RUNS: Run[] = [
+const SIDES: Side[] = [
   {
     tone: "red",
-    status: "Failing",
-    target: (
-      <>
-        {STORY.prodSha} <span className="text-[var(--l-faint)] max-sm:hidden">· production</span>
-      </>
-    ),
-    lines: [1, 2, 3].map((n) => (
-      <>
-        <span className="text-[var(--l-faint)]">run {n}/3</span>
-        <span className="text-[#ff6b6e]">✗</span>
-        <span className="text-[#d4d4d4]">TypeError</span>
-        <span className="text-[#a1a1aa] max-sm:basis-full max-sm:pl-[calc(8ch+1.5rem)]">
-          at calcTotal ({STORY.file}:18)
-        </span>
-        {n === 1 && (
-          <span className="basis-full pl-[calc(8ch+1.5rem)] text-[#8a8a8a] max-sm:hidden">
-            Reduce of empty array with no initial value
-          </span>
-        )}
-      </>
-    )),
-    summary: "3/3 failed · production error matched",
+    verdict: "Failing",
+    target: STORY.prodSha,
     title: "Fails on production's commit",
     body: "The regression test runs three times on the commit production ran. It has to fail every time, with the error production saw.",
-    icon: <XCircleIcon aria-hidden className="size-5 text-[#d4d4d4]" />,
   },
   {
     tone: "mint",
-    status: "Passing",
-    target: (
-      <>
-        hotfix/{STORY.id.toLowerCase()}{" "}
-        <span className="text-[var(--l-faint)] max-sm:hidden">· PR #{STORY.pr}</span>
-      </>
-    ),
-    lines: [1, 2, 3].map((n) => (
-      <>
-        <span className="text-[var(--l-faint)]">run {n}/3</span>
-        <span className="text-[#3eeba3]">✓</span>
-        <span className="text-[#d4d4d4]">empty cart totals to zero</span>
-        <span className="text-[#a1a1aa]">{[4, 3, 3][n - 1]}ms</span>
-      </>
-    )),
-    diff: true,
-    summary: "3/3 passed · same regression test",
+    verdict: "Passing",
+    target: `hotfix/${STORY.id.toLowerCase()}`,
     title: "Passes with the patch",
     body: "The same test passes 3/3 with the patch. Hotfix opens a PR, then waits for your CI before asking you to merge.",
-    icon: <CheckCircleIcon aria-hidden className="size-5 text-[#d4d4d4]" />,
   },
 ];
 
-/** A test run as the product shows it: the run bar on top, its output fading underneath. */
-function RunCard({ run }: { run: Run }) {
+/**
+ * Where one side's run is: 0 started, then each run spins and finishes, DONE the verdict.
+ * Every stage reads as a real state of the runner, so the card makes sense whenever it is seen.
+ */
+function RunWindow({ side, at }: { side: Side; at: number }) {
+  const red = side.tone === "red";
+  const finished = Math.min(3, Math.floor(at / 2));
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0c0c] shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">
-      <div
-        role="img"
-        aria-label={`${run.status} test run on ${run.tone === "red" ? STORY.prodSha : `PR #${STORY.pr}`}`}
-        className={cn(
-          "pointer-events-none relative h-[344px] overflow-hidden select-none",
-          run.tone === "red" ? "max-sm:h-[332px]" : "max-sm:h-[352px]",
-        )}
-      >
-        <div className="absolute inset-x-0 top-12 flex justify-center px-6">
-          <div className="flex h-12 w-full max-w-[420px] items-center gap-3 rounded-xl border border-white/[0.1] bg-[#151515] pr-1.5 pl-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_16px_40px_-16px_rgb(0_0_0/0.8)]">
-            <Status tone={run.tone}>{run.status}</Status>
-            <span className="mono flex min-w-0 items-center gap-1.5 truncate text-[13px] text-[#e4e4e4]">
-              {run.target}
-              <CaretDownIcon aria-hidden className="size-3 shrink-0 text-[var(--l-faint)]" />
-            </span>
-            <span className="ml-auto flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.12] px-3 text-[13px] text-[#e4e4e4]">
-              <PlayIcon aria-hidden weight="fill" className="size-3" />
-              Run
-            </span>
+    <Window
+      title={STORY.testFile.split("/").pop()}
+      meta={
+        <Swap
+          value={at < DONE ? "running" : "done"}
+          className="justify-items-end"
+          items={{
+            running: (
+              <Status tone="grey">
+                <Spinner className="size-2.5" /> Running
+              </Status>
+            ),
+            done: <Status tone={side.tone}>{side.verdict}</Status>,
+          }}
+        />
+      }
+      className="h-full rounded-b-none border-b-0 bg-[#101010]"
+    >
+      <div className="mono flex flex-col gap-1.5 p-5 text-[12.5px] leading-[22px] max-sm:p-4 max-sm:text-[12px]">
+        {!red && (
+          <div className="-mx-5 mb-2 flex flex-col max-sm:-mx-4">
+            {(
+              [
+                ["−", STORY.diff.minus, "bg-[#ff6b6e]/[0.07] text-[#ff8f91]"],
+                ["+", STORY.diff.plus, "bg-[#3eeba3]/[0.07] text-[#5ff0b4]"],
+              ] as const
+            ).map(([m, code, tone]) => (
+              <span key={m} className={cn("flex gap-3 px-5 whitespace-pre max-sm:px-4", tone)}>
+                <span className="shrink-0">{m}</span>
+                {code}
+              </span>
+            ))}
           </div>
+        )}
+        <p className="whitespace-nowrap text-[#e4e4e4]">
+          <span className="text-[var(--l-faint)]">$ </span>bun test --runs 3 @{side.target}
+        </p>
+        <div className="mt-2 flex flex-col gap-1">
+          {[1, 2, 3].map((n) => {
+            const start = n * 2 - 1; // 1, 3, 5: running; 2, 4, 6: finished
+            const state = at === start ? "running" : at > start ? "done" : "queued";
+            return (
+              <p key={n} className="flex items-center gap-3 whitespace-nowrap">
+                <span className="text-[var(--l-faint)]">run {n}/3</span>
+                <Swap
+                  value={state}
+                  className="w-3 justify-items-center"
+                  items={{
+                    queued: (
+                      <span className="mt-[6px] block size-2.5 rounded-full border border-dashed border-white/25" />
+                    ),
+                    running: <Spinner className="mt-[5px]" />,
+                    done: red ? (
+                      <span className="text-[#ff6b6e]">✗</span>
+                    ) : (
+                      <span className="text-[#3eeba3]">✓</span>
+                    ),
+                  }}
+                />
+                <Swap
+                  value={state}
+                  items={{
+                    queued: <span className="text-[#6b6b6b]">queued</span>,
+                    running: <span className="text-[#a1a1aa]">running</span>,
+                    done: red ? (
+                      <span className="flex gap-3">
+                        <span className="text-[#d4d4d4]">TypeError</span>
+                        <span className="text-[#a1a1aa]">at calcTotal (cart.ts:18)</span>
+                      </span>
+                    ) : (
+                      <span className="flex gap-3">
+                        <span className="text-[#d4d4d4]">empty cart totals to zero</span>
+                        <span className="text-[#a1a1aa]">{[4, 3, 3][n - 1]}ms</span>
+                      </span>
+                    ),
+                  }}
+                />
+              </p>
+            );
+          })}
         </div>
-        <ul className="mono absolute inset-x-0 top-[124px] flex flex-col gap-2 px-6 text-[13px] leading-6 max-sm:text-[12px] max-sm:leading-5 sm:px-8">
-          {run.diff && (
-            <li className="-mx-6 mb-2 flex flex-col py-1 text-[12.5px] leading-[22px] sm:-mx-8">
-              {[
-                [
-                  "−",
-                  "return items.reduce((sum, i) => sum + i.price * i.qty);",
-                  "bg-[#ff6b6e]/[0.07] text-[#ff8f91]",
-                ],
-                [
-                  "+",
-                  "return items.reduce((sum, i) => sum + i.price * i.qty, 0);",
-                  "bg-[#3eeba3]/[0.07] text-[#5ff0b4]",
-                ],
-              ].map(([m, code, tone]) => (
-                <span
-                  key={m}
-                  className={cn(
-                    "flex gap-3 overflow-hidden px-6 text-ellipsis whitespace-pre sm:px-8",
-                    tone,
-                  )}
-                >
-                  <span className="shrink-0">{m}</span>
-                  <span className="overflow-hidden text-ellipsis max-sm:hidden">{code}</span>
-                  <span className="sm:hidden">
-                    {m === "+" ? "items.reduce(add, 0)" : "items.reduce(add)"}
-                  </span>
-                </span>
-              ))}
-            </li>
-          )}
-          {run.lines.map((l, i) => (
-            <li key={i} className="flex flex-wrap gap-x-3 whitespace-nowrap">
-              {l}
-            </li>
-          ))}
-        </ul>
-        <p
-          className={cn(
-            "absolute inset-x-0 bottom-5 px-6 text-[13px] sm:px-8",
-            run.tone === "red" ? "text-[#ff8f91]" : "text-[#5ff0b4]",
-          )}
-        >
-          {run.summary}
-        </p>
+        <Swap
+          value={at < DONE ? String(finished) : "verdict"}
+          className="mt-3 whitespace-nowrap"
+          items={{
+            ...Object.fromEntries(
+              [0, 1, 2].map((f) => [
+                String(f),
+                <span key={f} className="text-[#969696]">
+                  {f}/3 runs finished
+                </span>,
+              ]),
+            ),
+            verdict: (
+              <span className={red ? "text-[#ff8f91]" : "text-[#5ff0b4]"}>
+                {red
+                  ? "3/3 failed · production error matched"
+                  : "3/3 passed · same regression test"}
+              </span>
+            ),
+          }}
+        />
+        {red && (
+          <p
+            className={cn(
+              "-mt-1 whitespace-nowrap text-[#8a8a8a] transition-opacity duration-200",
+              at >= DONE ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {STORY.error}
+          </p>
+        )}
       </div>
-      <div className="px-6 pt-2 pb-8 sm:px-8">
-        {run.icon}
-        <p className="mt-4 text-[17px] font-[450] tracking-[-0.01em]">{run.title}</p>
-        <p className="mt-2 max-w-[420px] text-[14.5px] leading-[23px] text-pretty text-[var(--l-dim)]">
-          {run.body}
-        </p>
-      </div>
-    </div>
+    </Window>
+  );
+}
+
+function RunCard({ side, label }: { side: Side; label: string }) {
+  const [at, play, stop] = usePlay(RUN);
+  return (
+    <BentoCard
+      title={side.title}
+      body={side.body}
+      label={label}
+      onHover={play}
+      onLeave={stop}
+      className="h-[320px] max-sm:h-[300px]"
+      art={<RunWindow side={side} at={at} />}
+    />
   );
 }
 
@@ -166,19 +184,22 @@ export function Proof() {
             <>
               No proof,
               <br />
-              no automatic PR.
+              no automatic PR
             </>
           }
-          body="Checked against your repo, not guessed. If Hotfix can't prove the fix, you get a handoff with what it checked, not a PR."
+          body="Checked against your repo, not guessed. If Hotfix can't prove the fix, you get a handoff with what it checked, not a PR"
         />
-        <p className="mono mt-10 mb-4 text-[13px] leading-5 text-[#a3a3a3]">
-          Same regression test · production commit → patched branch
-        </p>
-        <div className="grid gap-4 min-[960px]:grid-cols-2">
-          {RUNS.map((r) => (
-            <div key={r.status}>
-              <RunCard run={r} />
-            </div>
+        <div className="mt-14 grid gap-4 min-[960px]:grid-cols-2">
+          {SIDES.map((s, i) => (
+            <RunCard
+              key={s.tone}
+              side={s}
+              label={
+                i === 0
+                  ? `The regression test fails 3 of 3 runs on ${STORY.prodSha} with the TypeError production saw.`
+                  : `With the patch, the same test passes 3 of 3 runs on PR #${STORY.pr}.`
+              }
+            />
           ))}
         </div>
       </Container>

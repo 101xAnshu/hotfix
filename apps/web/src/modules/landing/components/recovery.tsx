@@ -1,107 +1,197 @@
-import { TelegramLogoIcon } from "@phosphor-icons/react/dist/ssr";
-import { LogoMark } from "@/components/common/logo";
+"use client";
+
+import { TelegramLogoIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { STEPS, STORY } from "../story";
+import { LiveDot, Swap, usePlay } from "./motion";
 import { MergeChat } from "./telegram-card";
-import { Container, SectionHead, type STATUS, Status, Window } from "./ui";
+import { BentoCard, Container, SectionHead, type STATUS, Status, Window } from "./ui";
 
-const at = (k: string) => STEPS.find((s) => s.key === k)!.at;
+const at = (k: string) => STEPS.find((s) => s.key === k)!.at.slice(0, 5);
 
-/* Errors per five minutes on the route from 05:00 to 07:50; the release lands in bin 21. */
-const SERIES = [
-  2, 3, 4, 3, 5, 4, 3, 4, 6, 5, 7, 6, 8, 7, 9, 8, 6, 7, 8, 6, 5, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0,
+/* Errors per five minutes on the route from 05:00; the release lands in bin 21. */
+const RED = [2, 3, 4, 3, 5, 4, 3, 4, 6, 5, 7, 6, 8, 7, 9, 8, 6, 7, 8, 6, 5, 4];
+/* Requests per five minutes in matrix cells, 05:00 to 07:50: traffic keeps climbing all morning. */
+const TRAFFIC = [
+  4, 4, 5, 4, 5, 5, 4, 5, 5, 6, 5, 6, 6, 5, 6, 6, 5, 6, 6, 5, 5, 5, 5, 5, 6, 5, 6, 6, 7, 6, 6, 7, 6,
+  7,
 ];
+const CLEAN = 12; // five-minute bins in the error-free hour
+const BINS = RED.length + CLEAN;
 const RELEASE = 21.6; // 06:48, in bins
 const MERGE = 20.2; // 06:41
-const pct = (bin: number) => `${(bin / SERIES.length) * 100}%`;
+const ROWS = 7; // cells per column in the dot matrix
+const GAP = 3; // px between cells
+/* Where a bin starts across the matrix, gaps included, centred in the gap before it. */
+const pct = (bin: number) => `calc((100% + ${GAP}px) * ${bin / BINS} - ${GAP / 2}px)`;
 
-const ROWS: { at: string; tone: keyof typeof STATUS; status: string; detail: string }[] = [
-  {
-    at: at("recovered"),
-    tone: "mint",
-    status: "Recovered",
-    detail: `${STORY.watchMin} min, no errors`,
-  },
-  {
-    at: "06:48:10",
-    tone: "blue",
-    status: "Released",
-    detail: `${STORY.releaseSha} contains #${STORY.pr}`,
-  },
-  { at: at("merged"), tone: "blue", status: "Merged", detail: `PR #${STORY.pr} from Telegram` },
-  {
-    at: at("caught"),
-    tone: "red",
-    status: "Failing",
-    detail: `5xx at ${STORY.rateAfter}, ${STORY.events} errors`,
-  },
-];
+/*
+ * The route watch's own steps on hover, each one landing with the row it explains: the merge,
+ * the release, the clean five-minute bins lighting up one after another, then recovered.
+ */
+const S = { merged: 4, release: 7, recovered: 21 } as const;
+const WATCH = [250, 350, 120, ...Array<number>(CLEAN - 1).fill(55), 180];
+const watchAt = (w: number) =>
+  w === 0 ? S.merged - 1 : w === 1 ? S.merged : w <= CLEAN + 2 ? S.release + w - 2 : S.recovered;
 
-function Watch() {
+/* The chat's own steps, from the verified fix to "Recovered". */
+const CHAT_PLAY = [450, 160, 600, 700, 700, 700];
+
+function Watch({ s }: { s: number }) {
+  const clean = Math.min(Math.max(s - S.release, 0), CLEAN);
+  const released = s >= S.release;
+  const recovered = s >= S.recovered;
+  const rows: {
+    on: boolean;
+    at: string;
+    tone: keyof typeof STATUS;
+    status: string;
+    detail: string;
+  }[] = [
+    {
+      on: s >= S.merged,
+      at: at("merged"),
+      tone: "blue",
+      status: "Merged",
+      detail: `PR #${STORY.pr} from Telegram`,
+    },
+    {
+      on: released,
+      at: "06:48",
+      tone: "blue",
+      status: "Released",
+      detail: `${STORY.releaseSha} contains #${STORY.pr}`,
+    },
+    {
+      on: recovered,
+      at: at("recovered"),
+      tone: "mint",
+      status: "Recovered",
+      detail: `${STORY.watchMin} min, no errors`,
+    },
+  ];
   return (
-    <Window title={STORY.route} meta="route watch" className="h-full">
-      <div className="px-5 pt-5">
+    <Window
+      title={STORY.route}
+      meta="route watch"
+      className="h-full rounded-b-none border-b-0 bg-[#101010]"
+    >
+      <div className="px-5 pt-5 max-sm:px-4">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[24px] leading-none font-[450] tracking-[-0.02em]">No errors</p>
-            <p className="mt-2 text-[12.5px] text-[var(--l-dim)]">
-              {STORY.watchMin} min on {STORY.releaseSha} · {STORY.requests} requests
-            </p>
+          <div className="min-w-0">
+            <Swap
+              value={released ? "clean" : "failing"}
+              className="text-[24px] leading-none font-[450] tracking-[-0.02em]"
+              items={{
+                failing: <span className="text-[#ff8f91]">5xx at {STORY.rateAfter}</span>,
+                clean: "No errors",
+              }}
+            />
+            <Swap
+              value={recovered ? "recovered" : released ? "watching" : "failing"}
+              className="mt-2 grid text-[12.5px] whitespace-nowrap text-[var(--l-dim)] tabular-nums"
+              items={{
+                failing: `${STORY.events} errors since ${at("caught")}`,
+                watching: `${clean * 5} of ${STORY.watchMin} min on ${STORY.releaseSha}`,
+                recovered: `${STORY.watchMin} min on ${STORY.releaseSha} · ${STORY.requests} requests`,
+              }}
+            />
           </div>
-          <Status tone="mint">Recovered</Status>
+          <Swap
+            value={recovered ? "recovered" : released ? "watching" : "failing"}
+            className="shrink-0 justify-items-end"
+            items={{
+              failing: <Status tone="red">Failing</Status>,
+              watching: (
+                <Status tone="blue">
+                  <LiveDot /> Watching
+                </Status>
+              ),
+              recovered: <Status tone="mint">Recovered</Status>,
+            }}
+          />
         </div>
         <div
           aria-hidden
-          className="mono mt-5 flex flex-col gap-1 text-[12px] leading-[18px] sm:hidden"
+          className="mono relative mt-6 h-4 text-[12px] leading-4 whitespace-nowrap max-sm:text-[10.5px]"
         >
-          <span className="flex items-center gap-2 text-[#b0b0b0]">
-            <span className="h-3 border-l border-dashed border-[#b0b0b0]" /> Merged 06:41
-          </span>
-          <span className="flex items-center gap-2 text-[#b0b0b0]">
-            <span className="h-3 w-px bg-[#b0b0b0]" /> Released 06:48
-          </span>
-        </div>
-        <div aria-hidden className="mono relative mt-6 h-4 text-[12px] leading-4 max-sm:hidden">
           <span className="absolute left-0 text-[var(--l-faint)] max-sm:hidden">
-            Errors / 5 min
+            Requests / 5 min
           </span>
           <span
-            className="absolute -translate-x-full pr-1.5 text-[var(--l-dim)] max-sm:hidden"
+            className={cn(
+              "absolute -translate-x-full pr-1.5 text-[var(--l-dim)] transition-opacity duration-300",
+              s >= S.merged ? "opacity-100" : "opacity-0",
+            )}
             style={{ left: pct(MERGE) }}
           >
-            Merged 06:41
+            Merged {at("merged")}
           </span>
           <span
-            className="absolute pl-1.5 text-[#d4d4d4] max-sm:hidden"
+            className={cn(
+              "absolute pl-1.5 text-[#d4d4d4] transition-opacity duration-300",
+              released ? "opacity-100" : "opacity-0",
+            )}
             style={{ left: pct(RELEASE) }}
           >
             Released 06:48
           </span>
         </div>
-        <div aria-hidden className="relative mt-2 h-[72px]">
-          <div className="absolute inset-0 flex items-end gap-[3px]">
-            {SERIES.map((v, i) => (
-              <span
-                key={i}
-                className={cn(
-                  "flex-1 rounded-[1px]",
-                  v ? (v >= 8 ? "bg-[#ff6b6e]/85" : "bg-[#ff6b6e]/50") : "h-[2px] bg-[#3eeba3]",
-                )}
-                style={v ? { height: `${(v / 9) * 100}%` } : undefined}
-              />
-            ))}
+        {/* A dot matrix, as the dashboard draws traffic: one column per five minutes. */}
+        <div aria-hidden className="relative mt-2">
+          <div
+            className="grid gap-[3px]"
+            style={{ gridTemplateColumns: `repeat(${BINS}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: BINS }, (_, i) => {
+              const v = RED[i];
+              // Before the release: successful requests, then the failed ones stacked on top.
+              // After it: the same traffic, every request clean, lit as the watch reaches it.
+              const total = TRAFFIC[i] ?? 0;
+              const failed = v === undefined ? 0 : Math.max(1, Math.round(v / 3));
+              const lit = v === undefined && i - RED.length < clean;
+              return (
+                <div key={i} className="flex flex-col-reverse gap-[3px]">
+                  {Array.from({ length: ROWS }, (_, k) => (
+                    <span
+                      key={k}
+                      className={cn(
+                        "aspect-square rounded-[1.5px] transition-colors duration-150 ease-out",
+                        k >= total
+                          ? "bg-white/[0.04]"
+                          : v === undefined
+                            ? lit
+                              ? "bg-[#3eeba3]/60"
+                              : "bg-white/[0.04]"
+                            : k >= total - failed
+                              ? v >= 8
+                                ? "bg-[#ff6b6e]"
+                                : "bg-[#ff6b6e]/70"
+                              : "bg-white/[0.16]",
+                      )}
+                      style={lit && k < total ? { transitionDelay: `${k * 18}ms` } : undefined}
+                    />
+                  ))}
+                </div>
+              );
+            })}
           </div>
           <span
-            className="absolute -top-1 bottom-0 border-l border-dashed border-white/30"
+            className={cn(
+              "absolute -top-1.5 -bottom-1 border-l border-dashed border-white/35 transition-opacity duration-300",
+              s >= S.merged ? "opacity-100" : "opacity-0",
+            )}
             style={{ left: pct(MERGE) }}
           />
           <span
-            className="absolute -top-1 bottom-0 w-px bg-white/70"
+            className={cn(
+              "absolute -top-1.5 -bottom-1 w-px bg-white/70 transition-opacity duration-300",
+              released ? "opacity-100" : "opacity-0",
+            )}
             style={{ left: pct(RELEASE) }}
           />
         </div>
-        <div className="mono relative mt-2 h-4 text-[12px] leading-4 text-[#969696]">
+        <div className="mono relative mt-2 h-4 text-[12px] leading-4 text-[#969696] max-sm:text-[11px]">
           {(
             [
               ["05:00", 0],
@@ -111,26 +201,32 @@ function Watch() {
           ).map(([t, bin]) => (
             <span
               key={t}
-              className="absolute first:translate-x-0 -translate-x-1/2"
+              className={cn("absolute", bin > 0 && "-translate-x-1/2")}
               style={{ left: pct(bin) }}
             >
               {t}
             </span>
           ))}
-          <span className="absolute right-0">07:50</span>
+          <span className="absolute right-0 max-sm:hidden">07:50</span>
         </div>
       </div>
       <ul className="mt-5 border-t border-white/[0.06]">
-        {ROWS.map((r) => (
+        {/* Newest first, like a feed: each row pops into its place as its event happens. */}
+        {[...rows].reverse().map((r) => (
           <li
             key={r.status}
-            className="grid min-h-11 grid-cols-[64px_92px_minmax(0,1fr)] py-2 max-sm:min-h-14 max-sm:grid-cols-[44px_88px_minmax(0,1fr)] items-center gap-3 border-b border-white/[0.05] px-5 last:border-b-0"
+            className={cn(
+              "grid h-10 grid-cols-[48px_88px_minmax(0,1fr)] items-center gap-3 border-b border-white/[0.05] px-5 transition-[opacity,translate,scale] ease-[cubic-bezier(0.23,1,0.32,1)] last:border-b-0 max-sm:grid-cols-[40px_84px_minmax(0,1fr)] max-sm:px-4",
+              r.on
+                ? "translate-y-0 scale-100 opacity-100 duration-300"
+                : "-translate-y-1 scale-[0.98] opacity-0 duration-150",
+            )}
           >
-            <span className="mono text-[12px] text-[#969696] tabular-nums">{r.at.slice(0, 5)}</span>
+            <span className="mono text-[12px] text-[#969696] tabular-nums">{r.at}</span>
             <span>
               <Status tone={r.tone}>{r.status}</Status>
             </span>
-            <span className="text-[13px] leading-[18px] text-[#cfcfcf] max-sm:text-[12px] sm:truncate">
+            <span className="truncate text-[13px] text-[#cfcfcf] max-sm:text-[12px]">
               {r.detail}
             </span>
           </li>
@@ -141,45 +237,47 @@ function Watch() {
 }
 
 export function Recovery() {
+  const [chat, playChat, stopChat] = usePlay(CHAT_PLAY);
+  const [watch, playWatch, stopWatch] = usePlay(WATCH);
   return (
     <section id="recovery" className="l-rule py-24 max-sm:py-20">
       <Container>
         <SectionHead
-          title="Merged isn't recovered."
-          body="Merge from Telegram or Slack. Hotfix waits for the release, then watches the route for an error-free hour before it calls the incident recovered."
+          title="Merged isn't recovered"
+          body="Your merge starts the last check. Hotfix follows the fix into production and only closes the incident once the route stays clean"
         />
-        <div className="mt-14">
-          <div
-            role="img"
-            aria-label={`Merging ${STORY.id} from Telegram, then the route watch for ${STORY.route}: errors until the merge at 06:41 and the release of ${STORY.releaseSha} at 06:48, then no errors for ${STORY.watchMin} minutes until it is marked recovered at 07:48.`}
-            className="relative grid items-stretch gap-10 min-[960px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] min-[960px]:gap-20"
-          >
-            <Window
-              title={
-                <span className="flex items-center gap-1.5">
-                  <TelegramLogoIcon aria-hidden weight="fill" className="size-3.5" />
-                  Hotfix bot
-                </span>
-              }
-              meta="Telegram"
-              className="h-full"
-            >
-              <MergeChat className="p-5" />
-            </Window>
-            <span
-              aria-hidden
-              className="absolute top-1/2 left-[calc(100%*1/2.2)] hidden h-px w-20 -translate-x-1/2 bg-white/[0.13] min-[960px]:block"
-            />
-            <span
-              aria-hidden
-              className="absolute top-1/2 left-[calc(100%*1/2.2)] hidden size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-[10px] border border-white/[0.1] bg-[#121212] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] min-[960px]:flex"
-            >
-              <LogoMark className="size-4" />
-            </span>
-            <div className="pointer-events-none select-none">
-              <Watch />
-            </div>
-          </div>
+        <div className="mt-14 grid gap-4 min-[960px]:grid-cols-2">
+          <BentoCard
+            title="Merge from Telegram or Slack"
+            body="The verified fix arrives with its proof. Tap Merge and Hotfix merges the PR, then tells you when the route is clean."
+            label={`Telegram: ${STORY.id}, a verified fix, is merged with one tap. Hotfix replies that it is watching ${STORY.route}, then that it recovered.`}
+            className="h-[450px] max-sm:h-[500px]"
+            onHover={playChat}
+            onLeave={stopChat}
+            art={
+              <Window
+                title={
+                  <span className="flex items-center gap-1.5">
+                    <TelegramLogoIcon aria-hidden weight="fill" className="size-3.5" />
+                    Hotfix bot
+                  </span>
+                }
+                meta="Telegram"
+                className="h-full rounded-b-none border-b-0 bg-[#101010]"
+              >
+                <MergeChat stage={chat} className="p-5 max-sm:p-4" />
+              </Window>
+            }
+          />
+          <BentoCard
+            title="Recovered means a clean hour"
+            body="Hotfix waits for the release that contains the fix, then watches the route. Only an hour without errors closes the incident."
+            label={`Route watch for ${STORY.route}: errors until the merge at 06:41 and the release of ${STORY.releaseSha} at 06:48, then no errors for ${STORY.watchMin} minutes.`}
+            className="h-[450px] max-sm:h-[450px]"
+            onHover={playWatch}
+            onLeave={stopWatch}
+            art={<Watch s={watchAt(watch)} />}
+          />
         </div>
       </Container>
     </section>

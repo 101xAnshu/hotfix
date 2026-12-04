@@ -6,7 +6,8 @@ import {
   GitPullRequestIcon,
   PaperPlaneTiltIcon,
 } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { InlineArrow } from "@/components/common/inline-arrow";
 import { LogoMark } from "@/components/common/logo";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +16,7 @@ interface Scenario {
   source: string;
   env: string;
   stack: string;
-  steps: { label: string; detail: string; at: string }[];
+  steps: { label: string; detail: ReactNode; at: string }[];
   file: string;
   minus: string;
   plus: string[];
@@ -74,7 +75,15 @@ const SCENARIOS: Scenario[] = [
     total = row["amount"] * rate
 KeyError: 'amount'`,
     steps: [
-      { label: "Caught", detail: "piped from docker logs → HF-04F", at: "0.1s" },
+      {
+        label: "Caught",
+        detail: (
+          <>
+            piped from docker logs <InlineArrow /> HF-04F
+          </>
+        ),
+        at: "0.1s",
+      },
       { label: "Read the code", detail: "report.py + schema.sql", at: "3.2s" },
       { label: "Root cause", detail: "column renamed to amount_cents · 91%", at: "15.0s" },
       { label: "Patch validated", detail: "1 edit applies cleanly on main", at: "15.6s" },

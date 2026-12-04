@@ -1,4 +1,5 @@
 import { MARK } from "@/components/common/logo";
+import { cn } from "@/lib/utils";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
 import { Beams } from "./beams";
 import { Container } from "./ui";
@@ -26,7 +27,7 @@ const COLS = [
     title: "Resources",
     links: [
       ["Docs", DOCS_URL],
-      ["Quickstart", `${GITHUB_URL}#quick-start`],
+      ["Quick start", `${DOCS_URL}/quick-start`],
       ["Report an issue", `${GITHUB_URL}/issues`],
     ],
   },
@@ -59,10 +60,20 @@ function EmbossedMark() {
   );
 }
 
-export function Footer() {
+/**
+ * `base` prefixes the in-page links, so a footer on another page leads back to the landing.
+ * `bare` keeps only the link columns, for pages like the docs where the wordmark and the dawn
+ * would be too much.
+ */
+export function Footer({ base = "", bare = false }: { base?: string; bare?: boolean }) {
   return (
-    <footer className="relative overflow-hidden">
-      <Container className="relative z-[1] grid grid-cols-2 gap-x-6 gap-y-10 pt-16 sm:grid-cols-4">
+    <footer className={cn("relative overflow-hidden", !bare && "l-rule")}>
+      <Container
+        className={cn(
+          "relative z-[1] grid grid-cols-2 gap-x-6 gap-y-10 pt-16 sm:grid-cols-4",
+          bare && "pb-16",
+        )}
+      >
         {COLS.map((c) => (
           <div key={c.title}>
             <p className="inline-block text-[14px] leading-5 text-[#b8b8b8]">
@@ -76,7 +87,7 @@ export function Footer() {
               {c.links.map(([label, href]) => (
                 <li key={label}>
                   <a
-                    href={href}
+                    href={href!.startsWith("#") ? base + href : href}
                     {...(href!.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
                     className="text-[14px] leading-6 text-[#969696] transition-colors duration-150 hover:text-[var(--l-text)]"
                   >
@@ -89,41 +100,40 @@ export function Footer() {
         ))}
       </Container>
 
-      <div className="relative mt-24">
-        <Container className="relative z-[1]">
-          <span className="sr-only">Hotfix</span>
-          {/* Mark plus wordmark fill the container exactly: the pair is 3.61em wide. */}
-          <div aria-hidden className="relative [container-type:inline-size]">
-            <div
-              className="flex items-end gap-[0.1em] leading-[0.78] select-none"
-              style={{ fontSize: "calc(100cqi / 3.61)" }}
-            >
-              <EmbossedMark />
-              <p className="l-emboss font-bold tracking-[-0.04em]" data-text="Hotfix">
-                <span>Hotfix</span>
-              </p>
+      {!bare && (
+        <div className="relative mt-24">
+          <Container className="relative z-[1]">
+            <span className="sr-only">Hotfix</span>
+            {/* Mark plus wordmark fill the container exactly: the pair is 3.61em wide. */}
+            <div aria-hidden className="relative translate-y-2 [container-type:inline-size]">
+              <div
+                className="flex items-end gap-[0.1em] leading-[0.78] select-none"
+                style={{ fontSize: "calc(100cqi / 3.61)" }}
+              >
+                <EmbossedMark />
+                <p className="l-emboss font-bold tracking-[-0.04em]" data-text="Hotfix">
+                  <span>Hotfix</span>
+                </p>
+              </div>
             </div>
+          </Container>
+          {/* Dawn: the hero's light again, rising off the bottom of the page. One still frame. */}
+          <div
+            className="relative z-0 mt-[60px] h-[200px]"
+            style={{ background: "linear-gradient(#0a0a0a, #0e4430 70%, #147350)" }}
+          >
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent,rgb(62_235_163/0.12))]"
+            />
+            <Beams variant="dawn" still />
+            <div
+              aria-hidden
+              className="absolute inset-x-0 top-0 h-[120px] bg-[linear-gradient(#0a0a0a,transparent)]"
+            />
           </div>
-        </Container>
-        <Container className="mono relative z-[1] mt-14 flex items-center justify-between text-[13px] text-[#8a8a8f]">
-          <span>© 2026 Hotfix · MIT licensed</span>
-        </Container>
-        {/* Dawn: the hero's light again, rising off the bottom of the page. One still frame. */}
-        <div
-          className="relative z-0 -mt-4 h-[200px]"
-          style={{ background: "linear-gradient(#0a0a0a, #0e4430 70%, #147350)" }}
-        >
-          <div
-            aria-hidden
-            className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent,rgb(62_235_163/0.12))]"
-          />
-          <Beams variant="dawn" still />
-          <div
-            aria-hidden
-            className="absolute inset-x-0 top-0 h-[120px] bg-[linear-gradient(#0a0a0a,transparent)]"
-          />
         </div>
-      </div>
+      )}
     </footer>
   );
 }

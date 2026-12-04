@@ -1,9 +1,11 @@
 import {
+  BracketsCurlyIcon,
   CheckCircleIcon,
   CheckIcon,
   GitMergeIcon,
   GitPullRequestIcon,
 } from "@phosphor-icons/react/dist/ssr";
+import { InlineArrow } from "@/components/common/inline-arrow";
 import { LogoMark } from "@/components/common/logo";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/modules/marketing/components/brand-logo";
@@ -63,9 +65,9 @@ function ErrorLog() {
 
 function Sources() {
   const items = [
-    { name: "Vercel", logo: "vercel" as const, on: true },
-    { name: "Sentry", logo: "sentry" as const, on: true },
-    { name: "Docker", logo: "docker" as const, on: false },
+    { name: "Vercel", logo: "vercel" as const },
+    { name: "Sentry", logo: "sentry" as const },
+    { name: "HTTP", logo: null },
   ];
   return (
     <div data-node="sources" className={cn(PANEL, "p-5")}>
@@ -76,9 +78,13 @@ function Sources() {
             key={s.name}
             className="inline-flex h-8 items-center gap-2 rounded-md bg-white/[0.04] px-2.5 text-[13px]"
           >
-            <BrandLogo name={s.logo} className="size-3.5 brightness-0 invert-[0.85]" />
+            {s.logo ? (
+              <BrandLogo name={s.logo} className="size-3.5 brightness-0 invert-[0.85]" />
+            ) : (
+              <BracketsCurlyIcon aria-hidden className="size-3.5 text-[#d9d9d9]" />
+            )}
             {s.name}
-            <span className={cn("size-1.5 rounded-full", s.on ? "bg-[#3eeba3]" : "bg-[#4a4a4a]")} />
+            <span className="size-1.5 rounded-full bg-[#3eeba3]" />
           </span>
         ))}
       </div>
@@ -149,7 +155,7 @@ function PullRequest() {
       </div>
       <p className="mono mt-1.5 pl-6 text-[12px] text-[#969696]">
         <span className="text-[#3eeba3]">+1</span> <span className="text-[#ff8f91]">−1</span> ·
-        hotfix/{STORY.id.toLowerCase()} → main
+        hotfix/{STORY.id.toLowerCase()} <InlineArrow /> main
       </p>
       <div className="mt-4 flex gap-4 border-y border-white/[0.06] py-3 text-[12.5px] text-[var(--l-dim)]">
         {["Reproduced", "Tests", "CI"].map((c) => (
@@ -167,8 +173,17 @@ function PullRequest() {
   );
 }
 
-/* Errors per ten minutes on the route, before and after the release. */
-const SPARK = [3, 5, 4, 6, 8, 7, 9, 6, 8, 7, 5, 0, 0, 0, 0, 0, 0];
+/*
+ * The route's requests per five minutes, drawn as the Recovery section's dot matrix: grey cells
+ * for requests that worked, red for the ones that failed, then the twelve clean bins of the
+ * hour after the release in mint.
+ */
+const LOAD = [3, 3, 3, 3, 4, 3, 4, 4, 3, 4, 4, 4, 3, 4, 4, 4, 3, 4, 4, 3, 4, 4, 4, 3, 4, 4, 4, 4];
+const FAILED = [1, 1, 2, 1, 1, 2, 2, 1, 2, 2, 3, 2, 2, 3, 2, 2];
+const DOT_ROWS = 4;
+const DOT_GAP = 3; // px between cells
+/* Where the release lands: centred in the gap before the first clean bin. */
+const RELEASED_AT = `calc((100% + ${DOT_GAP}px) * ${FAILED.length / LOAD.length} - ${DOT_GAP / 2}px)`;
 
 function Recovered() {
   return (
@@ -178,14 +193,40 @@ function Recovered() {
       <p className="mt-2 text-[13px] text-[#969696]">
         {STORY.watchMin} min on {STORY.releaseSha} · {STORY.requests} requests
       </p>
-      <div aria-hidden className="mt-4 flex h-10 items-end gap-[3px]">
-        {SPARK.map((v, i) => (
-          <span
-            key={i}
-            className={cn("flex-1 rounded-[1.5px]", v ? "bg-[#ff6b6e]/60" : "h-[2px] bg-[#3eeba3]")}
-            style={v ? { height: `${(v / 9) * 100}%` } : undefined}
-          />
-        ))}
+      <div aria-hidden className="relative mt-4">
+        <div
+          className="grid gap-[3px]"
+          style={{ gridTemplateColumns: `repeat(${LOAD.length}, minmax(0, 1fr))` }}
+        >
+          {LOAD.map((total, i) => {
+            const failed = FAILED[i];
+            return (
+              <div key={i} className="flex flex-col-reverse gap-[3px]">
+                {Array.from({ length: DOT_ROWS }, (_, k) => (
+                  <span
+                    key={k}
+                    className={cn(
+                      "aspect-square rounded-[1.5px]",
+                      k >= total
+                        ? "bg-white/[0.04]"
+                        : failed === undefined
+                          ? "bg-[#3eeba3]/60"
+                          : k >= total - failed
+                            ? failed >= 3
+                              ? "bg-[#ff6b6e]"
+                              : "bg-[#ff6b6e]/70"
+                            : "bg-white/[0.16]",
+                    )}
+                  />
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <span
+          className="absolute -top-1.5 -bottom-1 w-px bg-white/70"
+          style={{ left: RELEASED_AT }}
+        />
       </div>
     </div>
   );
@@ -196,8 +237,8 @@ export function Pipeline() {
     <section id="how-it-works" className="l-rule py-24 max-sm:py-16">
       <Container>
         <SectionHead
-          title="From first error to recovered."
-          body="Follow one verified fix from the first error at 3am to recovery by morning. You approve the merge."
+          title="From first error to recovered"
+          body="Follow one verified fix from the first error at 3am to recovery by morning. You approve the merge"
         />
         <div className="mt-14">
           <div

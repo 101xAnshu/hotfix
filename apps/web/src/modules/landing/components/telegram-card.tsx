@@ -1,21 +1,21 @@
-"use client";
-
-import { useState } from "react";
 import { LogoMark } from "@/components/common/logo";
 import { cn } from "@/lib/utils";
 import { STEPS, STORY } from "../story";
 
 const at = (k: string) => STEPS.find((s) => s.key === k)!.at.slice(0, 5);
 
-function Avatar({ hidden }: { hidden?: boolean }) {
+const EASE = "ease-[cubic-bezier(0.23,1,0.32,1)]";
+
+/** The bot's avatar beside a bubble. It fades rather than jumps as the newest bubble changes. */
+function Avatar({ on }: { on: boolean }) {
   return (
     <span
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full bg-[#161616] ring-1 ring-white/10",
-        hidden && "invisible",
+        "flex size-7 shrink-0 items-center justify-center rounded-full bg-[#161616] ring-1 ring-white/10 transition-opacity duration-200",
+        on ? "opacity-100" : "opacity-0",
       )}
     >
-      <LogoMark className="size-3.5" />
+      <LogoMark className="size-3" />
     </span>
   );
 }
@@ -24,40 +24,106 @@ function Avatar({ hidden }: { hidden?: boolean }) {
 export function Bubble({
   children,
   time,
-  last,
+  avatar,
   name,
 }: {
   children: React.ReactNode;
-  time: string;
-  last?: boolean;
+  time?: string;
+  avatar?: boolean;
   name?: boolean;
 }) {
   return (
     <div className="flex items-end gap-2.5">
-      <Avatar hidden={!last} />
+      <Avatar on={!!avatar} />
       <div
         className={cn(
-          "min-w-0 rounded-2xl bg-[#1c1c1c] px-3.5 pt-2.5 pb-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]",
-          last && "rounded-bl-[6px]",
+          "min-w-0 rounded-2xl bg-[#1c1c1c] px-3.5 pt-2.5 pb-2 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-[border-radius] duration-200",
+          avatar && "rounded-bl-[6px]",
         )}
       >
         {name && <p className="mb-1 text-[13px] font-medium text-[#5ff0b4]">Hotfix</p>}
         {children}
-        <p className="mono mt-1 text-right text-[10.5px] text-[var(--l-faint)]">{time}</p>
+        {time && <p className="mono mt-1 text-right text-[10.5px] text-[var(--l-faint)]">{time}</p>}
       </div>
     </div>
   );
 }
 
-/**
- * The bot's chat: the verified fix with a real inline keyboard (Merge and Dismiss), then what
- * Hotfix says after the merge. Tapping Merge works.
- */
-export function MergeChat({ className }: { className?: string }) {
-  const [choice, setChoice] = useState<"merge" | "dismiss" | null>("merge");
+/** Three dots while the bot is writing. */
+function Typing() {
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <Bubble time={at("pr")} name>
+    <Bubble avatar>
+      <span className="flex h-[19px] items-center gap-1 pb-1">
+        {[0, 160, 320].map((d) => (
+          <span
+            key={d}
+            className="size-1.5 animate-pulse rounded-full bg-[#8a8a8a]"
+            style={{ animationDelay: `${d}ms`, animationDuration: "900ms" }}
+          />
+        ))}
+      </span>
+    </Bubble>
+  );
+}
+
+/**
+ * A place in the chat for one message. Its space is always kept, so nothing below it moves:
+ * the message fades up into it, and the typing dots sit in it while the bot writes.
+ */
+function Slot({
+  show,
+  typing,
+  children,
+  className,
+}: {
+  show: boolean;
+  typing?: boolean;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("relative", className)}>
+      <div
+        className={cn(
+          "transition-[opacity,translate]",
+          EASE,
+          show ? "translate-y-0 opacity-100 duration-300" : "translate-y-1 opacity-0 duration-150",
+        )}
+      >
+        {children}
+      </div>
+      <div
+        aria-hidden
+        className={cn(
+          "absolute top-0 left-0 transition-opacity duration-150",
+          typing ? "opacity-100" : "opacity-0",
+        )}
+      >
+        <Typing />
+      </div>
+    </div>
+  );
+}
+
+/** Stages of the chat, in the order they happen. The last one is the chat at rest. */
+export const CHAT = {
+  press: 1,
+  merged: 2,
+  typing: 3,
+  watching: 4,
+  typing2: 5,
+  recovered: 6,
+} as const;
+
+/**
+ * The bot's chat: the verified fix, Merge tapped, then Hotfix saying it is watching and, later,
+ * that the route recovered. `stage` replays it; at rest (CHAT.recovered) the whole chat shows.
+ */
+export function MergeChat({ stage, className }: { stage: number; className?: string }) {
+  const merged = stage >= CHAT.merged;
+  return (
+    <div className={cn("flex flex-col", className)}>
+      <Bubble time={at("pr")} name avatar={stage < CHAT.typing}>
         <p className="text-[13.5px] leading-5 font-medium">{STORY.id} · Verified fix ready</p>
         <p className="mt-1 text-[13px] leading-[19px] text-pretty text-[#bdbdbd]">{STORY.cause}</p>
         <p className="mono mt-2 text-[11.5px] text-[var(--l-dim)]">
@@ -65,40 +131,51 @@ export function MergeChat({ className }: { className?: string }) {
           <span className="text-[#ff8f91]">−1</span> · CI passed
         </p>
       </Bubble>
-      <div className="ml-[42px] grid grid-cols-2 gap-1">
-        <button
-          type="button"
-          onClick={() => setChoice("merge")}
+      <div className="mt-1.5 ml-[38px] grid grid-cols-2 gap-1">
+        <span
           className={cn(
-            "l-press h-9 rounded-lg text-[13px] font-medium transition-colors duration-150",
-            choice === "merge"
-              ? "bg-[#3eeba3]/15 text-[#5ff0b4]"
-              : "bg-[#ededed] text-[#0a0a0a] hover:bg-white",
+            "relative h-9 overflow-hidden rounded-lg text-[13px] font-medium transition-transform duration-150",
+            EASE,
+            stage === CHAT.press && "scale-[0.97]",
           )}
         >
-          {choice === "merge" ? "✓ Merged" : "Merge"}
-        </button>
-        <button
-          type="button"
-          onClick={() => setChoice(choice === "dismiss" ? null : "dismiss")}
-          className="l-press h-9 rounded-lg bg-white/[0.07] text-[13px] text-[#d4d4d4] transition-colors duration-150 hover:bg-white/[0.1]"
-        >
-          {choice === "dismiss" ? "Dismissed" : "Dismiss"}
-        </button>
+          {/* Two faces, crossfaded with a little blur so they read as one button changing. */}
+          <span
+            className={cn(
+              "absolute inset-0 flex items-center justify-center bg-[#ededed] text-[#0a0a0a] transition-[opacity,filter] duration-200",
+              merged ? "opacity-0 blur-[2px]" : "opacity-100 blur-0",
+            )}
+          >
+            Merge
+          </span>
+          <span
+            className={cn(
+              "absolute inset-0 flex items-center justify-center bg-[#173a2c] text-[#5ff0b4] transition-[opacity,filter] duration-200",
+              merged ? "opacity-100 blur-0" : "opacity-0 blur-[2px]",
+            )}
+          >
+            ✓ Merged
+          </span>
+        </span>
+        <span className="flex h-9 items-center justify-center rounded-lg bg-white/[0.07] text-[13px] text-[#d4d4d4]">
+          Dismiss
+        </span>
       </div>
-      <div className="mt-3 flex flex-col gap-1.5">
-        <Bubble time={at("merged")}>
+      <Slot show={stage >= CHAT.watching} typing={stage === CHAT.typing} className="mt-3">
+        <Bubble time={at("merged")} avatar={stage === CHAT.watching}>
           <p className="text-[13px] leading-[19px] text-[#d4d4d4]">
             Merged #{STORY.pr}. Watching {STORY.route} once it ships.
           </p>
         </Bubble>
-        <Bubble time={at("recovered")} last>
+      </Slot>
+      <Slot show={stage >= CHAT.recovered} typing={stage === CHAT.typing2} className="mt-1.5">
+        <Bubble time={at("recovered")} avatar={stage >= CHAT.recovered}>
           <p className="text-[13px] leading-[19px] text-[#d4d4d4]">
             <span className="text-[#5ff0b4]">Recovered.</span> No errors for {STORY.watchMin} min on{" "}
             {STORY.releaseSha}.
           </p>
         </Bubble>
-      </div>
+      </Slot>
     </div>
   );
 }

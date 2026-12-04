@@ -38,7 +38,7 @@ export function Faq() {
       <Container className="grid gap-10 min-[960px]:grid-cols-12 min-[960px]:gap-6">
         <div className="min-[960px]:col-span-5">
           <SectionHead
-            title="Questions before you install."
+            title="Questions before you install"
             body={
               <>
                 Anything else,{" "}
@@ -50,7 +50,6 @@ export function Faq() {
                 >
                   open an issue on GitHub
                 </a>
-                .
               </>
             }
           />
@@ -59,7 +58,7 @@ export function Faq() {
           type="single"
           collapsible
           defaultValue={FAQS[0]?.q}
-          className="l-rule min-[960px]:col-span-7"
+          className="border-t border-[var(--l-line)] min-[960px]:col-span-7"
         >
           {FAQS.map((f) => (
             <Accordion.Item key={f.q} value={f.q} className="border-b border-[var(--l-line)]">

@@ -17,6 +17,17 @@ const LINKS = [
   { href: DOCS_URL, label: "Docs" },
 ];
 
+/** Points at one card among its siblings for a moment, then lets them all settle back. */
+function spotlight(card: HTMLElement) {
+  const group = [
+    ...(card.parentElement?.parentElement?.querySelectorAll<HTMLElement>("[data-spotlight]") ?? []),
+  ];
+  for (const c of group) c.dataset.spot = c === card ? "on" : "off";
+  setTimeout(() => {
+    for (const c of group) delete c.dataset.spot;
+  }, 1400);
+}
+
 export function Brand({ className }: { className?: string }) {
   return (
     <Link href="/" aria-label="Hotfix home" className={cn("flex items-center gap-2", className)}>
@@ -45,22 +56,30 @@ export function Nav() {
       const el = id ? document.getElementById(id) : null;
       if (!el) return;
       e.preventDefault();
+      // A link to one card (data-spotlight) brings its whole section into view, then points at
+      // the card for a moment: its border lights, the others dim.
+      const spot = el.hasAttribute("data-spotlight") ? el : null;
+      // Side by side, the section fits the screen; stacked on a phone, go to the card itself.
+      const dest = (spot && window.innerWidth >= 960 && spot.closest("section")) || el;
       // Sticky columns follow the reader's own scrolling, not a jump between sections: hold them
       // in place until this scroll ends.
       const held = [...document.querySelectorAll<HTMLElement>(".l-sticky")];
       for (const s of held) s.style.position = "static";
+      let ended = false;
       const done = () => {
+        if (ended) return;
+        ended = true;
         for (const s of held) s.style.position = "";
         window.removeEventListener("scrollend", done);
         clearTimeout(timer);
+        if (spot) spotlight(spot);
       };
       const timer = setTimeout(done, 1500);
       window.addEventListener("scrollend", done);
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({
-        top: el.getBoundingClientRect().top + window.scrollY - 64,
-        behavior: reduce ? "auto" : "smooth",
-      });
+      const top = dest.getBoundingClientRect().top + window.scrollY - 64;
+      if (Math.abs(top - window.scrollY) < 2) return done();
+      window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);

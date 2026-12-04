@@ -3,18 +3,26 @@ import { ButtonLink, Container } from "./ui";
 
 export function FinalCta() {
   return (
-    <section className="relative overflow-hidden l-rule py-40 max-sm:py-24">
-      {/* A soft mint glow behind the last ask. */}
-      <div
-        aria-hidden
-        className="absolute top-1/2 left-1/2 h-[360px] w-[720px] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgb(62_235_163/0.13),transparent)]"
-      />
-      <Container className="relative flex flex-col items-center text-center">
+    <section className="l-rule overflow-hidden py-24 md:py-32">
+      {/* The hero's light, turned over: the section's top edge is lit in its middle, and a faint
+          haze falls from it onto the last ask. A bright line, a blurred core on it, then the haze. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0">
+        <div
+          className="absolute top-0 left-1/2 h-[420px] w-[140%] max-w-[1600px] -translate-x-1/2 max-sm:h-[260px]"
+          style={{
+            background:
+              "radial-gradient(50% 60% at 50% 0%, rgb(62 235 163 / 0.07), transparent 72%), radial-gradient(34% 34% at 50% 0%, rgb(62 235 163 / 0.1), transparent 75%), radial-gradient(16% 16% at 50% 0%, rgb(120 245 190 / 0.12), transparent 80%)",
+          }}
+        />
+        <div className="absolute top-0 left-1/2 h-px w-[min(72%,830px)] -translate-x-1/2 bg-[linear-gradient(90deg,transparent,rgb(150_255_210/0.9)_50%,transparent)]" />
+        <div className="absolute top-0 left-1/2 h-8 w-[min(46%,530px)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(50%_50%_at_50%_50%,rgb(62_235_163/0.32),transparent)] blur-md" />
+      </div>
+      <Container className="relative text-center">
         <h2 className="text-[36px] leading-[1.08] font-[450] tracking-[-0.03em] md:text-[56px] md:leading-[60px]">
-          Put Hotfix on call.
+          Put Hotfix on call
         </h2>
-        <p className="mt-4 text-[16px] leading-[26px] text-[var(--l-dim)]">
-          MIT licensed. Runs on your server with your model key.
+        <p className="mx-auto mt-4 max-w-[30ch] text-[15px] leading-6 text-balance text-[var(--l-dim)] md:max-w-none md:text-[16px] md:leading-[26px]">
+          MIT licensed. Runs on your server with your model key
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <ButtonLink href="/login">Get started</ButtonLink>

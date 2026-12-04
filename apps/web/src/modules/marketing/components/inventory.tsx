@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import { InlineArrow } from "@/components/common/inline-arrow";
 import { cn } from "@/lib/utils";
 import { BrandLogo, type BrandName } from "./brand-logo";
 import { type IconName, PixelIcon } from "./pixel-icons";
@@ -11,7 +12,7 @@ type Item = {
   name: string;
   kind: "Source" | "Model" | "Channel" | "Code";
   body: string;
-  code: string;
+  code: ReactNode;
 };
 
 const URL = "$HOTFIX/ingest/<key>";
@@ -22,18 +23,24 @@ const ITEMS: Item[] = [
     name: "Vercel",
     kind: "Source",
     body: "Add a log drain. Runtime errors from every deployment stream in.",
-    code: `# Project → Settings → Log Drains
-endpoint  ${URL}/vercel
-sources   functions, edge`,
+    code: (
+      <>
+        # Project <InlineArrow /> Settings <InlineArrow /> Log Drains
+        {`\nendpoint  ${URL}/vercel\nsources   functions, edge`}
+      </>
+    ),
   },
   {
     icon: "sentry",
     name: "Sentry",
     kind: "Source",
     body: "Keep Sentry. Point an internal integration's webhook at Hotfix.",
-    code: `# Developer Settings → Internal Integration
-webhook   ${URL}/sentry
-alert     "a new issue is created"`,
+    code: (
+      <>
+        # Developer Settings <InlineArrow /> Internal Integration
+        {`\nwebhook   ${URL}/sentry\nalert     "a new issue is created"`}
+      </>
+    ),
   },
   {
     icon: "docker",
@@ -70,8 +77,12 @@ npx hotfix-cli run --fix-with claude -- bun dev`,
     name: "GitHub",
     kind: "Code",
     body: "Reads the files a trace points at and opens the pull request. Never pushes to main.",
-    code: `branch  hotfix/hf-03k-checkout
-pr      #318 → main (squash)`,
+    code: (
+      <>
+        {"branch  hotfix/hf-03k-checkout\npr      #318 "}
+        <InlineArrow /> main (squash)
+      </>
+    ),
   },
   {
     icon: "postgres",
@@ -113,7 +124,11 @@ pr      #318 → main (squash)`,
     name: "Telegram",
     kind: "Channel",
     body: "The full merge-from-your-phone experience, with buttons.",
-    code: "/start → paste your link code\n[ Merge PR #318 ]  [ View diff ]",
+    code: (
+      <>
+        /start <InlineArrow /> {"paste your link code\n[ Merge PR #318 ]  [ View diff ]"}
+      </>
+    ),
   },
   {
     icon: "slack",
