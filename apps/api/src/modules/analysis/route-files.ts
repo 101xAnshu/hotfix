@@ -76,16 +76,23 @@ export function modulesUsedIn(
   content: string,
   snippet: string,
   allPaths: string[],
-  opts: { callsOnly?: boolean } = {},
+  opts: { callsOnly?: boolean; dataOnly?: boolean } = {},
 ): string[] {
   // A call that computes something, not `throw notFound(...)` or `new HttpError(...)`, and not a
   // shared object like `prisma.order` or `config.port`.
+  const called = (n: string) =>
+    new RegExp(`(?<!\\bthrow\\s+|\\bnew\\s+|\\.)\\b${esc(n)}\\s*(?:<[^>()]*>)?\\(`).test(snippet);
+  // Data read, not called: a table looked up by key (`WAREHOUSES[code]`) or a constant
+  // (`MAX_PARCEL_GRAMS`). Member access on a shared object (`prisma.order`) still doesn't count.
+  const read = (n: string) =>
+    new RegExp(`(?<!\\.)\\b${esc(n)}\\s*\\[`).test(snippet) ||
+    (/^[A-Z][A-Z0-9_]*$/.test(n) && new RegExp(`(?<!\\.)\\b${esc(n)}\\b(?!\\s*\\()`).test(snippet));
   const used = (n: string) =>
     opts.callsOnly
-      ? new RegExp(`(?<!\\bthrow\\s+|\\bnew\\s+|\\.)\\b${esc(n)}\\s*(?:<[^>()]*>)?\\(`).test(
-          snippet,
-        )
-      : new RegExp(`\\b${esc(n)}\\b`).test(snippet);
+      ? called(n)
+      : opts.dataOnly
+        ? read(n)
+        : new RegExp(`\\b${esc(n)}\\b`).test(snippet);
   const dir = path.split("/").slice(0, -1);
   const found: string[] = [];
   for (const m of content.matchAll(
@@ -150,10 +157,33 @@ export function calleesBefore(
   allPaths: string[],
   above = 15,
 ): string[] {
-  const lines = content.split("\n");
-  const snippet = lines
+  return modulesUsedIn(path, content, leadingUp(content, failingLine, above), allPaths, {
+    callsOnly: true,
+  });
+}
+
+/**
+ * Relative modules whose data the lines leading up to a failing line read: a lookup table or a
+ * constant (`WAREHOUSES[code]`, `CATALOG[sku]`, `MAX_PARCEL_GRAMS`). Whether the code fails often
+ * depends on what's in them, and a regression test needs their real values, not invented ones.
+ */
+export function dataBefore(
+  path: string,
+  content: string,
+  failingLine: number,
+  allPaths: string[],
+  above = 15,
+): string[] {
+  return modulesUsedIn(path, content, leadingUp(content, failingLine, above), allPaths, {
+    dataOnly: true,
+  });
+}
+
+/** The failing line, the `above` lines before it and the next one, without import lines. */
+function leadingUp(content: string, failingLine: number, above: number) {
+  return content
+    .split("\n")
     .slice(Math.max(0, failingLine - 1 - above), failingLine + 2)
     .filter((l) => !/^\s*(?:import|export\s+\{[^}]*\}\s+from)\b/.test(l))
     .join("\n");
-  return modulesUsedIn(path, content, snippet, allPaths, { callsOnly: true });
 }

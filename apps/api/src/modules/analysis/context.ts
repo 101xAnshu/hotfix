@@ -4,7 +4,13 @@ import { filesForRoute, resolveRepoPath } from "@hotfix/shared/logs";
 import { protectedPathReason } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
-import { calleesBefore, findRouteLine, handlerModules, routeCandidates } from "./route-files";
+import {
+  calleesBefore,
+  dataBefore,
+  findRouteLine,
+  handlerModules,
+  routeCandidates,
+} from "./route-files";
 
 export interface ContextFile {
   path: string;
@@ -326,6 +332,18 @@ export async function buildRepoContext(
       if (content === null || Buffer.byteLength(content) > MAX_FILE_BYTES) continue;
       files.push({ path, content, frameLines: [], ...windowAround(content, []) });
       trace.push({ kind: "file", label: `Read ${path}`, detail: `called from ${f.path}` });
+    }
+  }
+  // Lookup tables and constants the failing code read (a catalog, a list of warehouses, a limit):
+  // the failure can depend on their values, and the regression test should use real ones.
+  for (const f of files.filter((f) => fromStack.has(f.path) && f.frameLines.length).slice(0, 2)) {
+    for (const path of dataBefore(f.path, f.content, Math.min(...f.frameLines), allPaths)) {
+      if (files.length >= MAX_FILES + 2 || files.some((x) => x.path === path)) continue;
+      if (protectedPathReason(path)) continue;
+      const content = await readFile(path);
+      if (content === null || Buffer.byteLength(content) > MAX_FILE_BYTES) continue;
+      files.push({ path, content, frameLines: [], ...windowAround(content, []) });
+      trace.push({ kind: "file", label: `Read ${path}`, detail: `data read in ${f.path}` });
     }
   }
   const schema: RepoContext["schema"] = [];

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { buildRepoContext, schemaFiles } from "../src/modules/analysis/context";
 import {
   calleesBefore,
+  dataBefore,
   findRouteLine,
   handlerModules,
   routeCandidates,
@@ -146,6 +147,61 @@ describe("finding a route's handler by its code", () => {
     ].join("\n");
     const paths = ["src/lib/errors.ts", "src/config.ts", "src/db.ts", "src/discounts.ts"];
     expect(calleesBefore("src/checkout.ts", content, 11, paths)).toEqual(["src/discounts.ts"]);
+  });
+
+  test("lookup tables and constants the failing code reads, not shared objects or calls", () => {
+    const content = [
+      'import { WAREHOUSES, carrierFor } from "../catalog.js";',
+      'import { config } from "../config.js";',
+      'import { prisma } from "../db.js";',
+      'import { MAX_PARCEL_GRAMS } from "./pack.js";',
+      'import { rateFor } from "./rates.js";',
+      "export function labelFor(parcel, destination) {",
+      "  const heavy = parcel.grams > MAX_PARCEL_GRAMS;",
+      "  const host = config.labelsUrl;",
+      "  const log = prisma.label.create({});",
+      "  const cost = rateFor(parcel);",
+      "  const origin = WAREHOUSES[parcel.items[0].warehouse];",
+      "  return { from: origin.address, heavy, cost, host, log };",
+      "}",
+    ].join("\n");
+    const paths = [
+      "src/catalog.js",
+      "src/config.js",
+      "src/db.js",
+      "src/shipping/pack.js",
+      "src/shipping/rates.js",
+    ];
+    // WAREHOUSES is indexed and MAX_PARCEL_GRAMS is a constant; config and prisma are shared
+    // objects, and rateFor is a call (calleesBefore's job).
+    expect(dataBefore("src/shipping/labels.js", content, 11, paths)).toEqual([
+      "src/catalog.js",
+      "src/shipping/pack.js",
+    ]);
+  });
+
+  test("the context includes the data the failing line looked up", async () => {
+    const repo: Record<string, string> = {
+      "src/catalog.js": 'export const WAREHOUSES = { rno: { code: "RNO" } };',
+      "src/shipping/labels.js": [
+        'import { WAREHOUSES } from "../catalog.js";',
+        "export function labelFor(parcel) {",
+        "  const origin = WAREHOUSES[parcel.items[0].warehouse];",
+        "  return origin.code;",
+        "}",
+      ].join("\n"),
+    };
+    const client = {
+      getBranchSha: async () => "abc1234",
+      listFiles: async () => Object.keys(repo),
+      getFile: async (_o: string, _r: string, path: string) => repo[path] ?? null,
+      listCommits: async () => [],
+    } as unknown as GithubClient;
+    const ctx = await buildRepoContext(client, project, [
+      { file: "src/shipping/labels.js", line: 3, fn: "labelFor", inApp: true },
+    ]);
+    expect(ctx.files.map((f) => f.path)).toEqual(["src/shipping/labels.js", "src/catalog.js"]);
+    expect(ctx.trace.some((s) => s.detail === "data read in src/shipping/labels.js")).toBe(true);
   });
 
   test("the data model comes along, read-only", async () => {
