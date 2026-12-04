@@ -1,5 +1,5 @@
-import { GITHUB_URL } from "@/modules/marketing/constants";
 import { InlineArrow } from "@/components/common/inline-arrow";
+import { GITHUB_URL } from "@/modules/marketing/constants";
 import { A, Cards, Code, H2, H3, Note, Pipeline, Table } from "../components/prose";
 
 export function Introduction() {
