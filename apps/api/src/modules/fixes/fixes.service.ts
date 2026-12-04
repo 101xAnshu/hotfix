@@ -1,4 +1,4 @@
-import { type FixStatus, prisma } from "@hotfix/db";
+import { type FixStatus, type Prisma, prisma } from "@hotfix/db";
 import {
   type FileEdit,
   formatShortId,
@@ -146,6 +146,20 @@ export function pullRequestBody(input: {
   ].join("\n\n");
 }
 
+/**
+ * Another name for the regression test in the same folder, still named like a test:
+ * `checkout.test.ts` → `checkout_hotfix_hf_00p.test.ts`, `test_cart.py` → `test_cart_hotfix_hf_00p.py`.
+ */
+export function alternateTestPath(path: string, shortId: string, n = 1): string {
+  const tag = `hotfix_${shortId.toLowerCase().replace(/\W+/g, "_")}${n > 1 ? `_${n}` : ""}`;
+  const slash = path.lastIndexOf("/") + 1;
+  const [dir, name] = [path.slice(0, slash), path.slice(slash)];
+  const marker = /(?:\.(?:test|spec)\.[cm]?[jt]sx?|_test\.(?:go|py)|_spec\.rb)$/.exec(name);
+  if (marker) return `${dir}${name.slice(0, marker.index)}_${tag}${marker[0]}`;
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${dir}${name.slice(0, dot)}_${tag}${name.slice(dot)}` : `${dir}${name}_${tag}`;
+}
+
 type FixForBody = Awaited<ReturnType<typeof loadFix>>;
 
 function bodyFor(fix: FixForBody) {
@@ -226,15 +240,31 @@ export async function openPullRequest(fixId: string): Promise<void> {
 
   const title = fix.analysis?.title ?? incident.title;
   const branch = branchName(incident.seq, title);
-  const reproduction = (fix.reproduction as unknown as Reproduction | null) ?? null;
+  let reproduction = (fix.reproduction as unknown as Reproduction | null) ?? null;
+  // The regression test ships in the PR as a new file. If its path was taken since the analysis,
+  // it goes next to it under another test name; a proof without its test isn't a proof.
+  let testPath = fix.testPath;
+  const testFile: { path: string; content: string }[] = [];
+  if (fix.testPath && fix.testContent) {
+    const candidates = [
+      fix.testPath,
+      ...[1, 2, 3].map((n) => alternateTestPath(fix.testPath!, shortId, n)),
+    ];
+    for (const candidate of candidates) {
+      if (candidate in files || (await gh.getFile(owner, repo, candidate, baseSha)) !== null)
+        continue;
+      testPath = candidate;
+      testFile.push({ path: candidate, content: fix.testContent });
+      break;
+    }
+    if (!testFile.length && reproduction?.status === "reproduced")
+      reproduction = {
+        ...reproduction,
+        status: "error",
+        summary: `Reproduction didn't finish: ${fix.testPath} already exists on ${project.defaultBranch}, so the regression test isn't in this PR`,
+      };
+  }
   const verified = reproduction?.status === "reproduced";
-  // The regression test is part of the PR (a new file; skipped if the path exists by now).
-  const testFile =
-    fix.testPath && fix.testContent && !(fix.testPath in files)
-      ? (await gh.getFile(owner, repo, fix.testPath, baseSha)) === null
-        ? [{ path: fix.testPath, content: fix.testContent }]
-        : []
-      : [];
   const headSha = await gh.commitFiles({
     owner,
     repo,
@@ -255,7 +285,13 @@ export async function openPullRequest(fixId: string): Promise<void> {
     base: project.defaultBranch,
     title: `fix: ${truncate(title, 68)}`,
     draft: project.draftPr,
-    body: bodyFor({ ...fix, ciStatus: "pending", ciSummary: null }),
+    body: bodyFor({
+      ...fix,
+      testPath,
+      reproduction: reproduction as unknown as typeof fix.reproduction,
+      ciStatus: "pending",
+      ciSummary: null,
+    }),
     labels: verified ? ["hotfix"] : ["hotfix", "incident-fix-unverified"],
   });
 
@@ -266,6 +302,8 @@ export async function openPullRequest(fixId: string): Promise<void> {
         status: "pr_open",
         branch,
         headSha,
+        testPath,
+        reproduction: reproduction as unknown as Prisma.InputJsonValue,
         prNumber: pr.number,
         prUrl: pr.url,
         error: null,
@@ -358,6 +396,8 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
   const claim = await claimFixAction(fixId, "merge", "pr_open");
   let finalized = false;
   let mergeSha: string | null = null;
+  // When it was merged on GitHub: releases may have shipped it before Hotfix synced.
+  let mergedOnGithubAt: Date | null = null;
   let withoutCi = false;
   try {
     const gh = await githubForProject(project);
@@ -366,6 +406,7 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
       if (pr.merged) {
         // Merged on GitHub already: just sync state.
         mergeSha = pr.mergeCommitSha ?? null;
+        mergedOnGithubAt = pr.mergedAt ?? null;
       } else if (pr.state === "closed") {
         throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
       } else {
@@ -417,7 +458,7 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
     }
 
     await prisma.$transaction(async (tx) => {
-      const mergedAt = new Date();
+      const mergedAt = mergedOnGithubAt ?? new Date();
       const { count } = await tx.fix.updateMany({
         where: claim,
         data: { status: "merged", mergedAt, mergeSha, ...clearClaim },

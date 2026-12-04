@@ -145,6 +145,38 @@ export class GithubClient {
   }
 
   /** Whether `ref` contains `commit` (it's the same commit or a descendant). */
+  /**
+   * The commit a Vercel deployment was built from. Vercel's GitHub integration posts a commit
+   * status per deployment whose link ends in the deployment id without its prefix
+   * (`dpl_HxWC...` → `https://vercel.com/<team>/<project>/HxWC...`). Looks at the latest
+   * `depth` commits on `branch`.
+   */
+  async commitForVercelDeployment(
+    owner: string,
+    repo: string,
+    branch: string,
+    deploymentId: string,
+    depth = 20,
+  ): Promise<string | null> {
+    const suffix = `/${deploymentId.replace(/^dpl_/, "")}`;
+    const { data: commits } = await this.octokit.repos.listCommits({
+      owner,
+      repo,
+      sha: branch,
+      per_page: depth,
+    });
+    for (const c of commits) {
+      const { data: statuses } = await this.octokit.repos.listCommitStatusesForRef({
+        owner,
+        repo,
+        ref: c.sha,
+        per_page: 100,
+      });
+      if (statuses.some((s) => s.target_url?.endsWith(suffix))) return c.sha;
+    }
+    return null;
+  }
+
   async containsCommit(owner: string, repo: string, commit: string, ref: string) {
     try {
       const { data } = await this.octokit.repos.compareCommitsWithBasehead({
@@ -317,6 +349,15 @@ export class GithubClient {
     return { number: data.number, url: data.html_url };
   }
 
+  /** Best effort, like the labels at creation. */
+  async addLabels(owner: string, repo: string, number: number, labels: string[]) {
+    try {
+      await this.octokit.issues.addLabels({ owner, repo, issue_number: number, labels });
+    } catch {
+      // The token may lack issues:write.
+    }
+  }
+
   async getPullRequest(owner: string, repo: string, number: number) {
     const { data } = await this.octokit.pulls.get({ owner, repo, pull_number: number });
     return {
@@ -326,6 +367,7 @@ export class GithubClient {
       mergeable: data.mergeable,
       headSha: data.head.sha,
       mergeCommitSha: data.merge_commit_sha,
+      mergedAt: data.merged_at ? new Date(data.merged_at) : null,
     };
   }
 

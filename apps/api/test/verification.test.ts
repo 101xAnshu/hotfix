@@ -5,7 +5,11 @@ import {
   validateRegressionTest,
 } from "../src/modules/analysis/analysis.service";
 import { closestTest, relativeImports, TEST_FILE } from "../src/modules/analysis/context";
-import { mergeBlockedReason, verificationSection } from "../src/modules/fixes/fixes.service";
+import {
+  alternateTestPath,
+  mergeBlockedReason,
+  verificationSection,
+} from "../src/modules/fixes/fixes.service";
 import { countsAsRecurrence, sameRoute } from "../src/modules/fixes/verify";
 import { incidentTitle } from "../src/modules/ingest/ingest.service";
 import { buildMessage } from "../src/modules/notifications/message";
@@ -356,12 +360,38 @@ describe("runReproduction", () => {
       { path: "src/checkout.regression.test.ts", content: "test()" },
     ]);
     expect(inputs[0]!.commands.build).toBeNull();
+    // The control: the PR's base without the patch still fails.
     expect(inputs[1]!.overlay).toEqual([
+      { path: "src/checkout.regression.test.ts", content: "test()" },
+    ]);
+    expect(r.control?.status).toBe("failed");
+    expect(inputs[2]!.overlay).toEqual([
       { path: "src/checkout.ts", content: "const x = a?.line1;" },
       { path: "src/checkout.regression.test.ts", content: "test()" },
     ]);
-    expect(inputs.every((i) => i.testRuns === 3)).toBe(true);
+    expect(inputs.map((i) => i.testRuns)).toEqual([3, 1, 3]);
     expect(r.summary).toContain("failed 3/3 times on abc1234");
+  });
+
+  test("a bug the default branch already fixed doesn't credit the patch", async () => {
+    const inputs: SandboxRunInput[] = [];
+    const runner = {
+      name: "Fake",
+      run: async (input: SandboxRunInput) => {
+        inputs.push(input);
+        const prod = inputs.length === 1;
+        return result(
+          ...Array.from({ length: input.testRuns ?? 1 }, () =>
+            prod ? step(1, OUT_TYPE_ERROR) : step(0),
+          ),
+        );
+      },
+    };
+    const r = await runReproduction(fix("abc1234def"), gh([]), runner);
+    expect(inputs).toHaveLength(2);
+    expect(r.status).toBe("not_reproduced");
+    expect(r.after).toBeNull();
+    expect(r.summary).toContain("already passes on head000 without the patch");
   });
 
   test("no release SHA (or an unknown one): the default branch, and it says so", async () => {
@@ -385,6 +415,25 @@ describe("runReproduction", () => {
     expect(verification).toContain("carry no release SHA");
     expect(verification).toContain("✅ CI passed (2 checks)");
   });
+});
+
+test("a taken test path gets another name that still runs as a test", () => {
+  const names = [
+    "src/checkout.regression.test.ts",
+    "tests/test_cart.py",
+    "pkg/cart/cart_test.go",
+    "spec/cart_spec.rb",
+    "tests/cart.js",
+  ].map((p) => alternateTestPath(p, "HF-00P"));
+  expect(names).toEqual([
+    "src/checkout.regression_hotfix_hf_00p.test.ts",
+    "tests/test_cart_hotfix_hf_00p.py",
+    "pkg/cart/cart_hotfix_hf_00p_test.go",
+    "spec/cart_hotfix_hf_00p_spec.rb",
+    "tests/cart_hotfix_hf_00p.js",
+  ]);
+  expect(names.every((p) => TEST_FILE.test(p))).toBe(true);
+  expect(alternateTestPath("src/a.test.ts", "HF-1", 2)).toBe("src/a_hotfix_hf_1_2.test.ts");
 });
 
 describe("regression test policy", () => {
@@ -731,6 +780,18 @@ describe("reproduction through the HTTP status", () => {
       500,
     );
     expect(wrong.runs[0]!.matched).toBe(false);
+  });
+
+  test("a bare 500 doesn't stand for a known error, only for a status-only one", () => {
+    const out = "AssertionError: expected 500 to be 200";
+    // Production threw a TypeError: any other crash also returns 500, so the test must show it.
+    expect(judgeRun(result(step(1, out)), "TypeError", TYPE_ERROR, 500).runs[0]!.matched).toBe(
+      false,
+    );
+    // Production only saw "500 on POST /orders": the status is all there is to match.
+    expect(judgeRun(result(step(1, out)), null, "500 on POST /orders", 500).runs[0]!.matched).toBe(
+      true,
+    );
   });
 });
 

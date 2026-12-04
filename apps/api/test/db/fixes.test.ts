@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { prisma } from "@hotfix/db";
+import { formatShortId } from "@hotfix/shared";
 import { fix, jobs, race, resetDb } from "./harness";
 
 function github() {
@@ -17,8 +18,11 @@ function github() {
     listChecks: mock(async (): Promise<unknown[]> => []),
     getBranchSha: mock(async () => "base"),
     getFile: mock(async () => "before"),
-    commitFiles: mock(async () => "B"),
-    openPullRequest: mock(async () => ({ number: 1, url: "https://example.test/pull/1" })),
+    commitFiles: mock(async (_opts: unknown) => "B"),
+    openPullRequest: mock(async (_opts: unknown) => ({
+      number: 1,
+      url: "https://example.test/pull/1",
+    })),
   };
 }
 
@@ -83,6 +87,33 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await jobs()).toEqual([{ type: "watch_ci", payload: { fixId: id, headSha: "B" } }]);
     await expect(service.mergeFix(id, "owner")).rejects.toThrow("CI is still running");
     expect(gh.mergePullRequest).not.toHaveBeenCalled();
+  });
+
+  test("a regression test whose path was taken ships under another test name", async () => {
+    const { id, incidentId } = await fix({
+      status: "ready",
+      edits: [{ path: "file.ts", search: "before", replace: "after" }],
+      testPath: "src/cart.test.ts",
+      testContent: "test()",
+      reproduction: { status: "reproduced", summary: "Reproduced" },
+    });
+    const { seq } = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    gh.getFile.mockImplementation(async (...args: unknown[]) =>
+      args[2] === "file.ts" || args[2] === "src/cart.test.ts" ? "before" : (null as never),
+    );
+    await service.openPullRequest(id);
+    const alt = service.alternateTestPath("src/cart.test.ts", formatShortId(seq));
+    expect(gh.commitFiles.mock.calls[0]![0]).toMatchObject({
+      files: [
+        { path: "file.ts", content: "after" },
+        { path: alt, content: "test()" },
+      ],
+    });
+    expect(await current(id)).toMatchObject({
+      testPath: alt,
+      reproduction: { status: "reproduced" },
+    });
+    expect(gh.openPullRequest.mock.calls[0]![0]).toMatchObject({ labels: ["hotfix"] });
   });
 
   test("changed PR head requires fresh checks and releases the claim", async () => {

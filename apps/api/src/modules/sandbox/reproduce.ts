@@ -114,12 +114,15 @@ export function judgeRun(
           : "the project has no test command"),
     };
   }
+  // Any uncaught error comes back as a 500, so when production knows which error it was, a 500
+  // alone doesn't show it: the test has to hit that error.
+  const statusCounts = status !== 500 || !errorType;
   const runs = tests.map((s) => ({
     exitCode: s.exitCode,
     matched:
       s.exitCode !== 0 &&
       (matchesProductionError(s.output, errorType, message) ||
-        matchesProductionStatus(tail(s.output), status)),
+        (statusCounts && matchesProductionStatus(tail(s.output), status))),
   }));
   const shown = tests.find((s) => s.exitCode !== 0) ?? tests[tests.length - 1]!;
   return {
@@ -218,6 +221,22 @@ export function productionRevision(events: { release: string | null }[]): string
   return null;
 }
 
+/** A platform release (a Vercel deployment) whose commit Hotfix looked up. */
+async function resolvedRevision(projectId: string, events: { release: string | null }[]) {
+  const releases = [...new Set(events.map((e) => e.release).filter((r): r is string => !!r))];
+  if (!releases.length || !projectId) return null;
+  const deploy = await prisma.deploy.findFirst({
+    where: {
+      projectId,
+      release: { in: releases.map((r) => r.trim().slice(0, 120)) },
+      sha: { not: null },
+    },
+    orderBy: { at: "desc" },
+    select: { sha: true },
+  });
+  return deploy?.sha ?? null;
+}
+
 async function tarballAt(gh: GithubClient, owner: string, repo: string, ref: string) {
   const tarball = await gh.downloadTarball(owner, repo, ref);
   if (tarball.byteLength > MAX_TARBALL_BYTES) throw new Error("the repository is too large");
@@ -228,7 +247,9 @@ async function tarballAt(gh: GithubClient, owner: string, repo: string, ref: str
  * Prove the bug, then prove the fix:
  *  1. the model's regression test on the revision production ran must fail, every time, with the
  *     production error;
- *  2. the same test with the patch applied (on the PR's base) must pass every time.
+ *  2. when production ran an older commit, the test must still fail on the PR's base without
+ *     the patch (else the base already fixed it);
+ *  3. the same test with the patch applied (on the PR's base) must pass every time.
  */
 export async function runReproduction(
   fix: LoadedFix,
@@ -247,7 +268,8 @@ export async function runReproduction(
   const prodStatus = statusOf(incident.events[0]?.metadata);
 
   const head = await gh.getBranchSha(owner, repo, project.defaultBranch);
-  let revision = productionRevision(incident.events);
+  let revision =
+    productionRevision(incident.events) ?? (await resolvedRevision(project.id, incident.events));
   let revisionSource: Reproduction["revisionSource"] = "release";
   let tarball: ArrayBuffer | null = null;
   if (revision) {
@@ -271,6 +293,7 @@ export async function runReproduction(
   });
   const before = judgeRun(beforeResult, errorType, message, prodStatus);
   let after: ReproductionRun | null = null;
+  let control: ReproductionRun | null = null;
   if (before.runs.length > 0 && before.runs.every((r) => r.matched)) {
     // Reproduced: apply the patch on the PR's base and run the same test.
     const edits = fix.edits as unknown as FileEdit[];
@@ -290,9 +313,42 @@ export async function runReproduction(
       };
       patched = [];
     }
+    // Production ran an older commit: the test must still fail on the PR's base without the
+    // patch, or the base already fixed the bug and the patch can't take the credit.
+    if (!after && revision !== head) {
+      const headTarball = await tarballAt(gh, owner, repo, head);
+      control = judgeRun(
+        await runner.run({
+          tarball: headTarball,
+          commands,
+          changedFiles: [testPath],
+          overlay: [test],
+          testRuns: 1,
+        }),
+        errorType,
+        message,
+        prodStatus,
+      );
+      tarball = headTarball;
+    }
+    if (!after && control?.status === "passed") {
+      return {
+        status: "not_reproduced",
+        summary: `Not proven: the regression test failed on ${short(revision)} with the production error, but already passes on ${short(head)} without the patch`,
+        revision,
+        revisionSource,
+        testPath,
+        runner: runner.name,
+        before,
+        after: null,
+        control,
+        at: new Date().toISOString(),
+      };
+    }
+    if (!after && control?.status === "error") after = control;
     if (!after) {
       const afterResult = await runner.run({
-        tarball: revision === head ? tarball : await tarballAt(gh, owner, repo, head),
+        tarball,
         commands,
         changedFiles: [testPath],
         overlay: [...patched.map((p) => ({ path: p.path, content: p.after })), test],
@@ -312,6 +368,7 @@ export async function runReproduction(
     runner: runner.name,
     before,
     after,
+    control,
     at: new Date().toISOString(),
   };
 }
@@ -403,19 +460,32 @@ export async function recheckAfterRepair(fixId: string, headSha: string): Promis
   const { incident } = fix;
   const { project } = incident;
   const runner = project.checkTest ? await sandboxRunnerFor(incident.workspaceId) : null;
-  if (!runner) return;
-  const gh = await githubForProject(project);
-  const result = await runner.run({
-    tarball: await tarballAt(gh, project.repoOwner, project.repoName, headSha),
-    commands: { install: project.checkInstall, build: null, test: project.checkTest },
-    changedFiles: [fix.testPath],
-    testRuns: REPRODUCTION_RUNS,
-  });
-  const after = judgeRun(
-    result,
-    incident.events[0]?.errorType ?? incident.errorType,
-    incident.events[0]?.message ?? incident.message,
-  );
+  let after: ReproductionRun;
+  try {
+    if (!runner) throw new Error("no sandbox is configured anymore");
+    const gh = await githubForProject(project);
+    const result = await runner.run({
+      tarball: await tarballAt(gh, project.repoOwner, project.repoName, headSha),
+      commands: { install: project.checkInstall, build: null, test: project.checkTest },
+      changedFiles: [fix.testPath],
+      testRuns: REPRODUCTION_RUNS,
+    });
+    after = judgeRun(
+      result,
+      incident.events[0]?.errorType ?? incident.errorType,
+      incident.events[0]?.message ?? incident.message,
+      statusOf(incident.events[0]?.metadata),
+    );
+  } catch (err) {
+    // The old "passes with the patch" was about the previous patch; it can't stand for this one.
+    logger.warn("could not re-run the regression test after the repair", { fixId, err });
+    after = {
+      status: "error",
+      runs: [],
+      output: "",
+      error: `couldn't re-run it on the corrected patch (${(err as Error).message})`,
+    };
+  }
   const verdict = classify(previous.before, after);
   const reproduction: Reproduction = {
     ...previous,
@@ -428,6 +498,14 @@ export async function recheckAfterRepair(fixId: string, headSha: string): Promis
     where: { id: fix.id, headSha },
     data: { reproduction: reproduction as unknown as Prisma.InputJsonValue },
   });
+  if (verdict.status !== "reproduced" && fix.prNumber)
+    await githubForProject(project)
+      .then((gh) =>
+        gh.addLabels(project.repoOwner, project.repoName, fix.prNumber!, [
+          "incident-fix-unverified",
+        ]),
+      )
+      .catch(() => {});
   if (verdict.status !== "reproduced")
     await logActivity(
       incident.id,

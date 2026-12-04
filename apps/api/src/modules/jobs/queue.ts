@@ -11,6 +11,8 @@ export interface JobPayloads {
   watch_ci: { fixId: string; headSha?: string };
   reproduce_fix: { fixId: string };
   check_fix_deploy: { fixId: string; release: string };
+  /** A platform release (a Vercel deployment id): find the commit it was built from. */
+  resolve_release: { projectId: string; release: string };
   /** Retry of one failed destination (the others already got the message). */
   notify_channel: {
     incidentId: string;

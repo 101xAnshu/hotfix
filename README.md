@@ -31,7 +31,7 @@ When the fix is a code change, Hotfix writes a small patch and a regression test
 
 When Hotfix can't get that far (the failure doesn't reproduce, CI keeps failing, or the cause is outside the code), it opens no PR and sends one message with what broke, what it checked, why it stopped and what to check next.
 
-It runs on your own server with the model you choose. Your code goes to that model and nowhere else.
+It runs on your own server with the model you choose. Your code goes only to that model and, if you set one up, your sandbox. [What leaves your server](#what-leaves-your-server) lists everything.
 
 ## Contents
 
@@ -84,7 +84,7 @@ It runs on your own server with the model you choose. Your code goes to that mod
 
 <p align="center"><img src="docs/readme/fix.webp" alt="The proposed fix for a dashboard crash: the failure reproduced 3 of 3 times before the fix and the test passed 3 of 3 after, CI passed on three checks, and a one-line diff in src/lib/auth.ts, with View on GitHub, Dismiss and Merge PR buttons" width="80%"><br><sub>The fix, as a PR, with the proof. Merge here, on GitHub, or from your phone.</sub></p>
 
-With a sandbox configured (your [E2B](https://e2b.dev) key, or a local Docker container with `SANDBOX_RUNNER=docker`), Hotfix reproduces the failure before it opens a PR. The model writes a regression test from the stack trace and the event; Hotfix runs it inside your own test command, first on the revision production was running (it must fail with the production error, every time), then with the patch (it must pass, every time). Without that proof the patch is labeled "Incident fix unverified" and no PR opens on its own. The commands are always the ones you typed in the project settings; the AI-written test and patch run only inside them, in an isolated sandbox with network access cut after install. Repos without CI also get these commands run against the PR.
+With a sandbox configured (your [E2B](https://e2b.dev) key, or a local Docker container with `SANDBOX_RUNNER=docker`), Hotfix reproduces the failure before it opens a PR. The model writes a regression test from the stack trace and the event; Hotfix runs it inside your own test command, first on the revision production was running (it must fail with the production error, every time), then on your default branch without the patch if it has moved on since (it must still fail, or the bug is already fixed there), then with the patch (it must pass, every time). Without that proof the patch is labeled "Incident fix unverified" and no PR opens on its own. The commands are always the ones you typed in the project settings; the AI-written test and patch run only inside them, in an isolated sandbox with network access cut after install. Repos without CI also get these commands run against the PR.
 
 ## Quick start
 
@@ -168,13 +168,13 @@ postgres      everything Hotfix stores
 
 ## What leaves your server
 
-| What                                                                   | Where it goes                                                                             |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| The files involved in an incident, its stack trace and recent commits  | The model provider you chose, and nothing else. A local model keeps them on your machine. |
-| Patches                                                                | Your repo, as a branch and a PR, through the GitHub App                                   |
-| Incident summaries and buttons                                         | The chat apps you connected                                                               |
-| The repo at production's and the PR's commit, plus the regression test | Your sandbox (E2B, or a local Docker container), only if you configured one               |
-| Anything else                                                          | Nowhere. There's no telemetry and no Hotfix cloud.                                        |
+| What                                                                                                                                          | Where it goes                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| The files involved in an incident, its stack trace and recent commits, the data model, test helpers, and CI output when it fixes a failing PR | The model provider you chose. A local model keeps them on your machine.     |
+| Patches                                                                                                                                       | Your repo, as a branch and a PR, through the GitHub App                     |
+| Incident summaries and buttons                                                                                                                | The chat apps you connected                                                 |
+| The repo at production's and the PR's commit, plus the regression test                                                                        | Your sandbox (E2B, or a local Docker container), only if you configured one |
+| Anything else                                                                                                                                 | Nowhere. There's no telemetry and no Hotfix cloud.                          |
 
 Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256-GCM) with your `ENCRYPTION_KEY`.
 
@@ -186,7 +186,7 @@ Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256
 - **People merge, not Hotfix.** Merge always takes a click. Signed action links expire after 7 days and open a confirm page, so loading a link never changes anything.
 - **Sign-in is GitHub only.** No passwords. The first user owns the instance, and sign-ups are closed by default.
 - **Ingest is per project.** Each project has its own key, which you can rotate. Vercel and Sentry signatures can be required.
-- **Sandboxes get nothing secret.** The optional sandbox (E2B, or a local Docker container) receives only the repo archive, plus the patch and the model's regression test. It runs only the commands you typed, its network is cut after install, and it is destroyed afterwards. The Docker sandbox runs as an unprivileged user with no capabilities.
+- **Sandboxes get nothing secret.** The optional sandbox (E2B, or a local Docker container) receives only the repo archive, plus the patch and the model's regression test. It runs only the commands you typed. The test and patch are already in place while your install command runs; the network is cut after install, before anything else runs, and the sandbox is destroyed afterwards. The Docker sandbox runs as an unprivileged user with no capabilities.
 
 Keep `ENCRYPTION_KEY` safe: without it the stored keys can't be read.
 

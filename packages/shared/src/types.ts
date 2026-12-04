@@ -179,6 +179,8 @@ export interface Reproduction {
   runner: string | null;
   before: ReproductionRun | null;
   after: ReproductionRun | null;
+  /** The test without the patch on the PR's base, when production ran an older commit. */
+  control?: ReproductionRun | null;
   at: string;
 }
 

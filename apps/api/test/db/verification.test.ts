@@ -17,10 +17,12 @@ function github() {
       merged: false,
       draft: false,
       headSha: "A",
-      mergeCommitSha: null,
+      mergeCommitSha: null as string | null,
+      mergedAt: null as Date | null,
     })),
     mergePullRequest: mock(async () => ({ merged: true, sha: "merge111" })),
     deleteBranch: mock(async () => {}),
+    commitForVercelDeployment: mock(async (): Promise<string | null> => "bbb3333"),
     getBranchSha: mock(async () => "head000"),
     getFile: mock(async () => "const x = a.line1;"),
     downloadTarball: mock(async () => new ArrayBuffer(8)),
@@ -124,6 +126,53 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
     expect(await jobs()).toContainEqual({
       type: "notify",
       payload: { incidentId, kind: "verified", fixId },
+    });
+  });
+
+  test("a PR merged on GitHub before Hotfix synced still meets the release that shipped it", async () => {
+    const p = await project();
+    const row = await incident(p, { errorType: "TypeError", message: PROD_ERROR });
+    const f = await fix({}, row.id);
+    const mergedAt = new Date(Date.now() - 30 * MIN);
+    const shippedAt = new Date(Date.now() - 20 * MIN);
+    await deploys.recordReleases(p.id, [{ release: "bbb2222", at: shippedAt }]);
+    await prisma.job.deleteMany();
+    gh.getPullRequest.mockImplementation(async () => ({
+      state: "closed",
+      merged: true,
+      draft: false,
+      headSha: "A",
+      mergeCommitSha: "merge111",
+      mergedAt,
+    }));
+    await fixes.mergeFix(f.id, "owner", true);
+    expect(await fixOf(f.id)).toMatchObject({ status: "merged", mergedAt });
+    expect(await jobs()).toContainEqual({
+      type: "check_fix_deploy",
+      payload: { fixId: f.id, release: "bbb2222" },
+    });
+  });
+
+  test("a Vercel release is checked once Hotfix finds the commit it was built from", async () => {
+    const { p, fixId } = await mergedFix();
+    const liveAt = new Date(Date.now() - 61 * MIN);
+    await deploys.recordReleases(p.id, [{ release: "dpl_HxWC3Ui", at: liveAt }]);
+    expect(await jobs()).toEqual([
+      { type: "resolve_release", payload: { projectId: p.id, release: "dpl_HxWC3Ui" } },
+    ]);
+    await prisma.job.deleteMany();
+    await run("resolve_release", { projectId: p.id, release: "dpl_HxWC3Ui" });
+    expect(gh.commitForVercelDeployment).toHaveBeenCalledWith("team", "app", "main", "dpl_HxWC3Ui");
+    expect(
+      await prisma.deploy.findFirst({ where: { projectId: p.id, release: "dpl_HxWC3Ui" } }),
+    ).toMatchObject({ sha: "bbb3333" });
+    expect(await jobs()).toEqual([
+      { type: "check_fix_deploy", payload: { fixId, release: "dpl_HxWC3Ui" } },
+    ]);
+    await run("check_fix_deploy", { fixId, release: "dpl_HxWC3Ui" });
+    expect(await fixOf(fixId)).toMatchObject({
+      deployedRelease: "dpl_HxWC3Ui",
+      deployedAt: liveAt,
     });
   });
 

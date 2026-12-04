@@ -1,6 +1,9 @@
 import { type Deploy, Prisma, prisma } from "@hotfix/db";
 import { logger } from "../../lib/logger";
 import { checkNewRelease } from "../fixes/verify";
+import { githubForProject } from "../github/github.app";
+import { enqueue } from "../jobs/queue";
+import { registerJobHandler } from "../jobs/registry";
 import { setDeployLookup } from "../metrics/detector";
 
 /**
@@ -60,6 +63,8 @@ export async function recordReleases(
       });
       // A merged fix may be waiting for the release that carries it.
       if (shaOf(release)) await checkNewRelease(projectId, release);
+      else if (VERCEL_DEPLOYMENT.test(release))
+        await enqueue("resolve_release", { projectId, release });
     } catch (err) {
       // Two batches raced to create the same release: fine.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
@@ -67,6 +72,40 @@ export async function recordReleases(
     }
   }
 }
+
+const VERCEL_DEPLOYMENT = /^dpl_[A-Za-z0-9]+$/;
+
+/**
+ * Vercel releases are deployment ids, not commits. Find the commit through the status Vercel
+ * posts on it, so the release can be checked for merged fixes and reproduced on.
+ */
+registerJobHandler("resolve_release", {
+  async run({ projectId, release }) {
+    const project = await prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) return;
+    const deploy = await prisma.deploy.findUnique({
+      where: { projectId_release: { projectId, release } },
+    });
+    if (!deploy || deploy.sha) return;
+    const gh = await githubForProject(project);
+    const sha = await gh.commitForVercelDeployment(
+      project.repoOwner,
+      project.repoName,
+      project.defaultBranch,
+      release,
+    );
+    if (!sha) {
+      logger.info("no commit found for release", { projectId, release });
+      return;
+    }
+    await prisma.deploy.update({ where: { id: deploy.id }, data: { sha } });
+    await prisma.deploy.updateMany({
+      where: { projectId, previousRelease: release, previousSha: null },
+      data: { previousSha: sha },
+    });
+    await checkNewRelease(projectId, release);
+  },
+});
 
 /** The deploy that went live in the 30 minutes before `at` (not the first release ever seen). */
 export async function findRecentDeploy(projectId: string, at: Date): Promise<Deploy | null> {

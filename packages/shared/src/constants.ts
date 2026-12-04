@@ -79,6 +79,7 @@ export const JOB_TYPES = [
   "watch_ci",
   "reproduce_fix",
   "check_fix_deploy",
+  "resolve_release",
   "notify_channel",
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];

@@ -83,19 +83,24 @@ export function FixPrimaryAction({ incident }: { incident: IncidentDetailDTO }) 
         <Spinner /> Waiting for CI
       </Button>
     );
-  if (fix.ciStatus === "failed" || (fix.ciStatus === "unknown" && !canMerge))
+  // Failed CI, or no CI results on a project that requires them: re-checking says why (and
+  // picks up a merge or new checks made on GitHub).
+  if (fix.ciStatus === "failed" || !canMerge)
     return (
       <Button variant="outline" size="sm" disabled={busy} onClick={() => sync.mutate(undefined)}>
-        {fix.ciStatus === "unknown" ? "Check CI again" : "Sync pull request"}
+        {fix.ciStatus === "failed" ? "Sync pull request" : "Check CI again"}
       </Button>
     );
-  if (!canMerge) return null;
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant={ciPassed ? "inverse" : "outline"} size="sm" disabled={busy}>
+        <Button variant={ciPassed && !unverified ? "inverse" : "outline"} size="sm" disabled={busy}>
           {merge.isPending ? <Spinner /> : <GitMergeIcon />}
-          {ciPassed ? "Merge PR" : "Merge without CI results"}
+          {!ciPassed
+            ? "Merge without CI results"
+            : unverified
+              ? "Merge unverified fix"
+              : "Merge PR"}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -106,7 +111,10 @@ export function FixPrimaryAction({ incident }: { incident: IncidentDetailDTO }) 
             <span className="font-mono">
               {incident.repo.owner}/{incident.repo.name}
             </span>
-            . The incident stays open until a release with the fix runs without the error. Branch
+            .{" "}
+            {unverified &&
+              "Hotfix couldn't prove this patch fixes the incident, so read the diff before you merge. "}
+            The incident stays open until a release with the fix runs without the error. Branch
             protection and required checks still apply.
           </AlertDialogDescription>
         </AlertDialogHeader>
