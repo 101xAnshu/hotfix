@@ -13,6 +13,7 @@ import {
   WebhooksLogoIcon,
 } from "@phosphor-icons/react";
 import { useState } from "react";
+import { InlineArrow } from "@/components/common/inline-arrow";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -255,7 +256,9 @@ function AddChannelDialog() {
                     value={cfg.botToken ?? ""}
                     onChange={set("botToken")}
                   />
-                  <FieldDescription>OAuth & Permissions → Bot User OAuth Token.</FieldDescription>
+                  <FieldDescription>
+                    OAuth & Permissions <InlineArrow /> Bot User OAuth Token.
+                  </FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="ch-ssecret">Signing secret</FieldLabel>
@@ -265,7 +268,9 @@ function AddChannelDialog() {
                     value={cfg.signingSecret ?? ""}
                     onChange={set("signingSecret")}
                   />
-                  <FieldDescription>Basic Information → App Credentials.</FieldDescription>
+                  <FieldDescription>
+                    Basic Information <InlineArrow /> App Credentials.
+                  </FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="ch-schan">Channel ID</FieldLabel>
@@ -277,7 +282,8 @@ function AddChannelDialog() {
                     onChange={set("channelId")}
                   />
                   <FieldDescription>
-                    In Slack: channel name → About → Channel ID (at the bottom).
+                    In Slack: channel name <InlineArrow /> About <InlineArrow /> Channel ID (at the
+                    bottom).
                   </FieldDescription>
                 </Field>
                 <Field>
@@ -290,8 +296,8 @@ function AddChannelDialog() {
                     onChange={set("allowedUserIds")}
                   />
                   <FieldDescription>
-                    Slack member IDs (profile → ⋯ → Copy member ID). Everyone else gets “not
-                    allowed”.
+                    Slack member IDs (profile <InlineArrow /> ⋯ <InlineArrow /> Copy member ID).
+                    Everyone else gets “not allowed”.
                   </FieldDescription>
                 </Field>
               </>
@@ -307,8 +313,8 @@ function AddChannelDialog() {
                   onChange={set("routingKey")}
                 />
                 <FieldDescription>
-                  PagerDuty → Service → Integrations → Add “Events API V2”. The test sends a
-                  low-severity alert and resolves it right away.
+                  PagerDuty <InlineArrow /> Service <InlineArrow /> Integrations <InlineArrow /> Add
+                  “Events API V2”. The test sends a low-severity alert and resolves it right away.
                 </FieldDescription>
               </Field>
             )}
@@ -327,9 +333,17 @@ function AddChannelDialog() {
                   onChange={set("webhookUrl")}
                 />
                 <FieldDescription>
-                  {type === "slack"
-                    ? "Slack → Apps → Incoming Webhooks → Add to a channel."
-                    : "Discord → Channel settings → Integrations → Webhooks → New."}
+                  {type === "slack" ? (
+                    <>
+                      Slack <InlineArrow /> Apps <InlineArrow /> Incoming Webhooks <InlineArrow />{" "}
+                      Add to a channel.
+                    </>
+                  ) : (
+                    <>
+                      Discord <InlineArrow /> Channel settings <InlineArrow /> Integrations{" "}
+                      <InlineArrow /> Webhooks <InlineArrow /> New.
+                    </>
+                  )}
                 </FieldDescription>
               </Field>
             )}

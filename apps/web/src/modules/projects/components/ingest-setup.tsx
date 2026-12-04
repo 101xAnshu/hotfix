@@ -5,6 +5,7 @@ import { FlaskIcon, GlobeHemisphereWestIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { InlineArrow } from "@/components/common/inline-arrow";
 import { Notice } from "@/components/app/primitives";
 import { CodeBlock } from "@/components/common/code-block";
 import { CopyButton } from "@/components/common/copy-button";
@@ -90,7 +91,7 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
               href={`/incidents/${lastTest.incidents[0].id}`}
               className="mt-2 inline-block font-mono text-xs text-mint hover:underline"
             >
-              → open {lastTest.incidents[0].shortId}
+              <InlineArrow /> open {lastTest.incidents[0].shortId}
             </Link>
           )}
         </div>
@@ -121,7 +122,9 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
             items={[
               <>
                 In Vercel, open{" "}
-                <b className="font-medium text-foreground">Team Settings → Drains → Add Drain</b>{" "}
+                <b className="font-medium text-foreground">
+                  Team Settings <InlineArrow /> Drains <InlineArrow /> Add Drain
+                </b>{" "}
                 and pick <b className="font-medium text-foreground">Logs</b>.
               </>,
               <>
@@ -135,8 +138,10 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
               </>,
               <>
                 If Vercel shows a verification token, paste it in this project's{" "}
-                <b className="font-medium text-foreground">Settings → Vercel verify token</b> and
-                click verify. Add the signing secret there too.
+                <b className="font-medium text-foreground">
+                  Settings <InlineArrow /> Vercel verify token
+                </b>{" "}
+                and click verify. Add the signing secret there too.
               </>,
             ]}
           />
@@ -149,8 +154,8 @@ export function IngestSetup({ project }: { project: ProjectDTO }) {
               <>
                 In Sentry, go to{" "}
                 <b className="font-medium text-foreground">
-                  Settings → Developer Settings → Custom Integrations → Create New Integration →
-                  Internal
+                  Settings <InlineArrow /> Developer Settings <InlineArrow /> Custom Integrations{" "}
+                  <InlineArrow /> Create New Integration <InlineArrow /> Internal
                 </b>
                 .
               </>,

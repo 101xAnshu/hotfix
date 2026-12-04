@@ -130,7 +130,7 @@ export function LlmSettings() {
   return (
     <SettingsCard
       title="AI provider"
-      description="Bring your own key. It's encrypted at rest and only used to diagnose your incidents."
+      description="Bring your own key. It's encrypted at rest and only used on your incidents: diagnoses, fixes and their tests, and incident chat."
       badge={saved?.provider ? `Connected · ${saved.model}` : "Not connected"}
       ok={!!saved?.provider}
     >

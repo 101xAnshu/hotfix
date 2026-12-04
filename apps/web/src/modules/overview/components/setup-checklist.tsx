@@ -23,7 +23,7 @@ export function useSetupSteps() {
     {
       key: "llm",
       title: "Add your AI key",
-      body: "Claude, GPT, OpenRouter or a local model. Used only for diagnoses.",
+      body: "Claude, GPT, OpenRouter or a local model. It diagnoses incidents and writes the fixes.",
       done: !!settings.data?.llm.provider,
       href: "/settings?tab=ai",
     },

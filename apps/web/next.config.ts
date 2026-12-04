@@ -2,8 +2,10 @@ import type { NextConfig } from "next";
 
 // Where the Next server forwards /api/* (the Express API). Baked in at build time for `output: standalone`.
 const apiUrl = (process.env.API_INTERNAL_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+const devTunnelHost = process.env.NEXT_DEV_TUNNEL_HOST;
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: devTunnelHost ? [devTunnelHost] : [],
   cacheComponents: true,
   partialPrefetching: true,
   output: "standalone",

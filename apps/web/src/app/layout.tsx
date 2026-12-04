@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Hotfix: your prod breaks, a PR shows up",
     description:
-      "Open-source AI on-call engineer. Logs → root cause → fix PR → one-tap merge. BYOK.",
+      "Open-source AI on-call engineer. From logs and root cause to a fix PR and one-tap merge. BYOK.",
     type: "website",
   },
 };
