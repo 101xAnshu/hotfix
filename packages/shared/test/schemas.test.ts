@@ -16,7 +16,7 @@ describe("Slack app channel", () => {
 
   test("needs at least one person who can tap Merge", () => {
     expect(slack([]).error?.issues[0]?.message).toContain("at least one person");
-    expect(slack(undefined).success).toBe(false);
+    expect(slack(undefined).error?.issues[0]?.message).toContain("at least one person");
     expect(slack(["U0123ABCD"]).success).toBe(true);
   });
 

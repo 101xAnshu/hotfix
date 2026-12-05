@@ -112,7 +112,9 @@ export const slackAppConfigSchema = z.object({
         .regex(/^[UW][A-Z0-9]+$/, "Slack member IDs look like U0123ABCD"),
     )
     .min(1, "Add the Slack member ID of at least one person who can tap Merge")
-    .max(50),
+    .max(50)
+    // Missing counts as empty, so the error says what to add instead of "Invalid input".
+    .prefault([]),
 });
 export const pagerDutyConfigSchema = z.object({
   routingKey: z.string().trim().length(32, "Integration keys are 32 characters"),

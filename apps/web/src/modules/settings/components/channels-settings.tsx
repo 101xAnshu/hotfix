@@ -47,7 +47,7 @@ const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb:
   telegram: {
     label: "Telegram",
     icon: TelegramLogoIcon,
-    blurb: "One-tap Merge / Dismiss buttons. Works on localhost.",
+    blurb: "One-tap buttons for the next step (Open PR, Merge, Dismiss). Works on localhost.",
   },
   slack: {
     label: "Slack",
@@ -440,6 +440,12 @@ export function ChannelsSettings() {
                       .map(([k, v]) => `${k}: ${v}`)
                       .join(" · ")}
                   </div>
+                  {c.type === "slack" && c.config.botToken && !c.config.allowedUserIds && (
+                    <div className="mt-1 text-[11px] text-destructive">
+                      Nobody can tap Merge: this channel has no approvers. Remove it and add it
+                      again with at least one Slack member ID.
+                    </div>
+                  )}
                   <div
                     className={cn(
                       "mt-1 font-mono text-[11px]",
