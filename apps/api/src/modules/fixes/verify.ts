@@ -227,11 +227,14 @@ export async function trafficSince(
   const rows = await prisma.routeMetric.groupBy({
     by: ["route"],
     where: { projectId, minute: { gte: minute } },
-    _sum: { requests: true },
+    _sum: { requests: true, errors5xx: true },
   });
+  // Requests the fixed path served without a server error. Errors on it after the release are
+  // recurrences, judged elsewhere; counting them as traffic would let a client that reports only
+  // failures look like one that counts requests.
   const requests = rows
     .filter((r) => !route || sameRoute(route, r.route))
-    .reduce((n, r) => n + (r._sum.requests ?? 0), 0);
+    .reduce((n, r) => n + Math.max(0, (r._sum.requests ?? 0) - (r._sum.errors5xx ?? 0)), 0);
   if (requests > 0) return { requests, measured: true };
   // Projects that never send request data can only be judged on time, route or not: errors from
   // Sentry or the CLI carry a route, but that doesn't mean anyone counts its requests. A client
@@ -268,9 +271,11 @@ registerJobHandler("verify_fix", {
   async run({ fixId }) {
     const pre = await prisma.fix.findUnique({
       where: { id: fixId },
-      include: { incident: { select: { projectId: true, route: true } } },
+      include: { incident: { select: { projectId: true, route: true, status: true } } },
     });
     if (!pre?.deployedAt || pre.outcome || pre.status !== "merged") return;
+    // Ignored: no recovery is confirmed or reported, so there's nothing to wait for either.
+    if (pre.incident.status === "ignored") return;
     if (Date.now() < pre.deployedAt.getTime() + env.FIX_VERIFY_MINUTES * MIN - 1000) return;
     const traffic = await trafficSince(pre.incident.projectId, pre.incident.route, pre.deployedAt);
     const check = judgeRecovery({ deployedAt: pre.deployedAt, now: new Date(), traffic });

@@ -100,6 +100,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recovery needs traffic on the f
     expect((await prisma.fix.findUniqueOrThrow({ where: { id: f.id } })).outcome).toBe("verified");
   });
 
+  test("errors on the fixed route after the release aren't counted as traffic", async () => {
+    const { p, f } = await deployedFix(env.FIX_VERIFY_MINUTES + 1, "/checkout");
+    await prisma.routeMetric.create({
+      data: {
+        projectId: p.id,
+        route: "/checkout",
+        requests: 3,
+        errors5xx: 3,
+        minute: new Date(Math.floor((Date.now() - MIN) / MIN) * MIN),
+      },
+    });
+    await verify(f.id);
+    expect((await prisma.fix.findUniqueOrThrow({ where: { id: f.id } })).outcome).toBe("verified");
+    expect(
+      (await prisma.activity.findFirstOrThrow({ where: { type: "fix.verified" } })).message,
+    ).toContain("judged on time only");
+  });
+
   test("projects that never send request data are judged on time, and say so", async () => {
     const { f } = await deployedFix(env.FIX_VERIFY_MINUTES + 1, null);
     await verify(f.id);
