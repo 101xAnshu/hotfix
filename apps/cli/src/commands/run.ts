@@ -105,7 +105,14 @@ export async function run(args: ParsedArgs) {
   process.on("SIGINT", forward("SIGINT"));
   process.on("SIGTERM", forward("SIGTERM"));
 
-  const code: number = await new Promise((resolve) => child.on("close", (c) => resolve(c ?? 0)));
+  const code: number = await new Promise((resolve) => {
+    child.on("close", (c) => resolve(c ?? 0));
+    // A command that can't start (a typo, not installed) exits like a shell would: 127.
+    child.on("error", (err) => {
+      warn(`couldn't start ${args.rest[0]}: ${err.message}`);
+      resolve(127);
+    });
+  });
   out.end();
   errOut.end();
   watcher.flush();
