@@ -181,7 +181,9 @@ journalctl -fu api | npx hotfix-cli pipe --quiet
 `}</Code>
       <p>
         <code>--service</code> labels where the errors came from. <code>--quiet</code> stops the
-        pass-through.
+        pass-through. Pass the commit the logged app runs with <code>--release</code> (or{" "}
+        <code>HOTFIX_RELEASE</code>), so Hotfix reproduces on that commit and can tell when a fix
+        has shipped. <code>pipe</code> never guesses it from the folder you run it in.
       </p>
 
       <H2 id="fix">Hand an incident to your agent</H2>

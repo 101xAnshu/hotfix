@@ -6,12 +6,17 @@ import { LogWatcher, lineSplitter } from "../watcher";
 
 /** `docker logs -f api | hotfix pipe`: passes input through and reports errors it sees. */
 export async function pipe(args: ParsedArgs) {
-  const cfg = resolveConfig({
-    url: str(args.flags, "url"),
-    key: str(args.flags, "key"),
-    env: str(args.flags, "env"),
-    release: str(args.flags, "release"),
-  });
+  // The logs come from another process, so this shell's git checkout says nothing about them.
+  const cfg = resolveConfig(
+    {
+      url: str(args.flags, "url"),
+      key: str(args.flags, "key"),
+      env: str(args.flags, "env"),
+      release: str(args.flags, "release"),
+    },
+    process.cwd(),
+    { localRelease: false },
+  );
   if (!cfg.url || !cfg.key)
     fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} or pass --url and --key.`);
   if (process.stdin.isTTY)

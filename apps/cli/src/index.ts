@@ -24,7 +24,8 @@ ${c.bold("Options")}
   --no-report               detect locally only, don't send to Hotfix
   --env <name>              environment label (default: development)
   --release <sha>           commit the process runs (default: HOTFIX_RELEASE, your platform's
-                            commit variable, or git HEAD of a clean checkout)
+                            commit variable, or git HEAD of a clean checkout; for pipe only
+                            --release or HOTFIX_RELEASE)
   --url, --key              override .hotfixrc / HOTFIX_URL / HOTFIX_KEY
 
 ${c.bold("Examples")}

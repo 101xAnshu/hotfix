@@ -52,13 +52,19 @@ export const RELEASE_ENV_VARS = [
  * The release the command runs: `--release`, a platform's commit variable, or the git HEAD of a
  * clean checkout. Null when unknown (a dirty checkout isn't any commit), so Hotfix reproduces on
  * the default branch and says so.
+ *
+ * `local: false` is for logs from another process (`pipe`): only `--release` or HOTFIX_RELEASE
+ * count, because this shell's checkout and platform variables describe the machine collecting
+ * the logs, not the app that wrote them.
  */
 export function resolveRelease(
   flag: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
+  { local = true }: { local?: boolean } = {},
 ): string | null {
   if (flag) return flag;
+  if (!local) return env.HOTFIX_RELEASE?.trim() || null;
   for (const name of RELEASE_ENV_VARS) if (env[name]) return env[name]!.trim();
   const git = (...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8" });
   const head = git("rev-parse", "HEAD");
@@ -72,13 +78,16 @@ export function resolveRelease(
 export function resolveConfig(
   flags: { url?: string; key?: string; env?: string; release?: string },
   cwd = process.cwd(),
+  opts: { localRelease?: boolean } = {},
 ) {
   const rcPath = findRc(cwd);
   const rc = readRc(rcPath);
   const url = (flags.url ?? process.env.HOTFIX_URL ?? rc.url ?? "").replace(/\/+$/, "");
   const key = flags.key ?? process.env.HOTFIX_KEY ?? rc.key ?? "";
   const environment = flags.env ?? process.env.HOTFIX_ENV ?? rc.environment ?? "development";
-  const release = resolveRelease(flags.release, process.env, cwd);
+  const release = resolveRelease(flags.release, process.env, cwd, {
+    local: opts.localRelease ?? true,
+  });
   return { url, key, environment, release, rcPath };
 }
 

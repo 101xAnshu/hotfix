@@ -113,4 +113,12 @@ describe("release", () => {
     expect(resolveRelease(undefined, {}, dir)).toBeNull();
     expect(resolveRelease(undefined, {}, tmpdir())).toBeNull();
   });
+
+  test("piped logs never take this shell's checkout or platform variables", () => {
+    const { dir } = repo();
+    const pipe = { local: false };
+    expect(resolveRelease(undefined, { GITHUB_SHA: "y2" }, dir, pipe)).toBeNull();
+    expect(resolveRelease(undefined, { HOTFIX_RELEASE: "x1" }, dir, pipe)).toBe("x1");
+    expect(resolveRelease("abc1234", {}, dir, pipe)).toBe("abc1234");
+  });
 });
