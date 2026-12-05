@@ -12,7 +12,7 @@ import { SeverityDot, StageBadge } from "./badges";
  * incident, stage, PR, events, last seen. Below md only the incident and its stage show.
  */
 const COLS =
-  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 md:grid-cols-[minmax(0,1fr)_120px_52px_56px_84px]";
+  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 md:grid-cols-[minmax(0,1fr)_120px_52px_56px_112px]";
 
 /** Severity dot plus the gap to the title; the meta line and the header indent by the same amount. */
 const TITLE_INDENT = "pl-4";
