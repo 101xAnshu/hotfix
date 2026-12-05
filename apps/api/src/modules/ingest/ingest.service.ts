@@ -160,6 +160,10 @@ async function upsertIncident(
         ? { status: "open" as const, stage: "merged" as const }
         : { status: "resolved" as const };
     return prisma.$transaction(async (tx) => {
+      // Lock the fix before the incident, the order verify.ts uses when it confirms recovery,
+      // so a recurrence arriving while that runs waits instead of deadlocking.
+      if (regressed && recurred)
+        await tx.$queryRaw`SELECT id FROM "Fix" WHERE id = ${recurred.fixId} FOR UPDATE`;
       if (regressed) {
         const { count } = await tx.incident.updateMany({
           where: { id: existing.id, ...reopenFrom },

@@ -216,6 +216,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
     expect(types).toContain("analyze_incident:");
   });
 
+  test("a recurrence arriving while recovery is confirmed doesn't deadlock", async () => {
+    for (let i = 0; i < 20; i++) {
+      await resetDb();
+      const { p, fixId } = await mergedFix();
+      await deploys.recordReleases(p.id, [
+        { release: "bbb2222", at: new Date(Date.now() - 61 * MIN) },
+      ]);
+      await run("check_fix_deploy", { fixId, release: "bbb2222" });
+      await prisma.job.deleteMany();
+      await Promise.all([run("verify_fix", { fixId }), ingest.ingestEvents(p, [event("bbb2222")])]);
+      expect(["verified", "recurred"]).toContain((await fixOf(fixId)).outcome ?? "none");
+    }
+  }, 60000);
+
   test("errors that arrived before the deploy check count once the release is confirmed", async () => {
     const { p, fixId } = await mergedFix();
     await deploys.recordReleases(p.id, [
