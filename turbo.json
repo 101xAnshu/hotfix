@@ -9,7 +9,7 @@
     },
     "generate": { "cache": false },
     "dev": { "cache": false, "persistent": true, "dependsOn": ["^generate"] },
-    "typecheck": { "dependsOn": ["^generate"] },
-    "test": { "dependsOn": ["^generate"] }
+    "typecheck": { "dependsOn": ["^generate", "generate"] },
+    "test": { "dependsOn": ["^generate", "generate"] }
   }
 }
