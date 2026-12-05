@@ -63,13 +63,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("recovery needs traffic on the f
   });
 
   test("after the longest wait it stays unconfirmed for a person to close", async () => {
-    const { f } = await deployedFix(env.FIX_VERIFY_MAX_WAIT_HOURS * 60 + 1);
+    const { p, f } = await deployedFix(env.FIX_VERIFY_MAX_WAIT_HOURS * 60 + 1);
+    // The project sends request data, but none for the fixed route.
+    await requests(p.id, "/orders", 500, 60 * 24 * 7);
     await verify(f.id);
     expect((await prisma.fix.findUniqueOrThrow({ where: { id: f.id } })).outcome).toBeNull();
     expect(await jobs()).toEqual([]);
     expect(
       (await prisma.activity.findFirstOrThrow({ where: { type: "fix.awaiting_traffic" } })).message,
     ).toContain("stays unconfirmed until someone closes");
+  });
+
+  test("an error with a route from a project that sends no request data is judged on time", async () => {
+    // Sentry and CLI errors carry a route even when nobody counts that route's requests.
+    const { f } = await deployedFix(env.FIX_VERIFY_MINUTES + 1, "/checkout");
+    await verify(f.id);
+    expect((await prisma.fix.findUniqueOrThrow({ where: { id: f.id } })).outcome).toBe("verified");
+    expect(
+      (await prisma.activity.findFirstOrThrow({ where: { type: "fix.verified" } })).message,
+    ).toContain("judged on time only");
   });
 
   test("projects that never send request data are judged on time, and say so", async () => {
