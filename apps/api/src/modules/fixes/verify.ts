@@ -234,8 +234,13 @@ export async function trafficSince(
     .reduce((n, r) => n + (r._sum.requests ?? 0), 0);
   if (requests > 0) return { requests, measured: true };
   // Projects that never send request data can only be judged on time, route or not: errors from
-  // Sentry or the CLI carry a route, but that doesn't mean anyone counts its requests.
-  const ever = await prisma.routeMetric.count({ where: { projectId }, take: 1 });
+  // Sentry or the CLI carry a route, but that doesn't mean anyone counts its requests. A client
+  // that reports only failures (each with status 500) isn't counting requests either, so it
+  // takes at least one request that wasn't a server error.
+  const ever = await prisma.routeMetric.count({
+    where: { projectId, requests: { gt: prisma.routeMetric.fields.errors5xx } },
+    take: 1,
+  });
   return { requests, measured: ever > 0 };
 }
 
