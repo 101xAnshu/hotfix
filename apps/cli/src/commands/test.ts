@@ -18,10 +18,10 @@ export async function test(args: ParsedArgs) {
   if (!cfg.url || !cfg.key) fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} first.`);
   const [err] = extractErrors(SAMPLE);
   const res = await new HotfixClient(cfg.url, cfg.key)
-    // The environment you pass (--env, HOTFIX_ENV or .hotfixrc), so a project that only accepts
+    // The environment you chose (--env, HOTFIX_ENV or .hotfixrc), so a project that only accepts
     // "production" still takes the sample.
     .report(err!, {
-      environment: str(args.flags, "env") ?? process.env.HOTFIX_ENV ?? "test",
+      environment: cfg.chosenEnvironment ?? "test",
       command: "hotfix test",
     })
     .catch((e) => fail((e as Error).message));

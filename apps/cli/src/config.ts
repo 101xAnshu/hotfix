@@ -84,11 +84,13 @@ export function resolveConfig(
   const rc = readRc(rcPath);
   const url = (flags.url ?? process.env.HOTFIX_URL ?? rc.url ?? "").replace(/\/+$/, "");
   const key = flags.key ?? process.env.HOTFIX_KEY ?? rc.key ?? "";
-  const environment = flags.env ?? process.env.HOTFIX_ENV ?? rc.environment ?? "development";
+  // Set by the user (flag, HOTFIX_ENV or .hotfixrc), as opposed to the "development" default.
+  const chosenEnvironment = flags.env ?? process.env.HOTFIX_ENV ?? rc.environment;
+  const environment = chosenEnvironment ?? "development";
   const release = resolveRelease(flags.release, process.env, cwd, {
     local: opts.localRelease ?? true,
   });
-  return { url, key, environment, release, rcPath };
+  return { url, key, environment, chosenEnvironment, release, rcPath };
 }
 
 export function writeRc(dir: string, config: HotfixConfig) {
