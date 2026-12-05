@@ -59,6 +59,21 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** Characters as a person sees them, so a cut never splits an emoji, flag or accent. */
 const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => g.segment);
 
+/** The first `n` graphemes, reading no further (a minified diff can be megabytes long). */
+function firstGraphemes(s: string, n: number): { text: string; more: boolean } {
+  let text = "";
+  let count = 0;
+  for (const { segment } of segmenter.segment(s)) {
+    if (count === n) return { text, more: true };
+    text += segment;
+    count++;
+  }
+  return { text, more: false };
+}
+
+/** Diff characters shown in a Telegram message; the PR has the rest. */
+const DIFF_GRAPHEMES = 1800;
+
 const isTelegramSafeUrl = (url: string) =>
   /^https?:\/\//.test(url) && !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(url);
 
@@ -105,16 +120,20 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
       if (shortened(mid).length <= room()) lo = mid;
       else hi = mid - 1;
     }
-    if (lo >= 80) blocks.push(shortened(lo));
+    // A sliver of a section says nothing; leave it to the note.
+    if (chars.slice(0, lo).join("").length >= 80) blocks.push(shortened(lo));
     cut = true;
     break;
   }
   if (msg.diff && !cut) {
-    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(graphemes(msg.diff).slice(0, 1800).join(""))}</code></pre>`;
+    const { text, more } = firstGraphemes(msg.diff, DIFF_GRAPHEMES);
+    const shown = more ? `${text.trimEnd()}\n… (shortened, the PR has the full diff)` : text;
+    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(shown)}</code></pre>`;
     if (diff.length <= room()) blocks.push(diff);
     else cut = true;
   }
-  if (cut) blocks.push(NOTE);
+  // An oversized header can leave no room even for the note; better no note than too long.
+  if (cut && size() + NOTE.length + 2 <= TELEGRAM_MAX_CHARS) blocks.push(NOTE);
   return {
     text: [...blocks, ...tail].join("\n\n"),
     reply_markup: telegramKeyboard(msg.buttons),

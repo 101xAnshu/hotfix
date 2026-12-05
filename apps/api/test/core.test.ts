@@ -279,6 +279,14 @@ describe("telegram length", () => {
     }
   });
 
+  test("a long diff says it was shortened, and a huge one stays fast", () => {
+    const text = long([{ label: "Root cause", text: "short" }], "+a\n".repeat(1000));
+    expect(text).toContain("shortened, the PR has the full diff");
+    const started = performance.now();
+    long([{ label: "Root cause", text: "short" }], "x".repeat(2_000_000));
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
   test("an emoji is never split in half", () => {
     const text = long([{ label: "Root cause", text: `a${"😀".repeat(2500)}` }]);
     expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
