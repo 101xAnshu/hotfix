@@ -319,6 +319,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
 
   test("a PR closed on GitHub stops offering merge", async () => {
     const { id, incidentId } = await fix();
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
     await gh.closePullRequest();
     await prSync.syncOpenPullRequests();
     expect(await current(id)).toMatchObject({ status: "closed" });
@@ -327,6 +328,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     );
     expect(await prisma.activity.count({ where: { type: "pr.closed" } })).toBe(1);
     expect(gh.deleteBranch).not.toHaveBeenCalled();
+  });
+
+  test("a PR that keeps failing moves to the back instead of blocking the rest", async () => {
+    const broken = await fix();
+    const healthy = await fix({ prNumber: 2 });
+    await prisma.fix.update({ where: { id: broken.id }, data: { updatedAt: new Date(0) } });
+    gh.getPullRequest.mockImplementation(async (...args: unknown[]) => {
+      if (args[2] === 1) throw new Error("Not Found");
+      return { ...gh.pr, merged: true, state: "closed" };
+    });
+    const before = Date.now();
+    await prSync.syncOpenPullRequests();
+    expect((await current(healthy.id)).status).toBe("merged");
+    expect((await current(broken.id)).updatedAt.getTime()).toBeGreaterThanOrEqual(before);
+    expect(await prisma.activity.count({ where: { type: "pr.failed" } })).toBe(0);
+  });
+
+  test("an abandoned claim doesn't stop the sync", async () => {
+    const { id, incidentId } = await fix({
+      actionClaim: "merge",
+      actionClaimAt: new Date(Date.now() - 121_000),
+    });
+    gh.pr.merged = true;
+    await prSync.syncOpenPullRequests();
+    await expectMerged(id, incidentId);
+  });
+
+  test("closing an old PR leaves an incident that moved on alone", async () => {
+    const { id, incidentId } = await fix();
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "reproducing" } });
+    await gh.closePullRequest();
+    await prSync.syncOpenPullRequests();
+    expect((await current(id)).status).toBe("closed");
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).stage).toBe(
+      "reproducing",
+    );
   });
 
   test("an open PR is left alone", async () => {

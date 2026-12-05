@@ -447,6 +447,9 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
         await logActivity(incident.id, "pr.merge_blocked", err.message, { actor });
         throw err;
       }
+      // Only checking the PR (no merge was attempted): don't record a failed merge.
+      if (syncOnly)
+        throw badRequest(`Couldn't check PR #${fix.prNumber}: ${(err as Error).message}`);
       const status = (err as { status?: number }).status;
       const reason =
         status === 405 || status === 409

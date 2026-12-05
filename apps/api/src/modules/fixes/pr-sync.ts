@@ -8,8 +8,14 @@ import { mergeFix } from "./fixes.service";
 
 /** How often the worker looks for PRs merged or closed on GitHub. */
 export const PR_SYNC_EVERY_MS = 2 * 60_000;
-/** Open PRs checked per pass, oldest first. */
+/** Open PRs checked per pass, least recently checked first. */
 const BATCH = 25;
+/** Same expiry as claimFixAction: a claim older than this was abandoned. */
+const CLAIM_TTL_MS = 120_000;
+
+const unclaimed = () => ({
+  OR: [{ actionClaim: null }, { actionClaimAt: { lt: new Date(Date.now() - CLAIM_TTL_MS) } }],
+});
 
 /**
  * Hotfix's GitHub App subscribes to no events (GitHub rejects webhook URLs that aren't public),
@@ -18,7 +24,7 @@ const BATCH = 25;
  */
 export async function syncOpenPullRequests(): Promise<void> {
   const fixes = await prisma.fix.findMany({
-    where: { status: "pr_open", prNumber: { not: null }, actionClaim: null },
+    where: { status: "pr_open", prNumber: { not: null }, ...unclaimed() },
     orderBy: { updatedAt: "asc" },
     take: BATCH,
     select: { id: true },
@@ -27,6 +33,12 @@ export async function syncOpenPullRequests(): Promise<void> {
     await syncPullRequest(id).catch((err) =>
       logger.warn("pull request sync failed", { fixId: id, err }),
     );
+    // Checked, whatever happened: a PR that keeps failing (repo deleted, app removed) moves to
+    // the back of the queue instead of taking a slot from every other PR on every pass.
+    await prisma.fix.updateMany({
+      where: { id, status: "pr_open" },
+      data: { updatedAt: new Date() },
+    });
   }
 }
 
@@ -44,19 +56,24 @@ export async function syncPullRequest(fixId: string): Promise<void> {
       // Sync only: the PR is merged, so mergeFix records it without calling GitHub's merge.
       await mergeFix(fix.id, "GitHub", true);
     } catch (err) {
-      // Someone else is acting on this fix right now; the next pass picks it up.
+      // Someone else is acting on this fix, or GitHub didn't answer: the next pass tries again.
       if (!(err instanceof HttpError)) throw err;
+      logger.info("pull request sync deferred", { fixId: fix.id, reason: err.message });
     }
     return;
   }
   if (pr.state === "closed") {
     const { count } = await prisma.$transaction(async (tx) => {
       const res = await tx.fix.updateMany({
-        where: { id: fix.id, status: "pr_open", actionClaim: null },
-        data: { status: "closed" },
+        where: { id: fix.id, status: "pr_open", ...unclaimed() },
+        data: { status: "closed", actionClaim: null, actionClaimAt: null },
       });
+      // Only if this PR is what the incident is waiting on, not when a newer fix moved it on.
       if (res.count)
-        await tx.incident.update({ where: { id: fix.incidentId }, data: { stage: "diagnosed" } });
+        await tx.incident.updateMany({
+          where: { id: fix.incidentId, stage: "pr_open" },
+          data: { stage: "diagnosed" },
+        });
       return res;
     });
     if (!count) return;
@@ -67,11 +84,5 @@ export async function syncPullRequest(fixId: string): Promise<void> {
       `PR #${fix.prNumber} was closed on GitHub without merging`,
       { actor: "GitHub" },
     );
-    return;
   }
-  // Still open: bump updatedAt so the next pass starts with other PRs.
-  await prisma.fix.updateMany({
-    where: { id: fix.id, status: "pr_open" },
-    data: { updatedAt: new Date() },
-  });
 }
