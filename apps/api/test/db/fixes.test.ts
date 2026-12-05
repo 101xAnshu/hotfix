@@ -407,6 +407,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     );
   });
 
+  test("dismissing an old PR doesn't undo a newer merge", async () => {
+    const old = await fix();
+    const incidentId = old.incidentId;
+    await fix({ prNumber: 2, status: "merged" }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "merged" } });
+    await service.dismissFix(old.id, "me");
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).stage).toBe(
+      "merged",
+    );
+  });
+
+  test("dismissing a new patch puts the incident back on the PR still open", async () => {
+    const open = await fix();
+    const incidentId = open.incidentId;
+    const ready = await fix({ status: "ready", prNumber: null }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "fix_ready" } });
+    await service.dismissFix(ready.id, "me");
+    expect((await current(ready.id)).status).toBe("dismissed");
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).stage).toBe(
+      "pr_open",
+    );
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();

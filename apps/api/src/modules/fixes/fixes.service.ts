@@ -1,4 +1,4 @@
-import { type FixStatus, type Prisma, prisma } from "@hotfix/db";
+import { type FixStatus, type IncidentStage, type Prisma, prisma } from "@hotfix/db";
 import {
   type FileEdit,
   formatShortId,
@@ -558,10 +558,18 @@ export async function dismissFix(fixId: string, actor: string) {
       });
       if (!count) throw badRequest("Another action on this fix is in progress");
       await lockIncident(tx, incident.id);
-      // Back to "diagnosed" unless a newer PR on this incident is still open (a re-analysis can
-      // open one while this fix waits); that PR is what the incident is waiting on now.
+      // Only while the incident is still waiting on a patch or PR. Once another fix moved it on
+      // (merged, recovered, a new analysis or reproduction running), dismissing an old patch
+      // must not undo that: "merged" is what lets a returning error count as a recurrence.
+      const waiting = { in: ["fix_ready", "pr_open", "needs_human", "failed"] as IncidentStage[] };
+      // Another PR still open (a re-analysis can open one while this fix waits): the incident
+      // is waiting on that PR now.
       await tx.incident.updateMany({
-        where: { id: incident.id, fixes: { none: { status: "pr_open" } } },
+        where: { id: incident.id, stage: waiting, fixes: { some: { status: "pr_open" } } },
+        data: { stage: "pr_open" },
+      });
+      await tx.incident.updateMany({
+        where: { id: incident.id, stage: waiting, fixes: { none: { status: "pr_open" } } },
         data: { stage: "diagnosed" },
       });
     });
