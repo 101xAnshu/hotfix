@@ -409,7 +409,8 @@ export async function settleAfterClosing(
 ) {
   const newest = await tx.fix.findFirst({
     where: { incidentId, status: "pr_open" },
-    orderBy: { createdAt: "desc" },
+    // id breaks ties, so two PRs created in the same millisecond always settle the same way.
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { ciStatus: true },
   });
   const stage: IncidentStage = !newest

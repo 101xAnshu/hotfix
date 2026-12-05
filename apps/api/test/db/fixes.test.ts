@@ -473,6 +473,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await stageOf(incidentId)).toBe("pr_open");
   });
 
+  test("two PRs created in the same millisecond settle the same way every time", async () => {
+    const at = new Date(1000);
+    for (let i = 0; i < 5; i++) {
+      await resetDb();
+      const a = await fix({ id: "fix_a", ciStatus: "failed", createdAt: at });
+      await fix({ id: "fix_b", prNumber: 2, createdAt: at }, a.incidentId);
+      const ready = await fix({ status: "ready", prNumber: null }, a.incidentId);
+      await prisma.incident.update({ where: { id: a.incidentId }, data: { stage: "fix_ready" } });
+      await service.dismissFix(ready.id, "me");
+      // "fix_b" sorts after "fix_a", so it counts as the newer one: CI didn't fail there.
+      expect(await stageOf(a.incidentId)).toBe("pr_open");
+    }
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();
