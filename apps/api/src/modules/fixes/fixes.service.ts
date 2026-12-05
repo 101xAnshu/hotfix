@@ -391,6 +391,33 @@ const clearClaim = { actionClaim: null, actionClaimAt: null };
  * and neither resets the stage. Take it after updating the fix row, the same order as mergeFix
  * (fix, then incident), so the two can't deadlock.
  */
+/**
+ * After a patch or PR is dismissed or closed, put an incident that was waiting on it back on
+ * what's left: another open PR ("needs_human" if its CI failed, else "pr_open"), or
+ * "diagnosed" when nothing is open. Only from the `waiting` stages, so a later merge,
+ * recovery or new analysis is never undone. Call after lockIncident.
+ */
+export async function settleAfterClosing(
+  tx: Prisma.TransactionClient,
+  incidentId: string,
+  waiting: IncidentStage[],
+) {
+  const where = { id: incidentId, stage: { in: waiting } };
+  const failedCi = { status: "pr_open" as const, ciStatus: "failed" };
+  await tx.incident.updateMany({
+    where: { ...where, fixes: { some: failedCi } },
+    data: { stage: "needs_human" },
+  });
+  await tx.incident.updateMany({
+    where: { ...where, fixes: { some: { status: "pr_open" }, none: failedCi } },
+    data: { stage: "pr_open" },
+  });
+  await tx.incident.updateMany({
+    where: { ...where, fixes: { none: { status: "pr_open" } } },
+    data: { stage: "diagnosed" },
+  });
+}
+
 export async function lockIncident(tx: Prisma.TransactionClient, incidentId: string) {
   await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId} FOR UPDATE`;
 }
@@ -561,17 +588,7 @@ export async function dismissFix(fixId: string, actor: string) {
       // Only while the incident is still waiting on a patch or PR. Once another fix moved it on
       // (merged, recovered, a new analysis or reproduction running), dismissing an old patch
       // must not undo that: "merged" is what lets a returning error count as a recurrence.
-      const waiting = { in: ["fix_ready", "pr_open", "needs_human", "failed"] as IncidentStage[] };
-      // Another PR still open (a re-analysis can open one while this fix waits): the incident
-      // is waiting on that PR now.
-      await tx.incident.updateMany({
-        where: { id: incident.id, stage: waiting, fixes: { some: { status: "pr_open" } } },
-        data: { stage: "pr_open" },
-      });
-      await tx.incident.updateMany({
-        where: { id: incident.id, stage: waiting, fixes: { none: { status: "pr_open" } } },
-        data: { stage: "diagnosed" },
-      });
+      await settleAfterClosing(tx, incident.id, ["fix_ready", "pr_open", "needs_human", "failed"]);
     });
     finalized = true;
   } finally {

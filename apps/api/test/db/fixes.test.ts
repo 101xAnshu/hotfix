@@ -430,6 +430,36 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     );
   });
 
+  const stageOf = async (id: string) =>
+    (await prisma.incident.findUniqueOrThrow({ where: { id } })).stage;
+
+  test("dismissing an old PR keeps the incident on a newer PR whose CI failed", async () => {
+    const old = await fix();
+    const incidentId = old.incidentId;
+    await fix({ prNumber: 2, ciStatus: "failed" }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
+    await service.dismissFix(old.id, "me");
+    expect(await stageOf(incidentId)).toBe("needs_human");
+  });
+
+  test("dismissing the PR whose CI failed puts the incident on the healthy one", async () => {
+    const failed = await fix({ ciStatus: "failed" });
+    const incidentId = failed.incidentId;
+    await fix({ prNumber: 2 }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
+    await service.dismissFix(failed.id, "me");
+    expect(await stageOf(incidentId)).toBe("pr_open");
+  });
+
+  test("a PR whose CI failed, closed on GitHub, puts the incident back to diagnosed", async () => {
+    const { id, incidentId } = await fix({ ciStatus: "failed" });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
+    await gh.closePullRequest();
+    await prSync.syncOpenPullRequests();
+    expect((await current(id)).status).toBe("closed");
+    expect(await stageOf(incidentId)).toBe("diagnosed");
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();
