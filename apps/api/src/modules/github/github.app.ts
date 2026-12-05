@@ -23,10 +23,12 @@ export interface GithubAppCredentials {
   privateKey: string;
 }
 
-let cached: GithubAppCredentials | null | undefined;
+// Only a found app is cached. "No app yet" is read again each time, because the app can be
+// created in another process (the API) while this one (the worker) keeps running.
+let cached: GithubAppCredentials | undefined;
 
 export async function getGithubApp(): Promise<GithubAppCredentials | null> {
-  if (cached !== undefined) return cached;
+  if (cached) return cached;
   if (
     env.GITHUB_APP_ID &&
     env.GITHUB_APP_SLUG &&
@@ -46,17 +48,16 @@ export async function getGithubApp(): Promise<GithubAppCredentials | null> {
     return cached;
   }
   const row = await prisma.githubApp.findUnique({ where: { id: "default" } });
-  cached = row
-    ? {
-        appId: row.appId,
-        slug: row.slug,
-        name: row.name,
-        htmlUrl: row.htmlUrl,
-        clientId: row.clientId,
-        clientSecret: decrypt(row.clientSecretEnc),
-        privateKey: decrypt(row.privateKeyEnc),
-      }
-    : null;
+  if (!row) return null;
+  cached = {
+    appId: row.appId,
+    slug: row.slug,
+    name: row.name,
+    htmlUrl: row.htmlUrl,
+    clientId: row.clientId,
+    clientSecret: decrypt(row.clientSecretEnc),
+    privateKey: decrypt(row.privateKeyEnc),
+  };
   return cached;
 }
 
