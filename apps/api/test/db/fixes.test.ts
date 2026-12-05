@@ -580,6 +580,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
   });
 
+  test("reopening an incident catches its stage up with its PRs", async () => {
+    const { id, incidentId } = await fix({ status: "closed", ciStatus: "failed" });
+    const row = await prisma.incident.update({
+      where: { id: incidentId },
+      data: { stage: "needs_human", status: "resolved" },
+    });
+    const { setIncidentStatus } = await import("../../src/modules/incidents/incidents.service");
+    await setIncidentStatus(row.workspaceId, incidentId, "open", "me");
+    expect(await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).toMatchObject({
+      status: "open",
+      stage: "diagnosed",
+    });
+    expect((await current(id)).status).toBe("closed");
+  });
+
   test("CI finishing while a new analysis runs sends nothing", async () => {
     const { id, incidentId } = await fix({ ciStatus: "pending", ciSha: null });
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "analyzing" } });

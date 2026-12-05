@@ -10,6 +10,7 @@ import type {
 import { formatShortId, incidentListQuerySchema } from "@hotfix/shared";
 import { badRequest, notFound } from "../../lib/errors";
 import { logActivity } from "../activity/activity.service";
+import { lockIncident, settleWaitingStage } from "../fixes/fixes.service";
 import { enqueue } from "../jobs/queue";
 import {
   incidentSummaryInclude,
@@ -141,9 +142,17 @@ export async function setIncidentStatus(
   const incident = await prisma.incident.findFirst({ where: { id, workspaceId } });
   if (!incident) throw notFound("Incident");
   if (incident.status !== status) {
-    await prisma.incident.update({
-      where: { id },
-      data: { status, resolvedAt: status === "resolved" ? new Date() : null },
+    await prisma.$transaction(async (tx) => {
+      // Lock first: taking the full lock after the update would upgrade the row lock and can
+      // deadlock with a job adding an activity to this incident.
+      if (status === "open") await lockIncident(tx, id);
+      await tx.incident.update({
+        where: { id },
+        data: { status, resolvedAt: status === "resolved" ? new Date() : null },
+      });
+      // PRs can close or fail CI while an incident is resolved; on reopen, its stage catches up
+      // with the PRs it has now.
+      if (status === "open") await settleWaitingStage(tx, id, ["pr_open", "needs_human"]);
     });
     const verb = { open: "reopened", resolved: "resolved", ignored: "ignored" }[status];
     await logActivity(id, `incident.${verb}` as "incident.resolved", `Marked as ${status}`, {
