@@ -429,9 +429,16 @@ export async function reproduceFix(fixId: string): Promise<void> {
       reproduction.summary,
       { db: tx },
     );
-    // Resolved, ignored or re-queued while the sandbox ran: keep the result, open no PR and
-    // send nothing.
-    if (!waiting) return true;
+    // Resolved or ignored while the sandbox ran: keep the result, rest at "fix_ready" so nothing
+    // is left spinning if it is reopened, and open no PR and send nothing. A stage something
+    // else set meanwhile (a new analysis) is left alone.
+    if (!waiting) {
+      await tx.incident.updateMany({
+        where: { id: incident.id, stage: "reproducing" },
+        data: { stage: "fix_ready" },
+      });
+      return true;
+    }
     if (openNow) await enqueue("open_pull_request", { fixId: fix.id }, { db: tx });
     else
       await enqueue(

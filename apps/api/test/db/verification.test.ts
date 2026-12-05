@@ -254,6 +254,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
     const types = (await jobs()).map((j) => j.type);
     expect(types).not.toContain("analyze_incident");
     expect(types).not.toContain("notify");
+    // Nor is recovery confirmed later for it.
+    expect(types).not.toContain("verify_fix");
+    await run("verify_fix", { fixId });
+    expect(await fixOf(fixId)).toMatchObject({ outcome: null });
+    expect((await jobs()).map((j) => j.type)).not.toContain("notify");
   });
 
   test("errors that arrived before the deploy check count once the release is confirmed", async () => {
@@ -372,6 +377,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
           },
         },
       ]);
+    });
+
+    test("resolved while reproducing: the result is kept, no PR, nothing sent", async () => {
+      sandbox.setSandboxRunnerFactory(runner(true));
+      const f = await readyFix(true);
+      await prisma.incident.update({ where: { id: f.incidentId }, data: { status: "resolved" } });
+      await run("reproduce_fix", { fixId: f.id });
+      expect((await fixOf(f.id)).reproduction).toMatchObject({ status: "reproduced" });
+      // Not left at "reproducing": reopening it shows a patch ready to open.
+      expect(await incidentOf(f.incidentId)).toMatchObject({
+        status: "resolved",
+        stage: "fix_ready",
+      });
+      expect(await jobs()).toEqual([]);
+    });
+
+    test("a queued PR isn't opened once the incident is resolved", async () => {
+      const f = await readyFix(true);
+      await prisma.incident.update({
+        where: { id: f.incidentId },
+        data: { status: "resolved", stage: "fixing" },
+      });
+      await fixes.openPullRequest(f.id);
+      expect((await fixOf(f.id)).status).toBe("ready");
+      expect((await incidentOf(f.incidentId)).stage).toBe("fix_ready");
+    });
+
+    test("asking for the PR of a resolved incident reopens it", async () => {
+      const f = await readyFix(false);
+      const row = await prisma.incident.update({
+        where: { id: f.incidentId },
+        data: { status: "resolved", stage: "fix_ready" },
+      });
+      await fixes.requestOpenPullRequest(row.workspaceId, row.id, "me");
+      expect(await incidentOf(row.id)).toMatchObject({ status: "open", stage: "fixing" });
+      expect(await jobs()).toContainEqual({ type: "open_pull_request", payload: { fixId: f.id } });
     });
 
     test("no sandbox: skipped, said so, and no auto-open", async () => {

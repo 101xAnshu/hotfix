@@ -173,6 +173,8 @@ registerJobHandler("check_fix_deploy", {
           return true;
         }
       }
+      // Ignored: the deploy is recorded, but Hotfix neither confirms nor reports recovery.
+      if (status === "ignored") return false;
       const due = deployedAt.getTime() + env.FIX_VERIFY_MINUTES * MIN;
       await enqueue("verify_fix", { fixId }, { db: tx, delayMs: Math.max(0, due - Date.now()) });
       return false;
@@ -298,12 +300,15 @@ registerJobHandler("verify_fix", {
       await tx.$queryRaw`SELECT id FROM "Fix" WHERE id = ${fixId} FOR UPDATE`;
       const fix = await tx.fix.findUnique({ where: { id: fixId } });
       if (!fix?.deployedAt || fix.outcome || fix.status !== "merged") return null;
+      const incident = await tx.incident.findUniqueOrThrow({ where: { id: fix.incidentId } });
+      // Ignored after this check was scheduled: no "recovered" and no message, as for a
+      // recurrence on an ignored incident.
+      if (incident.status === "ignored") return null;
       const { count } = await tx.fix.updateMany({
         where: { id: fix.id, outcome: null },
         data: { outcome: "verified", outcomeAt: new Date() },
       });
       if (count !== 1) return null;
-      const incident = await tx.incident.findUniqueOrThrow({ where: { id: fix.incidentId } });
       await tx.incident.update({
         where: { id: fix.incidentId },
         data: {

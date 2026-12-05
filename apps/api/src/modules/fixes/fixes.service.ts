@@ -205,9 +205,24 @@ export async function openPullRequest(fixId: string): Promise<void> {
   const owner = project.repoOwner;
   const repo = project.repoName;
   const shortId = formatShortId(incident.seq);
-  // Stage changes only while the incident is open: a person may resolve or ignore it meanwhile.
-  const open = { id: incident.id, status: "open" as const };
-  await prisma.incident.updateMany({ where: open, data: { stage: "fixing" } });
+  // Resolved or ignored after the PR was queued: don't open it. The patch stays ready, and the
+  // incident leaves "fixing" so nothing is left spinning if it is reopened.
+  if (incident.status !== "open") {
+    await prisma.incident.updateMany({
+      where: { id: incident.id, stage: "fixing" },
+      data: { stage: "fix_ready" },
+    });
+    await logActivity(
+      incident.id,
+      "fix.ready",
+      `Pull request not opened: the incident is ${incident.status}. Reopen it to open one.`,
+    );
+    return;
+  }
+  await prisma.incident.update({ where: { id: incident.id }, data: { stage: "fixing" } });
+  // Later stage changes leave "fixing" whatever the status (a person may resolve the incident
+  // while the PR is being made), but never overwrite a stage something else set meanwhile.
+  const fixing = { id: incident.id, stage: "fixing" as const };
 
   const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
   const edits = fix.edits as unknown as FileEdit[];
@@ -216,7 +231,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
   if (blocked) {
     const message = `Refusing to commit to ${blocked.path}: it is a protected path.`;
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "failed", error: message } });
-    await prisma.incident.updateMany({ where: open, data: { stage: "failed" } });
+    await prisma.incident.updateMany({ where: fixing, data: { stage: "failed" } });
     await logActivity(incident.id, "pr.failed", message);
     return;
   }
@@ -231,9 +246,10 @@ export async function openPullRequest(fixId: string): Promise<void> {
     if (!(err instanceof PatchError)) throw err;
     const message = `The code changed since the analysis, so the patch no longer applies (${err.message}). Re-run the analysis.`;
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "failed", error: message } });
-    const { count } = await prisma.incident.updateMany({ where: open, data: { stage: "failed" } });
+    await prisma.incident.updateMany({ where: fixing, data: { stage: "failed" } });
     await logActivity(incident.id, "pr.failed", message);
-    if (count) await enqueue("notify", { incidentId: incident.id, kind: "failed" });
+    if (await incidentIsOpen(incident.id))
+      await enqueue("notify", { incidentId: incident.id, kind: "failed" });
     return;
   }
 
@@ -310,7 +326,8 @@ export async function openPullRequest(fixId: string): Promise<void> {
         ...startCiFields(),
       },
     });
-    await tx.incident.updateMany({ where: open, data: { stage: "pr_open" } });
+    // The PR exists now, so the incident waits on it even if a person resolved it meanwhile.
+    await tx.incident.updateMany({ where: fixing, data: { stage: "pr_open" } });
     await startCiWatch(fix.id, headSha, tx);
   });
   await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}, waiting for CI`, {
@@ -359,8 +376,19 @@ export async function requestOpenPullRequest(
   await githubForProject(incidentRow.project);
   if (fix.status === "failed")
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "ready", error: null } });
-  await prisma.incident.update({ where: { id: incidentId }, data: { stage: "fixing" } });
-  await logActivity(incidentId, "fix.ready", "Pull request requested", { actor });
+  // Asking for the PR reopens a resolved or ignored incident: Hotfix only opens PRs for open ones.
+  await prisma.incident.update({
+    where: { id: incidentId },
+    data: { stage: "fixing", status: "open", resolvedAt: null },
+  });
+  await logActivity(
+    incidentId,
+    "fix.ready",
+    incidentRow.status === "open"
+      ? "Pull request requested"
+      : `Reopened (was ${incidentRow.status}) and pull request requested`,
+    { actor },
+  );
   await enqueue("open_pull_request", { fixId: fix.id });
 }
 
@@ -452,6 +480,14 @@ export async function waitOnPullRequest(
     data: { stage: "pr_open" },
   });
   return count === 1;
+}
+
+async function incidentIsOpen(incidentId: string) {
+  const row = await prisma.incident.findUnique({
+    where: { id: incidentId },
+    select: { status: true },
+  });
+  return row?.status === "open";
 }
 
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
