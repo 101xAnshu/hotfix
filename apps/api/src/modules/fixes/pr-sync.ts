@@ -68,10 +68,11 @@ export async function syncPullRequest(fixId: string): Promise<void> {
         where: { id: fix.id, status: "pr_open", ...unclaimed() },
         data: { status: "closed", actionClaim: null, actionClaimAt: null },
       });
-      // Only if this PR is what the incident is waiting on, not when a newer fix moved it on.
+      // Only if the incident was waiting on PRs and none is left open (a re-analysis can open a
+      // newer PR while this one is still open), not when a newer fix moved it on.
       if (res.count)
         await tx.incident.updateMany({
-          where: { id: fix.incidentId, stage: "pr_open" },
+          where: { id: fix.incidentId, stage: "pr_open", fixes: { none: { status: "pr_open" } } },
           data: { stage: "diagnosed" },
         });
       return res;
