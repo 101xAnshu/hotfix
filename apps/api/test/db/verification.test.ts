@@ -230,6 +230,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
     }
   }, 60000);
 
+  test("an ignored incident isn't reopened or announced when its error shows up again", async () => {
+    const { p, incidentId, fixId } = await mergedFix(true);
+    await prisma.incident.update({ where: { id: incidentId }, data: { status: "ignored" } });
+    await deploys.recordReleases(p.id, [
+      { release: "bbb2222", at: new Date(Date.now() - 30 * MIN) },
+    ]);
+    await prisma.event.create({
+      data: {
+        incidentId,
+        projectId: p.id,
+        source: "http",
+        message: PROD_ERROR,
+        level: "error",
+        release: "bbb2222",
+        occurredAt: new Date(),
+      },
+    });
+    await prisma.job.deleteMany();
+    await run("check_fix_deploy", { fixId, release: "bbb2222" });
+    expect(await fixOf(fixId)).toMatchObject({ outcome: null });
+    expect((await incidentOf(incidentId)).status).toBe("ignored");
+    const types = (await jobs()).map((j) => j.type);
+    expect(types).not.toContain("analyze_incident");
+    expect(types).not.toContain("notify");
+  });
+
   test("errors that arrived before the deploy check count once the release is confirmed", async () => {
     const { p, fixId } = await mergedFix();
     await deploys.recordReleases(p.id, [

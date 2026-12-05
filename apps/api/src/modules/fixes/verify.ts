@@ -146,6 +146,11 @@ registerJobHandler("check_fix_deploy", {
         `Release ${release.slice(0, 12)} contains PR #${fix.prNumber}; watching for ${env.FIX_VERIFY_MINUTES} min`,
         { db: tx },
       );
+      // An ignored incident doesn't recur, as in ingest: a person chose not to hear about it.
+      const { status } = await tx.incident.findUniqueOrThrow({
+        where: { id: fix.incidentId },
+        select: { status: true },
+      });
       // Errors that arrived before this check ran.
       const events = await tx.event.findMany({
         where: { incidentId: fix.incidentId, occurredAt: { gte: deployedAt } },
@@ -162,7 +167,7 @@ registerJobHandler("check_fix_deploy", {
               })
             )?.at
           : null;
-        if (countsAsRecurrence({ deployedAt }, e, seen)) {
+        if (status !== "ignored" && countsAsRecurrence({ deployedAt }, e, seen)) {
           await markFixRecurred(fix.id, fix.incidentId, deployedAt, tx);
           await reopenForRecurrence(tx, fix.incidentId, project.autoAnalyze);
           return true;
@@ -182,11 +187,13 @@ export async function reopenForRecurrence(
   incidentId: string,
   autoAnalyze: boolean,
 ) {
-  await tx.incident.update({
-    where: { id: incidentId },
+  // An ignored incident stays ignored, as when ingest sees a recurrence: a person chose not to
+  // hear about it.
+  const { count } = await tx.incident.updateMany({
+    where: { id: incidentId, status: { not: "ignored" } },
     data: { status: "open", resolvedAt: null, stage: autoAnalyze ? "queued" : "idle" },
   });
-  if (autoAnalyze) await enqueue("analyze_incident", { incidentId }, { db: tx });
+  if (count && autoAnalyze) await enqueue("analyze_incident", { incidentId }, { db: tx });
 }
 
 /**
