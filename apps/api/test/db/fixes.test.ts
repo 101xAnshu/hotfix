@@ -460,6 +460,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await stageOf(incidentId)).toBe("diagnosed");
   });
 
+  test("an older PR whose CI failed doesn't outrank the newest open PR", async () => {
+    const failedOld = await fix({ ciStatus: "failed", createdAt: new Date(1000) });
+    const incidentId = failedOld.incidentId;
+    await fix({ prNumber: 2, createdAt: new Date(2000) }, incidentId);
+    const third = await fix(
+      { status: "ready", prNumber: null, createdAt: new Date(3000) },
+      incidentId,
+    );
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "fix_ready" } });
+    await service.dismissFix(third.id, "me");
+    expect(await stageOf(incidentId)).toBe("pr_open");
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();

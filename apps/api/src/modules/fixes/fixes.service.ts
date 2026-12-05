@@ -397,28 +397,29 @@ export async function lockIncident(tx: Prisma.TransactionClient, incidentId: str
 
 /**
  * After a patch or PR is dismissed or closed, put an incident that was waiting on it back on
- * what's left: another open PR ("needs_human" if its CI failed, else "pr_open"), or
- * "diagnosed" when nothing is open. Only from the `waiting` stages, so a later merge,
- * recovery or new analysis is never undone. Call after lockIncident.
+ * what's left: the newest PR still open ("needs_human" if its CI failed, else "pr_open"), or
+ * "diagnosed" when nothing is open. An older PR whose CI failed doesn't count once a newer one
+ * is open. Only from the `waiting` stages, so a later merge, recovery or new analysis is never
+ * undone. Call after lockIncident, so the open PRs can't change underneath.
  */
 export async function settleAfterClosing(
   tx: Prisma.TransactionClient,
   incidentId: string,
   waiting: IncidentStage[],
 ) {
-  const where = { id: incidentId, stage: { in: waiting } };
-  const failedCi = { status: "pr_open" as const, ciStatus: "failed" };
-  await tx.incident.updateMany({
-    where: { ...where, fixes: { some: failedCi } },
-    data: { stage: "needs_human" },
+  const newest = await tx.fix.findFirst({
+    where: { incidentId, status: "pr_open" },
+    orderBy: { createdAt: "desc" },
+    select: { ciStatus: true },
   });
+  const stage: IncidentStage = !newest
+    ? "diagnosed"
+    : newest.ciStatus === "failed"
+      ? "needs_human"
+      : "pr_open";
   await tx.incident.updateMany({
-    where: { ...where, fixes: { some: { status: "pr_open" }, none: failedCi } },
-    data: { stage: "pr_open" },
-  });
-  await tx.incident.updateMany({
-    where: { ...where, fixes: { none: { status: "pr_open" } } },
-    data: { stage: "diagnosed" },
+    where: { id: incidentId, stage: { in: waiting } },
+    data: { stage },
   });
 }
 
