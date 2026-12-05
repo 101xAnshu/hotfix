@@ -497,7 +497,7 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
           });
           throw badRequest(
             !followUp
-              ? `Checking CI again on PR #${fix.prNumber}. This incident is on newer work now, so merge from the incident page once CI passes.`
+              ? `Checking CI again on PR #${fix.prNumber}. ${incident.status === "open" ? "This incident is on newer work now" : `This incident is ${incident.status}`}, so merge from the incident page once CI passes.`
               : fix.ciStatus === "unknown"
                 ? "Checking CI again. Try merging once it finishes."
                 : `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
