@@ -195,7 +195,7 @@ export function Notifications() {
           <strong>Signing secret</strong> (Basic Information), and the channel ID (the channel's
           name <InlineArrow /> About, at the bottom).
         </li>
-        <li>List the Slack member IDs allowed to approve fixes.</li>
+        <li>List the Slack member IDs allowed to approve fixes (at least one).</li>
       </ol>
       <p>
         Every button click is checked against the signing secret and the allowlist. Slack has to

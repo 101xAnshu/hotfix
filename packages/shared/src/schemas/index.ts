@@ -103,6 +103,7 @@ export const slackAppConfigSchema = z.object({
     .string()
     .trim()
     .regex(/^[CG][A-Z0-9]+$/, "Channel IDs look like C0123ABCD"),
+  /** Required: anyone in the channel could otherwise merge to production. */
   allowedUserIds: z
     .array(
       z
@@ -110,8 +111,8 @@ export const slackAppConfigSchema = z.object({
         .trim()
         .regex(/^[UW][A-Z0-9]+$/, "Slack member IDs look like U0123ABCD"),
     )
-    .max(50)
-    .optional(),
+    .min(1, "Add the Slack member ID of at least one person who can tap Merge")
+    .max(50),
 });
 export const pagerDutyConfigSchema = z.object({
   routingKey: z.string().trim().length(32, "Integration keys are 32 characters"),

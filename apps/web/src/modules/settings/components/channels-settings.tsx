@@ -296,8 +296,8 @@ function AddChannelDialog() {
                     onChange={set("allowedUserIds")}
                   />
                   <FieldDescription>
-                    Slack member IDs (profile <InlineArrow /> ⋯ <InlineArrow /> Copy member ID).
-                    Everyone else gets “not allowed”.
+                    Required. Slack member IDs (profile <InlineArrow /> ⋯ <InlineArrow /> Copy
+                    member ID). Everyone else in the channel gets “not allowed”.
                   </FieldDescription>
                 </Field>
               </>
