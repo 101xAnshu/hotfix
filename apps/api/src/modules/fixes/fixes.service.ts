@@ -4,7 +4,7 @@ import {
   formatShortId,
   type Reproduction,
   type ReproductionRun,
-  slugify,
+  shortSlug,
   truncate,
 } from "@hotfix/shared";
 import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
@@ -29,10 +29,7 @@ async function loadFix(fixId: string) {
 }
 
 export function branchName(seq: number, title: string): string {
-  return `hotfix/${formatShortId(seq).toLowerCase()}-${slugify(title).slice(0, 40)}`.replace(
-    /-+$/,
-    "",
-  );
+  return `hotfix/${formatShortId(seq).toLowerCase()}-${shortSlug(title, 40)}`;
 }
 
 const RUN_ICON = { passed: "✅", failed: "❌", error: "⚠️" } as const;

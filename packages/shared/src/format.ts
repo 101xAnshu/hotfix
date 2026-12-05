@@ -15,6 +15,15 @@ export function formatShortId(seq: number): string {
   return `HF-${seq.toString(36).toUpperCase().padStart(3, "0")}`;
 }
 
+/** A slug cut to at most `max` characters at a word boundary, never mid-word. */
+export function shortSlug(text: string, max: number): string {
+  const slug = slugify(text);
+  if (slug.length <= max) return slug;
+  const cut = slug.slice(0, max + 1);
+  const end = cut.lastIndexOf("-");
+  return end > 0 ? cut.slice(0, end) : slug.slice(0, max);
+}
+
 export function slugify(text: string): string {
   return (
     text

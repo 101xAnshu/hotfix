@@ -156,6 +156,10 @@ describe("pull requests", () => {
     expect(branchName(42, "TypeError: Cannot read 'email' of undefined in getUser()")).toBe(
       "hotfix/hf-016-typeerror-cannot-read-email-of-undefined",
     );
+    // Cut at a word boundary, never mid-word.
+    expect(branchName(1, "Dashboard crashes for logged out visitors on mobile")).toBe(
+      "hotfix/hf-001-dashboard-crashes-for-logged-out",
+    );
   });
 
   test("PR body includes root cause, stats and incident link", () => {

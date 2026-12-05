@@ -1,9 +1,10 @@
 /**
  * Demo data: `bun run db:seed` (from the repo root).
- * Creates demo@hotfix.dev / hotfix-demo with a project full of incidents in every pipeline stage.
+ * Creates a demo user (SEED_EMAIL, default demo@hotfix.dev) with a project full of incidents in
+ * every pipeline stage. Sign in with the GitHub account that has that email to see it.
  * Re-running replaces the demo workspace; other accounts are untouched.
  */
-import type { FileEdit, Severity } from "@hotfix/shared";
+import { type FileEdit, formatShortId, type Severity, shortSlug } from "@hotfix/shared";
 import { extractErrors, fingerprint, formatCulprit, topFrame } from "@hotfix/shared/logs";
 import { applyEdits, toUnifiedDiff } from "@hotfix/shared/patch";
 import { createPrismaClient, type IncidentStage, type Prisma } from "../src/index";
@@ -498,10 +499,7 @@ async function main() {
             edits: s.fix.edits as unknown as Prisma.InputJsonValue,
             diff: toUnifiedDiff(patched),
             branch: s.fix.prNumber
-              ? `hotfix/hf-00${seq}-${s.title
-                  .toLowerCase()
-                  .replace(/[^a-z]+/g, "-")
-                  .slice(0, 30)}`
+              ? `hotfix/${formatShortId(seq).toLowerCase()}-${shortSlug(s.title, 40)}`
               : null,
             prNumber: s.fix.prNumber ?? null,
             prUrl,
