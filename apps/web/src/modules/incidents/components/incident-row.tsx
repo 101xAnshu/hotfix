@@ -82,7 +82,7 @@ export function IncidentRow({
       <div className="t-13 hidden text-right text-foreground tabular-nums md:block">
         {compactNumber(incident.occurrences)}
       </div>
-      <div className="t-13 hidden text-right text-muted-foreground tabular-nums md:block">
+      <div className="t-13 hidden whitespace-nowrap text-right text-muted-foreground tabular-nums md:block">
         {timeAgo(incident.lastSeenAt)}
       </div>
     </Link>
