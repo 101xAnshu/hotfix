@@ -152,7 +152,7 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
       else hi = mid - 1;
     }
     // A sliver of a section says nothing; leave it to the note.
-    if (chars.slice(0, lo).join("").length >= 80) blocks.push(shortened(lo));
+    if (chars.slice(0, lo).join("").trim().length >= 80) blocks.push(shortened(lo));
     cut = true;
     break;
   }

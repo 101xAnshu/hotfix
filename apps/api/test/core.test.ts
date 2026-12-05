@@ -296,6 +296,12 @@ describe("telegram length", () => {
     expect(performance.now() - started).toBeLessThan(200);
   });
 
+  test("a section that is mostly spaces isn't kept as an empty heading", () => {
+    const text = long([{ label: "Root cause", text: `${" ".repeat(5000)}x` }]);
+    expect(text).not.toContain("<b>Root cause</b>");
+    expect(text).toContain("Shortened");
+  });
+
   test("an emoji is never split in half", () => {
     const text = long([{ label: "Root cause", text: `a${"😀".repeat(2500)}` }]);
     expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
