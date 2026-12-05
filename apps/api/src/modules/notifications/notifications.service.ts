@@ -56,7 +56,8 @@ export function toChannelDTO(c: NotificationChannel): ChannelDTO {
   for (const [k, v] of Object.entries(config)) {
     if (!v) continue;
     if (Array.isArray(v)) {
-      masked[k] = v.join(", ");
+      // An empty list is left out, not shown as a blank "allowedUserIds: ".
+      if (v.length) masked[k] = v.join(", ");
       continue;
     }
     masked[k] = SECRET_KEYS.has(k)

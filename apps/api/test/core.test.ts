@@ -14,7 +14,7 @@ import {
   samplesFromGeneric,
 } from "@hotfix/shared/logs";
 import { protectedPathReason, suspiciousAdditions } from "@hotfix/shared/patch";
-import { decrypt, encrypt, signToken, verifyToken } from "../src/lib/crypto";
+import { decrypt, encrypt, encryptJson, signToken, verifyToken } from "../src/lib/crypto";
 import {
   needsFileEvidence,
   stripLineNumbers,
@@ -37,6 +37,7 @@ import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
 import { baselineWindows, describeFinding } from "../src/modules/metrics/detector";
 import { buildMessage, ciAllowsMerge, compactDiff } from "../src/modules/notifications/message";
+import { toChannelDTO } from "../src/modules/notifications/notifications.service";
 import {
   canActInTelegram,
   renderTelegram,
@@ -290,6 +291,25 @@ describe("telegram length", () => {
     expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
     expect(balanced(text)).toBe(true);
     expect(text).toContain("short");
+  });
+});
+
+describe("channel summary", () => {
+  test("an empty approver list is left out", () => {
+    const channel = (allowedUserIds: string[]) =>
+      toChannelDTO({
+        id: "c",
+        workspaceId: "w",
+        type: "slack",
+        name: "Slack",
+        enabled: true,
+        configEnc: encryptJson({ botToken: "xoxb-123456789", channelId: "C1", allowedUserIds }),
+        lastDeliveredAt: null,
+        lastError: null,
+        createdAt: new Date(0),
+      } as never).config;
+    expect(channel([])).not.toHaveProperty("allowedUserIds");
+    expect(channel(["U1", "U2"]).allowedUserIds).toBe("U1, U2");
   });
 });
 
