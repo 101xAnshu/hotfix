@@ -78,11 +78,18 @@ export async function run(args: ParsedArgs) {
     const p = handle(err, fp).finally(() => pending.delete(p));
     pending.add(p);
   });
-  const child = spawn(command, {
-    shell: true,
-    stdio: ["inherit", "pipe", "pipe"],
+  const options = {
+    stdio: ["inherit", "pipe", "pipe"] as ["inherit", "pipe", "pipe"],
     env: { ...process.env, FORCE_COLOR: process.env.FORCE_COLOR ?? "1" },
-  });
+  };
+  // `run -- node -e "throw new Error('x')"` arrives as separate arguments with the quotes already
+  // removed by your shell; joining them for another shell would break them. So separate
+  // arguments run as given. A single argument (`run -- "npm run dev && open ..."`) is a command
+  // line and goes through the shell. Windows needs the shell to find .cmd scripts like npm.
+  const direct = args.rest.length > 1 && process.platform !== "win32";
+  const child = direct
+    ? spawn(args.rest[0]!, args.rest.slice(1), options)
+    : spawn(command, { ...options, shell: true });
   const out = lineSplitter((text) => watcher.feed(text));
   const errOut = lineSplitter((text) => watcher.feed(text));
   child.stdout.on("data", (chunk: Buffer) => {
