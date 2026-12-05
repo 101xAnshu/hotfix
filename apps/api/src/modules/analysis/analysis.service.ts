@@ -425,7 +425,9 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   // 4. Persist. A PR opens automatically only after the failure is reproduced (reproduce_fix).
   const autoOpen =
     !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified && !stacklessGuess;
-  const current = await prisma.$transaction(async (tx) => {
+  // The stage, the patch and the job that carries it on land together, so a crash can't leave
+  // the incident at "reproducing" with nothing queued to reproduce.
+  const outcome = await prisma.$transaction(async (tx) => {
     // Still open and analyzing: move on to the patch. Resolved or ignored meanwhile: rest at
     // "diagnosed" (so nothing stays stuck at "analyzing" if it is reopened) and go no further.
     // Moved on to another stage (a merge, a new analysis): leave that stage alone.
@@ -464,9 +466,46 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         completedAt: new Date(),
       },
     });
-    return count === 1;
+    if (count !== 1) return null;
+    if (fix && diagnosis.fix) {
+      // Supersede older unshipped fixes.
+      const superseded = await tx.fix.updateManyAndReturn({
+        select: { id: true },
+        where: { incidentId, status: { in: ["ready", "pending"] } },
+        data: { status: "dismissed" },
+      });
+      const created = await tx.fix.create({
+        data: {
+          incidentId,
+          analysisId: analysis.id,
+          status: "ready",
+          explanation: diagnosis.fix.explanation,
+          edits: fix.edits as unknown as Prisma.InputJsonValue,
+          diff: fix.diff,
+          testPath: regressionTest?.path ?? null,
+          testContent: regressionTest?.content ?? null,
+          autoOpen,
+        },
+      });
+      // Reproduces the failure, then opens the PR or hands off (and notifies either way).
+      await enqueue("reproduce_fix", { fixId: created.id }, { maxAttempts: 2, db: tx });
+      return { superseded: superseded.map((f) => f.id), patched: true };
+    }
+    // No patch: hand off when Hotfix could read the code; otherwise it's a plain diagnosis.
+    await enqueue(
+      "notify",
+      context
+        ? {
+            incidentId,
+            kind: "handoff",
+            reason: unverified ? "unverified_evidence" : handoffReasonWithoutPatch(diagnosis),
+          }
+        : { incidentId, kind: "diagnosed" },
+      { db: tx },
+    );
+    return { superseded: [], patched: false };
   });
-  if (!current) {
+  if (!outcome) {
     // The diagnosis is kept for reading, but the incident moved on: no patch, PR or message.
     await logActivity(
       incidentId,
@@ -481,51 +520,13 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     `Root cause found (${Math.round(confidence * 100)}% confidence${evidence.length ? `, evidence ${evidenceSummary(evidence)}` : ""})`,
     { metadata: { model: modelUsed, inputTokens, outputTokens } },
   );
-
-  if (fix && diagnosis.fix) {
-    // Supersede older unshipped fixes.
-    const superseded = await prisma.fix.updateManyAndReturn({
-      select: { id: true },
-      where: { incidentId, status: { in: ["ready", "pending"] } },
-      data: { status: "dismissed" },
-    });
-    await removeFixActions(
-      incidentId,
-      superseded.map((fix) => fix.id),
-    );
-    const created = await prisma.fix.create({
-      data: {
-        incidentId,
-        analysisId: analysis.id,
-        status: "ready",
-        explanation: diagnosis.fix.explanation,
-        edits: fix.edits as unknown as Prisma.InputJsonValue,
-        diff: fix.diff,
-        testPath: regressionTest?.path ?? null,
-        testContent: regressionTest?.content ?? null,
-        autoOpen,
-      },
-    });
+  await removeFixActions(incidentId, outcome.superseded);
+  if (outcome.patched && fix)
     await logActivity(
       incidentId,
       "fix.ready",
       `Patch ready: ${fix.edits.length} edit(s)${regressionTest ? `, regression test ${regressionTest.path}` : ", no regression test"}`,
     );
-    // Reproduces the failure, then opens the PR or hands off (and notifies either way).
-    await enqueue("reproduce_fix", { fixId: created.id }, { maxAttempts: 2 });
-    return;
-  }
-  // No patch: hand off when Hotfix could read the code; otherwise it's a plain diagnosis.
-  await enqueue(
-    "notify",
-    context
-      ? {
-          incidentId,
-          kind: "handoff",
-          reason: unverified ? "unverified_evidence" : handoffReasonWithoutPatch(diagnosis),
-        }
-      : { incidentId, kind: "diagnosed" },
-  );
 }
 
 /** Categories for causes outside the code, where no patch is the right answer. */
