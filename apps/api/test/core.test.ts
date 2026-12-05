@@ -271,6 +271,15 @@ describe("telegram length", () => {
     expect(balanced(text)).toBe(true);
   });
 
+  test("bold that spans a code span stays plain, later bold still works", () => {
+    const text = long([{ label: "Root cause", text: "**bold `code` bold** and **real**" }]);
+    expect(text).toContain("**bold <code>code</code> bold** and <b>real</b>");
+    expect(long([{ label: "R", text: "`` and ``foo`` **x**" }])).toContain(
+      "`` and ``foo`` <b>x</b>",
+    );
+    expect(long([{ label: "R", text: "a ** b **** c **d**" }])).toContain("a ** b **** c <b>d</b>");
+  });
+
   test("flags and family emoji stay whole when shortened", () => {
     for (const e of ["👨‍👩‍👧‍👦", "🇺🇸", "👍🏽"]) {
       const text = long([{ label: "Root cause", text: `a${e.repeat(1500)}` }]);

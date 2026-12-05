@@ -43,15 +43,46 @@ export async function telegramApi<T = unknown>(
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
- * Light markdown → Telegram HTML: `code`, **bold**. Bold applies only outside code spans, so
- * `fn(**kwargs)` stays code and tags never cross (Telegram rejects `<code><b></code></b>`).
+ * Light markdown → Telegram HTML: `code`, **bold**. Code spans come first and keep their
+ * content as is, so `fn(**kwargs)` stays code. Bold markers outside code pair up in order on
+ * each line, and a marker that can't pair with the next one (a code span or a space in between,
+ * or nothing) stays as plain `**`. Tags never cross (Telegram rejects `<code><b></code></b>`),
+ * and a stray `**` can't turn the rest of the line bold. A doubled backtick isn't a code span.
  */
 function md(s: string): string {
-  return esc(s)
-    .split(/(`[^`\n]+`)/)
-    .map((part, i) =>
-      i % 2 ? `<code>${part.slice(1, -1)}</code>` : part.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>"),
-    )
+  return esc(s).split("\n").map(mdLine).join("\n");
+}
+
+function mdLine(line: string): string {
+  const parts = line.split(/((?<!`)`[^`\n]+`(?!`))/);
+  // Bold markers in order, as [part, index of the gap after that piece of the part].
+  const markers: [number, number][] = [];
+  const pieces = parts.map((part, i) => (i % 2 ? [part] : part.split("**")));
+  pieces.forEach((p, i) => {
+    if (i % 2 === 0) for (let j = 0; j < p.length - 1; j++) markers.push([i, j]);
+  });
+  const tag = new Map<string, string>();
+  // Each marker opens bold with the next one if they make a valid pair, else stays plain.
+  for (let m = 0; m + 1 < markers.length; ) {
+    const [a, ai] = markers[m]!;
+    const [b, bi] = markers[m + 1]!;
+    // Like Markdown: bold needs text, with no space just inside the markers.
+    const inner = pieces[a]![ai + 1]!;
+    if (a !== b || !inner || /^\s|\s$/.test(inner)) {
+      m += 1;
+      continue;
+    }
+    tag.set(`${a}:${ai}`, "<b>");
+    tag.set(`${b}:${bi}`, "</b>");
+    m += 2;
+  }
+  return pieces
+    .map((p, i) => {
+      if (i % 2) return `<code>${p[0]!.slice(1, -1)}</code>`;
+      return p
+        .map((piece, j) => (j < p.length - 1 ? piece + (tag.get(`${i}:${j}`) ?? "**") : piece))
+        .join("");
+    })
     .join("");
 }
 
