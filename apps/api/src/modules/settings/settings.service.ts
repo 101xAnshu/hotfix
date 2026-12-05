@@ -7,6 +7,7 @@ import {
   maskSecret,
   type SandboxSettingsDTO,
 } from "@hotfix/shared";
+import { env } from "../../config/env";
 import { decrypt, encrypt } from "../../lib/crypto";
 import { badRequest } from "../../lib/errors";
 import { getGithubApp, installUrl } from "../github/github.app";
@@ -42,7 +43,11 @@ export async function getSettings(workspaceId: string) {
 }
 
 export function toSandboxDTO(s: WorkspaceSettings): SandboxSettingsDTO {
-  return { provider: "e2b", hasApiKey: !!s.e2bApiKeyEnc, apiKeyPreview: s.e2bApiKeyHint };
+  return {
+    provider: env.SANDBOX_RUNNER,
+    hasApiKey: !!s.e2bApiKeyEnc,
+    apiKeyPreview: s.e2bApiKeyHint,
+  };
 }
 
 /** Save (or with "" remove) the workspace's E2B key. Checked against E2B before saving. */

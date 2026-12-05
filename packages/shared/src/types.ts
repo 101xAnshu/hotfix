@@ -279,7 +279,8 @@ export interface Paginated<T> {
 }
 
 export interface SandboxSettingsDTO {
-  provider: "e2b";
+  /** The server's SANDBOX_RUNNER. With "docker" the E2B key isn't used. */
+  provider: "e2b" | "docker";
   hasApiKey: boolean;
   apiKeyPreview: string | null;
 }
