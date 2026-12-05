@@ -84,21 +84,23 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
       blocks.push(full);
       continue;
     }
-    // Shorten the plain text until its HTML fits (escaping can make it longer).
-    let keep = Math.min(s.text.length, room() - label.length - 1);
-    while (keep > 80) {
-      const short = `${label}${md(s.text.slice(0, keep).trimEnd())}…`;
-      if (short.length <= room()) {
-        blocks.push(short);
-        break;
-      }
-      keep -= Math.max(20, short.length - room());
+    // The longest start of the plain text whose HTML fits. Escaping can make text longer, so
+    // search instead of guessing, and count code points so an emoji is never split in half.
+    const chars = Array.from(s.text);
+    const shortened = (n: number) => `${label}${md(chars.slice(0, n).join("").trimEnd())}…`;
+    let lo = 0;
+    let hi = chars.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (shortened(mid).length <= room()) lo = mid;
+      else hi = mid - 1;
     }
+    if (lo >= 80) blocks.push(shortened(lo));
     cut = true;
     break;
   }
   if (msg.diff && !cut) {
-    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(msg.diff.slice(0, 1800))}</code></pre>`;
+    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(Array.from(msg.diff).slice(0, 1800).join(""))}</code></pre>`;
     if (diff.length <= room()) blocks.push(diff);
     else cut = true;
   }

@@ -255,6 +255,20 @@ describe("telegram length", () => {
     expect(text).toContain("<code>PR #4</code>");
   });
 
+  test("text that escaping makes longer is shortened, not dropped", () => {
+    const text = long([{ label: "Root cause", text: "<".repeat(1500) }]);
+    expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
+    expect(balanced(text)).toBe(true);
+    expect(text.split("&lt;").length - 1).toBeGreaterThan(800);
+  });
+
+  test("an emoji is never split in half", () => {
+    const text = long([{ label: "Root cause", text: `a${"😀".repeat(2500)}` }]);
+    expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
+    expect(text).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(text).toContain("😀…");
+  });
+
   test("the diff is dropped before the diagnosis", () => {
     const text = long([{ label: "Root cause", text: "short" }], "+<b>x</b>\n".repeat(400));
     expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
