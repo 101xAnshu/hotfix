@@ -35,7 +35,8 @@ projectsRouter.post("/:id/sample", async (req, res) => {
   const event = normalizeGeneric({
     message: "Cannot read properties of undefined (reading 'email')",
     stack: SAMPLE_ERROR,
-    environment: "test",
+    // An environment the project accepts, so its environment filter doesn't drop the sample.
+    environment: project.environments[0] ?? "test",
   });
   res.json(await ingestEvents(project, [event], { sample: true }));
 });

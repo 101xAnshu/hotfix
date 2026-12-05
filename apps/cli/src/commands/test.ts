@@ -18,7 +18,12 @@ export async function test(args: ParsedArgs) {
   if (!cfg.url || !cfg.key) fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} first.`);
   const [err] = extractErrors(SAMPLE);
   const res = await new HotfixClient(cfg.url, cfg.key)
-    .report(err!, { environment: "test", command: "hotfix test" })
+    // The environment you pass (--env, HOTFIX_ENV or .hotfixrc), so a project that only accepts
+    // "production" still takes the sample.
+    .report(err!, {
+      environment: str(args.flags, "env") ?? process.env.HOTFIX_ENV ?? "test",
+      command: "hotfix test",
+    })
     .catch((e) => fail((e as Error).message));
   const inc = res.incidents[0];
   if (!inc) fail("The event was ignored by this project's filters");
