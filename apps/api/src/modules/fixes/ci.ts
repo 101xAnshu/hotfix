@@ -19,7 +19,7 @@ import { recheckAfterRepair } from "../sandbox/reproduce";
 import { describeSandboxResult } from "../sandbox/runner";
 import { runSandboxChecks, sandboxViews } from "../sandbox/sandbox.service";
 import { getSecrets } from "../settings/settings.service";
-import { refreshPullRequestBody } from "./fixes.service";
+import { lockIncident, refreshPullRequestBody, settleWaitingStage } from "./fixes.service";
 
 /**
  * After Hotfix opens a PR it waits for the repo's own CI. People are only asked to merge once
@@ -133,15 +133,24 @@ function pendingHead(fix: LoadedFix) {
 }
 
 async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summary: string) {
-  const { count } = await prisma.fix.updateMany({
-    where: pendingHead(fix),
-    data: { ciStatus: state, ciSummary: summary, ciSha: fix.headSha },
+  const incidentId = fix.incidentId;
+  // The result and the stage it implies land together, under the incident lock like every
+  // other PR change (fix row first, then incident). The stage follows the newest open PR, so
+  // CI failing on an older PR doesn't mark an incident whose newer PR is fine, and an incident
+  // that moved on (merged, new analysis) is left alone.
+  const count = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.fix.updateMany({
+      where: pendingHead(fix),
+      data: { ciStatus: state, ciSummary: summary, ciSha: fix.headSha },
+    });
+    if (!count) return 0;
+    await lockIncident(tx, incidentId);
+    await settleWaitingStage(tx, incidentId, ["pr_open", "needs_human"]);
+    return count;
   });
   if (!count) return;
-  const incidentId = fix.incidentId;
   await refreshPullRequestBody(fix.id);
   if (state === "failed") {
-    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
     await logActivity(incidentId, "ci.failed", `CI failed on PR #${fix.prNumber}: needs a human`);
     await enqueue("notify", { incidentId, fixId: fix.id, kind: "handoff", reason: "ci_failed" });
     return;

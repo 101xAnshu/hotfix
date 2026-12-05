@@ -4,7 +4,7 @@ import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { githubForProject } from "../github/github.app";
 import { removeFixActions } from "../notifications/notifications.service";
-import { lockIncident, mergeFix, settleAfterClosing } from "./fixes.service";
+import { lockIncident, mergeFix, settleWaitingStage } from "./fixes.service";
 
 /** How often the worker looks for PRs merged or closed on GitHub. */
 export const PR_SYNC_EVERY_MS = 2 * 60_000;
@@ -72,7 +72,7 @@ export async function syncPullRequest(fixId: string): Promise<void> {
         await lockIncident(tx, fix.incidentId);
         // Only if the incident was waiting on PRs (CI failed or not), not when a newer fix
         // moved it on. Another PR may still be open: a re-analysis can open one meanwhile.
-        await settleAfterClosing(tx, fix.incidentId, ["pr_open", "needs_human"]);
+        await settleWaitingStage(tx, fix.incidentId, ["pr_open", "needs_human"]);
       }
       return res;
     });

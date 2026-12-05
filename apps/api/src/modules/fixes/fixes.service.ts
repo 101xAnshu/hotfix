@@ -396,13 +396,13 @@ export async function lockIncident(tx: Prisma.TransactionClient, incidentId: str
 }
 
 /**
- * After a patch or PR is dismissed or closed, put an incident that was waiting on it back on
- * what's left: the newest PR still open ("needs_human" if its CI failed, else "pr_open"), or
- * "diagnosed" when nothing is open. An older PR whose CI failed doesn't count once a newer one
- * is open. Only from the `waiting` stages, so a later merge, recovery or new analysis is never
- * undone. Call after lockIncident, so the open PRs can't change underneath.
+ * Put an incident that is waiting on PRs on the newest PR still open: "needs_human" if its CI
+ * failed, else "pr_open", or "diagnosed" when none is open. Used when a patch or PR goes away
+ * and when CI finishes, so an older PR whose CI failed doesn't count once a newer one is open.
+ * Only from the `waiting` stages, so a later merge, recovery or new analysis is never undone.
+ * Call after lockIncident, so the open PRs can't change underneath.
  */
-export async function settleAfterClosing(
+export async function settleWaitingStage(
   tx: Prisma.TransactionClient,
   incidentId: string,
   waiting: IncidentStage[],
@@ -590,7 +590,7 @@ export async function dismissFix(fixId: string, actor: string) {
       // Only while the incident is still waiting on a patch or PR. Once another fix moved it on
       // (merged, recovered, a new analysis or reproduction running), dismissing an old patch
       // must not undo that: "merged" is what lets a returning error count as a recurrence.
-      await settleAfterClosing(tx, incident.id, ["fix_ready", "pr_open", "needs_human", "failed"]);
+      await settleWaitingStage(tx, incident.id, ["fix_ready", "pr_open", "needs_human", "failed"]);
     });
     finalized = true;
   } finally {

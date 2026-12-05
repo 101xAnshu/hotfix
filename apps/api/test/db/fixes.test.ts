@@ -487,6 +487,51 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     }
   });
 
+  test("CI failing on an older PR doesn't mark the incident while a newer PR is fine", async () => {
+    const old = await fix({
+      ciStatus: "pending",
+      ciSha: null,
+      ciStartedAt: new Date(0),
+      createdAt: new Date(1000),
+    });
+    const incidentId = old.incidentId;
+    await fix({ prNumber: 2, createdAt: new Date(2000) }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    const running = {
+      id: 1,
+      name: "ci",
+      status: "in_progress",
+      conclusion: null,
+      url: null,
+      summary: null,
+    };
+    gh.listChecks.mockImplementation(async () => [running]);
+    await ci.watchCi(old.id, "A");
+    expect((await current(old.id)).ciStatus).toBe("failed");
+    expect(await stageOf(incidentId)).toBe("pr_open");
+  });
+
+  test("CI failing on the only open PR hands the incident to a person", async () => {
+    const { id, incidentId } = await fix({
+      ciStatus: "pending",
+      ciSha: null,
+      ciStartedAt: new Date(0),
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    const running = {
+      id: 1,
+      name: "ci",
+      status: "in_progress",
+      conclusion: null,
+      url: null,
+      summary: null,
+    };
+    gh.listChecks.mockImplementation(async () => [running]);
+    await ci.watchCi(id, "A");
+    expect((await current(id)).ciStatus).toBe("failed");
+    expect(await stageOf(incidentId)).toBe("needs_human");
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();
