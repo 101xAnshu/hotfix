@@ -391,6 +391,10 @@ const clearClaim = { actionClaim: null, actionClaimAt: null };
  * and neither resets the stage. Take it after updating the fix row, the same order as mergeFix
  * (fix, then incident), so the two can't deadlock.
  */
+export async function lockIncident(tx: Prisma.TransactionClient, incidentId: string) {
+  await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId} FOR UPDATE`;
+}
+
 /**
  * After a patch or PR is dismissed or closed, put an incident that was waiting on it back on
  * what's left: another open PR ("needs_human" if its CI failed, else "pr_open"), or
@@ -416,10 +420,6 @@ export async function settleAfterClosing(
     where: { ...where, fixes: { none: { status: "pr_open" } } },
     data: { stage: "diagnosed" },
   });
-}
-
-export async function lockIncident(tx: Prisma.TransactionClient, incidentId: string) {
-  await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId} FOR UPDATE`;
 }
 
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
