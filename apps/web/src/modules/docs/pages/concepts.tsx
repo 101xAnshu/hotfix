@@ -461,12 +461,18 @@ export function Recovery() {
       <ul>
         <li>
           <strong>No error for 60 minutes</strong> (<code>FIX_VERIFY_MINUTES</code>) confirms
-          recovery, as long as the route got at least 10 requests in that time (
-          <code>FIX_VERIFY_MIN_REQUESTS</code>). Quiet only counts if the fixed path was used.
+          recovery, as long as the route served at least 10 requests without a 5xx in that time (
+          <code>FIX_VERIFY_MIN_REQUESTS</code>). Quiet only counts if the fixed path was used. For
+          an error with no route, any of the project's requests count.
         </li>
         <li>
           <strong>Not enough traffic yet:</strong> Hotfix keeps waiting, for up to 72 hours (
           <code>FIX_VERIFY_MAX_WAIT_HOURS</code>), then leaves the incident for a person to close.
+        </li>
+        <li>
+          <strong>No request metrics at all:</strong> a project that has never sent requests (only
+          the CLI, Sentry or raw logs) has no traffic to count, so 60 minutes without the error is
+          enough.
         </li>
       </ul>
       <p>

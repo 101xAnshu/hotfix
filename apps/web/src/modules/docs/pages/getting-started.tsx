@@ -68,8 +68,8 @@ export function Introduction() {
           <tr>
             <td>Recovery</td>
             <td>
-              Confirmed when a release that contains the merged fix has served the route for an hour
-              without the error.
+              Confirmed when a release that contains the merged fix has run for an hour without the
+              error, and served the route if the project sends request metrics.
             </td>
           </tr>
         </tbody>

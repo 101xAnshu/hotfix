@@ -7,8 +7,9 @@ export function Vercel() {
       <p>
         A Vercel log drain is the most complete source. Along with errors, it sends every request
         your functions and edge middleware serve, so Hotfix knows each route's error rate and
-        latency. It needs that for <A href="/docs/route-alerts">route alerts</A>, and to confirm{" "}
-        <A href="/docs/recovery">recovery</A> on the route that broke.
+        latency. It needs that for <A href="/docs/route-alerts">route alerts</A>, and to check that
+        the route that broke served traffic again before it confirms{" "}
+        <A href="/docs/recovery">recovery</A>.
       </p>
       <Note>
         Vercel must be able to reach your instance. See <A href="/docs/deploy">Deploying</A>.
@@ -77,8 +78,9 @@ export function Sentry() {
     <>
       <p>
         If you already report errors to Sentry, forward them with an internal integration. Sentry
-        sends errors only, so for route alerts and confirmed recovery also send request metrics
-        through <A href="/docs/vercel">Vercel</A> or the <A href="/docs/http-api">HTTP API</A>.
+        sends errors only, so for route alerts, and for recovery that waits for traffic on the fixed
+        route, also send request metrics through <A href="/docs/vercel">Vercel</A> or the{" "}
+        <A href="/docs/http-api">HTTP API</A>.
       </p>
       <Note>
         Sentry must be able to reach your instance. See <A href="/docs/deploy">Deploying</A>.
@@ -389,11 +391,12 @@ process.on("uncaughtException", (err) => {
 
       <H2 id="request-metrics">Request metrics</H2>
       <p>
-        To get <A href="/docs/route-alerts">route alerts</A> and confirmed{" "}
-        <A href="/docs/recovery">recovery</A> without Vercel, send your requests too, with{" "}
-        <code>route</code>, <code>method</code>, <code>status</code> and <code>durationMs</code>. A
-        request with a status below 500 and no stack or error level only counts toward the route's
-        numbers; it never becomes an incident. Batch them: up to 500 per call.
+        To get <A href="/docs/route-alerts">route alerts</A> without Vercel, and{" "}
+        <A href="/docs/recovery">recovery</A> that waits for traffic on the fixed route, send your
+        requests too, with <code>route</code>, <code>method</code>, <code>status</code> and{" "}
+        <code>durationMs</code>. A request with a status below 500 and no stack or error level only
+        counts toward the route's numbers; it never becomes an incident. Batch them: up to 500 per
+        call.
       </p>
       <Code lang="json" title="request body">{`
 [

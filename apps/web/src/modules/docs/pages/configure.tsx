@@ -530,7 +530,11 @@ const ENV: [string, string, React.ReactNode][] = [
     "Errors without a release this soon after the fix went live don't count.",
   ],
   ["FIX_VERIFY_MINUTES", "60", "How long a fixed route must stay clean to confirm recovery."],
-  ["FIX_VERIFY_MIN_REQUESTS", "10", "Requests the route needs in that time for quiet to count."],
+  [
+    "FIX_VERIFY_MIN_REQUESTS",
+    "10",
+    "Requests the route needs in that time for quiet to count. Unused if the project sends no request metrics.",
+  ],
   [
     "FIX_VERIFY_MAX_WAIT_HOURS",
     "72",

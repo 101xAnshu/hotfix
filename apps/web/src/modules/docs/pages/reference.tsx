@@ -198,9 +198,9 @@ export function Troubleshooting() {
       </p>
       <H3 id="recovery-unconfirmed">Recovery stays unconfirmed</H3>
       <p>
-        Hotfix hasn't seen a release that contains the merge, or the route hasn't had enough traffic
-        since. Send the deployed commit as <code>release</code>; see{" "}
-        <A href="/docs/recovery">Recovery</A>.
+        Hotfix hasn't seen a release that contains the merge, or, in a project that sends request
+        metrics, the route hasn't had enough traffic since. Send the deployed commit as{" "}
+        <code>release</code>; see <A href="/docs/recovery">Recovery</A>.
       </p>
 
       <H2 id="notifications">Notifications</H2>
