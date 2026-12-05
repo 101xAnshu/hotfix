@@ -132,8 +132,8 @@ export function QuickStart() {
       <Code>{`
 git clone ${GITHUB_URL}.git && cd hotfix
 cp .env.example .env
-sed -i "s/^ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
-sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
+perl -pi -e "s/^ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
+perl -pi -e "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
 docker compose up -d --build
 `}</Code>
       <p>
@@ -146,8 +146,9 @@ docker compose up -d --build
       <H2 id="connect-github">2. Connect GitHub</H2>
       <p>
         The sign-in page offers <strong>Create GitHub App</strong>. It sends you to GitHub with the
-        app filled in; click <strong>Create</strong> there and you're back in Hotfix, signed in. The
-        first person to sign in owns this instance, and sign-ups are closed after that.
+        app filled in; click <strong>Create</strong> there and you're back on the sign-in page.
+        Click <strong>Continue with GitHub</strong> to sign in. The first person to sign in owns
+        this instance, and sign-ups are closed after that.
       </p>
       <p>
         Then install the app on the repositories Hotfix may read and open pull requests on:{" "}

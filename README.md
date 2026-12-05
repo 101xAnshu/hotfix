@@ -93,8 +93,8 @@ You need Docker and a GitHub account. Hotfix runs as Postgres plus three contain
 ```bash
 git clone https://github.com/101xAnshu/hotfix && cd hotfix
 cp .env.example .env
-sed -i "s/^ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
-sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
+perl -pi -e "s/^ENCRYPTION_KEY=.*/ENCRYPTION_KEY=$(openssl rand -hex 32)/" .env
+perl -pi -e "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
 
 docker compose up -d --build
 ```
@@ -103,7 +103,7 @@ Open <http://localhost:3000>, then:
 
 1. **Create the GitHub App.** Click **Create GitHub App**, then **Create** on the pre-filled GitHub page. Hotfix stores its credentials encrypted. The app signs you in and opens PRs with short-lived tokens, only on the repos you pick.
 2. **Sign in with GitHub.** The first person to sign in owns the instance. Nobody else can sign up unless you set `ALLOW_SIGNUP=true`.
-3. **Install the app** on the repos you want fixed (**Settings → GitHub**).
+3. **Install the app** on the repos you want fixed (**Settings → GitHub & sandbox**).
 4. **Pick a model** in **Settings → AI provider**: an Anthropic, OpenAI or OpenRouter key, or a local model through Ollama or LM Studio.
 5. **Add a project** for a repo, open **Connect**, and send the test error.
 
