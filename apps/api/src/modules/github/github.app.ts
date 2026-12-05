@@ -82,7 +82,7 @@ export async function installationToken(installationId: number): Promise<string>
   const hit = tokenCache.get(installationId);
   if (hit && hit.expiresAt - Date.now() > 5 * 60_000) return hit.token;
   const app = await getGithubApp();
-  if (!app) throw badRequest("Set up the GitHub App first (Settings → GitHub)");
+  if (!app) throw badRequest("Set up the GitHub App first (Settings → GitHub & sandbox)");
   const res = await fetch(
     `https://api.github.com/app/installations/${installationId}/access_tokens`,
     {

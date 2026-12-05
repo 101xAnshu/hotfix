@@ -12,12 +12,13 @@ Use it often? `npm i -g hotfix-cli` and the commands below work as plain `hotfix
 
 ## Commands
 
-| Command                                       | Description                                                                   |
-| --------------------------------------------- | ----------------------------------------------------------------------------- |
-| `hotfix init [--url] [--key] [--env]`         | Verify the ingest key and save a git-ignored `.hotfixrc`                      |
-| `hotfix run [options] -- <command>`           | Run a command with output passed through unchanged; detect and report crashes |
-| `<logs> \| hotfix pipe [--service] [--quiet]` | Report errors from any log stream (docker, kubectl, journalctl, files)        |
-| `hotfix test`                                 | Send a sample error to check the pipeline                                     |
+| Command                                                 | Description                                                                   |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `hotfix init [--url] [--key] [--env]`                   | Verify the ingest key and save a git-ignored `.hotfixrc`                      |
+| `hotfix run [options] -- <command>`                     | Run a command with output passed through unchanged; detect and report crashes |
+| `<logs> \| hotfix pipe [--service] [--quiet]`           | Report errors from any log stream (docker, kubectl, journalctl, files)        |
+| `hotfix test`                                           | Send a sample error to check the pipeline                                     |
+| `hotfix fix [HF-012] [--agent claude\|codex] [--print]` | Hand an incident's brief to your coding agent, or print it                    |
 
 ## Options
 
