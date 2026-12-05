@@ -310,18 +310,27 @@ export function Sandbox() {
 
       <H2 id="docker">Docker</H2>
       <p>
-        Runs each check in a throwaway container on your own machine instead. Set on the API and
-        worker:
+        Runs each check in a throwaway container on your own machine instead. In <code>.env</code>:
       </p>
       <Code lang="env" title=".env">{`
 SANDBOX_RUNNER=docker
 SANDBOX_DOCKER_IMAGE=node:22-bookworm
+DOCKER_GID=999   # stat -c %g /var/run/docker.sock
 `}</Code>
       <p>
-        The API or worker needs the <code>docker</code> command and access to a Docker daemon, which
-        is simplest when you <A href="#running-from-source">run from source</A>. The image needs{" "}
-        <code>sh</code> and <code>tar</code>, plus whatever your commands use. Each container runs
-        as an unprivileged user with no capabilities and limited memory, CPU and processes.
+        With Docker Compose, start the stack with the sandbox file too. It gives the worker (and
+        only the worker) the host's Docker socket:
+      </p>
+      <Code lang="bash">{`
+docker compose -f docker-compose.yml -f docker-compose.sandbox.yml up -d
+`}</Code>
+      <p>
+        Access to the Docker socket is equivalent to root on the host, which is why it's a separate
+        file you opt into. If the worker can't reach Docker, it logs an error when it starts. When
+        you <A href="#running-from-source">run from source</A>, the worker uses your own{" "}
+        <code>docker</code> command. The image needs <code>sh</code> and <code>tar</code>, plus
+        whatever your commands use. Each container runs as an unprivileged user with no capabilities
+        and limited memory, CPU and processes.
       </p>
 
       <H2 id="commands">Commands</H2>
@@ -533,6 +542,14 @@ const ENV: [string, string, React.ReactNode][] = [
   ],
   ["SANDBOX_DOCKER_IMAGE", "node:22-bookworm", "The image for the Docker sandbox."],
   [
+    "DOCKER_GID",
+    "",
+    <>
+      Compose with <code>docker-compose.sandbox.yml</code> only: the group that owns{" "}
+      <code>/var/run/docker.sock</code> on the host.
+    </>,
+  ],
+  [
     "GITHUB_APP_ID",
     "",
     <>
@@ -579,11 +596,6 @@ export function EnvironmentVariables() {
           ))}
         </tbody>
       </Table>
-      <Note>
-        Compose passes a fixed list of variables to the API and worker. To set <code>FIX_*</code> or{" "}
-        <code>SANDBOX_*</code> there, add them to the <code>x-api-env</code> block in{" "}
-        <code>docker-compose.yml</code> too.
-      </Note>
     </>
   );
 }

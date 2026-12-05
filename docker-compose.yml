@@ -17,6 +17,13 @@ x-api-env: &api-env
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   TRUST_PROXY: ${TRUST_PROXY:-false}
+  FIX_GRACE_MINUTES: ${FIX_GRACE_MINUTES:-10}
+  FIX_VERIFY_MINUTES: ${FIX_VERIFY_MINUTES:-60}
+  FIX_VERIFY_MIN_REQUESTS: ${FIX_VERIFY_MIN_REQUESTS:-10}
+  FIX_VERIFY_MAX_WAIT_HOURS: ${FIX_VERIFY_MAX_WAIT_HOURS:-72}
+  # "docker" also needs docker-compose.sandbox.yml, which gives the worker the Docker socket.
+  SANDBOX_RUNNER: ${SANDBOX_RUNNER:-e2b}
+  SANDBOX_DOCKER_IMAGE: ${SANDBOX_DOCKER_IMAGE:-node:22-bookworm}
 
 services:
   postgres:

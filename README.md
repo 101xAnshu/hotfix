@@ -209,7 +209,7 @@ Most settings live in the app. These are for the server:
 | `FIX_VERIFY_MINUTES`        | `60`                    | Quiet for this long after a release containing the fix went live confirms recovery                             |
 | `FIX_VERIFY_MIN_REQUESTS`   | `10`                    | Requests the incident's route must get after that release before quiet counts as recovery                      |
 | `FIX_VERIFY_MAX_WAIT_HOURS` | `72`                    | How long Hotfix waits for that traffic before leaving the incident for a person to close                       |
-| `SANDBOX_RUNNER`            | `e2b`                   | `docker` runs reproductions and checks in a throwaway local container (needs a Docker daemon) instead of E2B   |
+| `SANDBOX_RUNNER`            | `e2b`                   | `docker` uses a local container instead of E2B. With Compose, also add `docker-compose.sandbox.yml`            |
 | `SANDBOX_DOCKER_IMAGE`      | `node:22-bookworm`      | Image for the Docker sandbox. It needs `sh` and `tar`, plus whatever your install and test commands use        |
 | `API_INTERNAL_URL`          | `http://localhost:4000` | Where the web app sends `/api/*`. Set at build time.                                                           |
 | `LOG_LEVEL`                 | `info`                  | `debug`, `info`, `warn` or `error`                                                                             |

@@ -50,6 +50,21 @@ async function spawn(
 }
 
 /**
+ * Whether the Docker CLI can reach a daemon. Null when it can, else why not, for a startup
+ * warning: a missing socket would otherwise only show up as a failed reproduction later.
+ */
+export async function dockerUnavailableReason(docker = "docker"): Promise<string | null> {
+  try {
+    const r = await spawn([docker, "version", "--format", "{{.Server.Version}}"], {
+      timeoutMs: 15_000,
+    });
+    return r.exitCode === 0 ? null : r.output.trim().split("\n").pop() || "docker version failed";
+  } catch (err) {
+    return (err as Error).message || "the docker CLI isn't installed";
+  }
+}
+
+/**
  * A throwaway local container per run, for self-hosting and development without E2B.
  *  - Runs as an unprivileged user with no capabilities, limited memory, CPU and processes.
  *  - Only the repo archive (plus the patch and regression test) goes in: no Hotfix secrets,

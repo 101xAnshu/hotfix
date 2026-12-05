@@ -19,6 +19,7 @@ import "../deploys/deploys.service"; // links spikes to deploys
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
 import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
 import { startTelegramPoller } from "../notifications/telegram.poller";
+import { dockerUnavailableReason } from "../sandbox/docker";
 
 const IDLE_DELAY_MS = 1000;
 
@@ -122,6 +123,14 @@ export function startWorker(): () => Promise<void> {
   }, PR_SYNC_EVERY_MS);
 
   const stopPoller = startTelegramPoller();
+  if (env.SANDBOX_RUNNER === "docker")
+    dockerUnavailableReason().then((reason) => {
+      if (reason)
+        logger.error(
+          "SANDBOX_RUNNER=docker, but this worker can't reach Docker, so reproductions will fail. With Docker Compose, add docker-compose.sandbox.yml.",
+          { reason },
+        );
+    });
   logger.info(`worker started (${env.WORKER_CONCURRENCY} slots)`, { workerId });
 
   return async () => {

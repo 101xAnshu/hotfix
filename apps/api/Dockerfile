@@ -15,6 +15,9 @@ COPY packages/tsconfig/package.json packages/tsconfig/
 RUN bun install --production --frozen-lockfile --filter "@hotfix/api" --filter "@hotfix/db" --filter "@hotfix/shared"
 
 FROM base AS runner
+# Docker CLI for SANDBOX_RUNNER=docker. It does nothing unless the host's Docker socket is
+# mounted in (docker-compose.sandbox.yml).
+COPY --from=docker:27.5.1-cli /usr/local/bin/docker /usr/local/bin/docker
 # Manifests + installed node_modules (root and per-workspace symlinks), then sources on top.
 COPY --chown=bun:bun --from=deps /app ./
 COPY --chown=bun:bun packages ./packages
