@@ -515,6 +515,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     ).toContain("No one was notified");
   });
 
+  for (const status of ["resolved", "ignored"] as const)
+    test(`CI finishing on an incident ${status} by hand doesn't page anyone again`, async () => {
+      const { id, incidentId } = await fix({
+        ciStatus: "pending",
+        ciSha: null,
+        ciStartedAt: new Date(0),
+      });
+      await prisma.incident.update({
+        where: { id: incidentId },
+        data: { stage: "pr_open", status },
+      });
+      const running = {
+        id: 1,
+        name: "ci",
+        status: "in_progress",
+        conclusion: null,
+        url: null,
+        summary: null,
+      };
+      gh.listChecks.mockImplementation(async () => [running]);
+      await ci.watchCi(id, "A");
+      expect((await current(id)).ciStatus).toBe("failed");
+      expect(await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).toMatchObject({
+        status,
+        stage: "pr_open",
+      });
+      expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+    });
+
   test("CI finishing after the incident merged another PR sends nothing", async () => {
     const old = await fix({ ciStatus: "pending", ciSha: null, ciStartedAt: new Date(0) });
     await prisma.incident.update({ where: { id: old.incidentId }, data: { stage: "merged" } });

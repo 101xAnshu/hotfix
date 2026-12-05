@@ -399,7 +399,8 @@ export async function lockIncident(tx: Prisma.TransactionClient, incidentId: str
  * Put an incident that is waiting on PRs on the newest PR still open: "needs_human" if its CI
  * failed, else "pr_open", or "diagnosed" when none is open. Used when a patch or PR goes away
  * and when CI finishes, so an older PR whose CI failed doesn't count once a newer one is open.
- * Only from the `waiting` stages, so a later merge, recovery or new analysis is never undone.
+ * Only from the `waiting` stages, so a later merge, recovery or new analysis is never undone,
+ * and only while the incident is open: one a person resolved or ignored stays as they left it.
  * Call after lockIncident, so the open PRs can't change underneath.
  */
 export async function settleWaitingStage(
@@ -419,10 +420,10 @@ export async function settleWaitingStage(
       ? "needs_human"
       : "pr_open";
   const { count } = await tx.incident.updateMany({
-    where: { id: incidentId, stage: { in: waiting } },
+    where: { id: incidentId, status: "open", stage: { in: waiting } },
     data: { stage },
   });
-  // Whether the incident was still waiting on PRs, and which PR it waits on now.
+  // Whether the incident is open and still waiting on PRs, and which PR it waits on now.
   return { waiting: count === 1, newestOpenFixId: newest?.id ?? null };
 }
 
