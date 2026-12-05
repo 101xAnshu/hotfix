@@ -42,12 +42,22 @@ export async function telegramApi<T = unknown>(
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Light markdown → Telegram HTML: `code`, **bold**. */
+/**
+ * Light markdown → Telegram HTML: `code`, **bold**. Bold applies only outside code spans, so
+ * `fn(**kwargs)` stays code and tags never cross (Telegram rejects `<code><b></code></b>`).
+ */
 function md(s: string): string {
   return esc(s)
-    .replace(/`([^`\n]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    .split(/(`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2 ? `<code>${part.slice(1, -1)}</code>` : part.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>"),
+    )
+    .join("");
 }
+
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Characters as a person sees them, so a cut never splits an emoji, flag or accent. */
+const graphemes = (s: string) => Array.from(segmenter.segment(s), (g) => g.segment);
 
 const isTelegramSafeUrl = (url: string) =>
   /^https?:\/\//.test(url) && !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(url);
@@ -85,8 +95,8 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
       continue;
     }
     // The longest start of the plain text whose HTML fits. Escaping can make text longer, so
-    // search instead of guessing, and count code points so an emoji is never split in half.
-    const chars = Array.from(s.text);
+    // search instead of guessing, and count graphemes so an emoji is never split.
+    const chars = graphemes(s.text);
     const shortened = (n: number) => `${label}${md(chars.slice(0, n).join("").trimEnd())}…`;
     let lo = 0;
     let hi = chars.length;
@@ -100,7 +110,7 @@ export function renderTelegram(msg: NotificationMessage): { text: string; reply_
     break;
   }
   if (msg.diff && !cut) {
-    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(Array.from(msg.diff).slice(0, 1800).join(""))}</code></pre>`;
+    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(graphemes(msg.diff).slice(0, 1800).join(""))}</code></pre>`;
     if (diff.length <= room()) blocks.push(diff);
     else cut = true;
   }

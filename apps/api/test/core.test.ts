@@ -262,6 +262,22 @@ describe("telegram length", () => {
     expect(text.split("&lt;").length - 1).toBeGreaterThan(800);
   });
 
+  test("bold inside code spans never crosses tags", () => {
+    const text = long([
+      { label: "Root cause", text: "`fn(**kwargs)` and `merge(**opts)` **now**" },
+    ]);
+    expect(text).toContain("<code>fn(**kwargs)</code> and <code>merge(**opts)</code> <b>now</b>");
+    expect(balanced(text)).toBe(true);
+  });
+
+  test("flags and family emoji stay whole when shortened", () => {
+    for (const e of ["👨‍👩‍👧‍👦", "🇺🇸", "👍🏽"]) {
+      const text = long([{ label: "Root cause", text: `a${e.repeat(1500)}` }]);
+      expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
+      expect(text).toContain(`${e}…`);
+    }
+  });
+
   test("an emoji is never split in half", () => {
     const text = long([{ label: "Root cause", text: `a${"😀".repeat(2500)}` }]);
     expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
