@@ -1,5 +1,6 @@
 import { type Job, type Prisma, prisma } from "@hotfix/db";
 import type { JobType } from "@hotfix/shared";
+import { isPermanent } from "../../lib/errors";
 import { handleFinalFailure } from "./registry";
 
 export interface JobPayloads {
@@ -112,9 +113,13 @@ export async function completeJob(job: Job): Promise<boolean> {
 }
 
 /** Retry with exponential backoff or mark failed, provided this attempt still owns the job. */
+/** Out of attempts, or an error that retrying can't fix. */
+export const isFinalFailure = (job: Job, error: unknown) =>
+  job.attempts >= job.maxAttempts || isPermanent(error);
+
 export async function failJob(job: Job, error: unknown): Promise<boolean> {
   const message = error instanceof Error ? error.message : String(error);
-  const final = job.attempts >= job.maxAttempts;
+  const final = isFinalFailure(job, error);
   const { count } = await prisma.job.updateMany({
     where: leaseOwner(job),
     data: {

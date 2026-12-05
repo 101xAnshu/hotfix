@@ -2,7 +2,7 @@ import { createSign, randomBytes } from "node:crypto";
 import { prisma } from "@hotfix/db";
 import { appUrl, env } from "../../config/env";
 import { decrypt, encrypt } from "../../lib/crypto";
-import { badRequest, HttpError } from "../../lib/errors";
+import { badRequest, HttpError, permanent } from "../../lib/errors";
 import { GithubClient } from "./github.client";
 
 /**
@@ -95,8 +95,8 @@ export async function installationToken(installationId: number): Promise<string>
     },
   );
   if (res.status === 404)
-    throw badRequest(
-      "Hotfix's GitHub App is no longer installed on this repository. Reinstall it.",
+    throw permanent(
+      badRequest("Hotfix's GitHub App is no longer installed on this repository. Reinstall it."),
     );
   if (!res.ok)
     throw new HttpError(502, "github_error", `GitHub token request failed (${res.status})`);
@@ -117,8 +117,10 @@ export async function githubForProject(project: {
   githubInstallationId: number | null;
 }): Promise<GithubClient> {
   if (!project.githubInstallationId)
-    throw badRequest(
-      "This project isn't connected to GitHub. Pick its repository again in the project settings.",
+    throw permanent(
+      badRequest(
+        "This project isn't connected to GitHub. Pick its repository again in the project settings.",
+      ),
     );
   return githubForInstallation(project.githubInstallationId);
 }

@@ -15,6 +15,18 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * Marks an error that retrying can't fix (a project with no GitHub repo, say), so a background
+ * job fails at once instead of retrying with backoff.
+ */
+export function permanent<T extends Error>(err: T): T {
+  (err as T & { permanent?: boolean }).permanent = true;
+  return err;
+}
+
+export const isPermanent = (err: unknown) =>
+  !!err && typeof err === "object" && (err as { permanent?: unknown }).permanent === true;
+
 export const badRequest = (message: string, details?: unknown) =>
   new HttpError(400, "bad_request", message, details);
 export const unauthorized = (message = "Sign in to continue") =>

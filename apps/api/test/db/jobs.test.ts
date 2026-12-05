@@ -9,6 +9,7 @@ import {
 } from "../../src/modules/jobs/queue";
 import "../../src/modules/analysis/analysis.jobs";
 import "../../src/modules/fixes/fixes.jobs";
+import { badRequest, permanent } from "../../src/lib/errors";
 import { getJobHandler } from "../../src/modules/jobs/registry";
 import { fix, job, jobs, resetDb } from "./harness";
 
@@ -37,6 +38,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("job lease recovery", () => {
       lockedAt: null,
       lockedBy: null,
     });
+  });
+
+  test("an error retrying can't fix fails the job at once", async () => {
+    await job();
+    await job();
+    const first = (await claimNextJob("w"))!;
+    expect(await failJob(first, permanent(badRequest("not connected")))).toBe(true);
+    const second = (await claimNextJob("w"))!;
+    expect(await failJob(second, new Error("GitHub timed out"))).toBe(true);
+    expect(await prisma.job.findUniqueOrThrow({ where: { id: first.id } })).toMatchObject({
+      status: "failed",
+      attempts: 1,
+    });
+    expect((await prisma.job.findUniqueOrThrow({ where: { id: second.id } })).status).toBe(
+      "queued",
+    );
   });
 
   test("final failure only reports unfinished analysis and PR work", async () => {

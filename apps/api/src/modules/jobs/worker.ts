@@ -5,6 +5,7 @@ import {
   claimNextJob,
   completeJob,
   failJob,
+  isFinalFailure,
   pruneJobs,
   recoverStaleJobs,
   renewJobLease,
@@ -77,7 +78,7 @@ export function startWorker(): () => Promise<void> {
           lostLease();
           continue;
         }
-        const final = job.attempts >= job.maxAttempts;
+        const final = isFinalFailure(job, err);
         logger.warn("job failed", {
           type: job.type,
           id: job.id,
