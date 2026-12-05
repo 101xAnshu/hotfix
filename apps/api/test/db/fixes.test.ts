@@ -266,7 +266,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
 
   test("exhausted CI reports unreadable results only for the pending head", async () => {
     const { id, incidentId } = await fix({ ciStatus: "pending", ciSha: null });
-    const incident = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    // While CI runs, the incident waits on this PR.
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
     await ci.failCiWatch(id, "older", "timeout");
     expect(await jobs()).toEqual([]);
     await ci.failCiWatch(id, "A", "timeout");
@@ -275,9 +276,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
       ciStatus: "unknown",
       ciSummary: "Hotfix couldn't read the CI results: timeout",
     });
-    expect(await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).toEqual(
-      incident,
-    );
+    expect(await stageOf(incidentId)).toBe("pr_open");
     expect(await jobs()).toEqual([
       { type: "notify", payload: { incidentId, fixId: id, kind: "pr_opened" } },
     ]);
@@ -509,6 +508,46 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     await ci.watchCi(old.id, "A");
     expect((await current(old.id)).ciStatus).toBe("failed");
     expect(await stageOf(incidentId)).toBe("pr_open");
+    // Recorded, but nobody is paged about a PR the incident no longer waits on.
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+    expect(
+      (await prisma.activity.findFirstOrThrow({ where: { type: "ci.failed" } })).message,
+    ).toContain("No one was notified");
+  });
+
+  test("CI finishing after the incident merged another PR sends nothing", async () => {
+    const old = await fix({ ciStatus: "pending", ciSha: null, ciStartedAt: new Date(0) });
+    await prisma.incident.update({ where: { id: old.incidentId }, data: { stage: "merged" } });
+    const running = {
+      id: 1,
+      name: "ci",
+      status: "in_progress",
+      conclusion: null,
+      url: null,
+      summary: null,
+    };
+    gh.listChecks.mockImplementation(async () => [running]);
+    await ci.watchCi(old.id, "A");
+    expect(await stageOf(old.incidentId)).toBe("merged");
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+  });
+
+  test("CI passing on an older PR doesn't announce it as ready", async () => {
+    const old = await fix({ ciStatus: "pending", ciSha: null, createdAt: new Date(1000) });
+    await fix({ prNumber: 2, createdAt: new Date(2000) }, old.incidentId);
+    await prisma.incident.update({ where: { id: old.incidentId }, data: { stage: "pr_open" } });
+    const done = {
+      id: 1,
+      name: "ci",
+      status: "completed",
+      conclusion: "success",
+      url: null,
+      summary: null,
+    };
+    gh.listChecks.mockImplementation(async () => [done]);
+    await ci.watchCi(old.id, "A");
+    expect((await current(old.id)).ciStatus).toBe("passed");
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
   });
 
   test("CI failing on the only open PR hands the incident to a person", async () => {
@@ -530,6 +569,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     await ci.watchCi(id, "A");
     expect((await current(id)).ciStatus).toBe("failed");
     expect(await stageOf(incidentId)).toBe("needs_human");
+    expect(await jobs()).toContainEqual({
+      type: "notify",
+      payload: { incidentId, fixId: id, kind: "handoff", reason: "ci_failed" },
+    });
   });
 
   test("an open PR is left alone", async () => {

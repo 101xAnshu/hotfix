@@ -406,22 +406,24 @@ export async function settleWaitingStage(
   tx: Prisma.TransactionClient,
   incidentId: string,
   waiting: IncidentStage[],
-) {
+): Promise<{ waiting: boolean; newestOpenFixId: string | null }> {
   const newest = await tx.fix.findFirst({
     where: { incidentId, status: "pr_open" },
     // id breaks ties, so two PRs created in the same millisecond always settle the same way.
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { ciStatus: true },
+    select: { id: true, ciStatus: true },
   });
   const stage: IncidentStage = !newest
     ? "diagnosed"
     : newest.ciStatus === "failed"
       ? "needs_human"
       : "pr_open";
-  await tx.incident.updateMany({
+  const { count } = await tx.incident.updateMany({
     where: { id: incidentId, stage: { in: waiting } },
     data: { stage },
   });
+  // Whether the incident was still waiting on PRs, and which PR it waits on now.
+  return { waiting: count === 1, newestOpenFixId: newest?.id ?? null };
 }
 
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */

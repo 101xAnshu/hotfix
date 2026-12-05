@@ -138,20 +138,32 @@ async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summar
   // other PR change (fix row first, then incident). The stage follows the newest open PR, so
   // CI failing on an older PR doesn't mark an incident whose newer PR is fine, and an incident
   // that moved on (merged, new analysis) is left alone.
-  const count = await prisma.$transaction(async (tx) => {
+  const outcome = await prisma.$transaction(async (tx) => {
     const { count } = await tx.fix.updateMany({
       where: pendingHead(fix),
       data: { ciStatus: state, ciSummary: summary, ciSha: fix.headSha },
     });
-    if (!count) return 0;
+    if (!count) return null;
     await lockIncident(tx, incidentId);
-    await settleWaitingStage(tx, incidentId, ["pr_open", "needs_human"]);
-    return count;
+    const settled = await settleWaitingStage(tx, incidentId, ["pr_open", "needs_human"]);
+    // Only the PR the incident is waiting on speaks for it. CI finishing on an older PR (a newer
+    // one is open) or after the incident moved on (merged, recovered, a new analysis) is recorded
+    // but sends nothing: a handoff there would page someone, PagerDuty included, for nothing.
+    return { current: settled.waiting && settled.newestOpenFixId === fix.id };
   });
-  if (!count) return;
+  if (!outcome) return;
   await refreshPullRequestBody(fix.id);
+  const pr = `PR #${fix.prNumber}`;
+  if (!outcome.current) {
+    await logActivity(
+      incidentId,
+      state === "failed" ? "ci.failed" : state === "unknown" ? "ci.unknown" : "ci.passed",
+      `CI ${state === "failed" ? "failed" : state === "passed" ? "passed" : "finished"} on ${pr}, which the incident no longer waits on. No one was notified.`,
+    );
+    return;
+  }
   if (state === "failed") {
-    await logActivity(incidentId, "ci.failed", `CI failed on PR #${fix.prNumber}: needs a human`);
+    await logActivity(incidentId, "ci.failed", `CI failed on ${pr}: needs a human`);
     await enqueue("notify", { incidentId, fixId: fix.id, kind: "handoff", reason: "ci_failed" });
     return;
   }
@@ -159,10 +171,10 @@ async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summar
     incidentId,
     state === "unknown" ? "ci.unknown" : "ci.passed",
     state === "passed"
-      ? `CI passed on PR #${fix.prNumber}`
+      ? `CI passed on ${pr}`
       : state === "unknown"
-        ? `CI status unknown on PR #${fix.prNumber}: ${summary}`
-        : `PR #${fix.prNumber} is untested: ${summary}`,
+        ? `CI status unknown on ${pr}: ${summary}`
+        : `${pr} is untested: ${summary}`,
   );
   await enqueue("notify", { incidentId, fixId: fix.id, kind: "pr_opened" });
 }
