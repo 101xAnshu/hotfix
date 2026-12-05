@@ -27,6 +27,7 @@ const TITLE: Partial<Record<ActivityType, string>> = {
   "pr.merged": "PR merged",
   "pr.failed": "PR failed",
   "pr.merge_blocked": "Merge blocked",
+  "pr.closed": "PR closed",
   "ci.passed": "CI passed",
   "ci.failed": "CI failed",
   "ci.unknown": "CI unknown",

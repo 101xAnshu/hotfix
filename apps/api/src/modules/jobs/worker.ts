@@ -16,6 +16,7 @@ import "../fixes/fixes.jobs";
 import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import "../deploys/deploys.service"; // links spikes to deploys
+import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
 import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
 import { startTelegramPoller } from "../notifications/telegram.poller";
 
@@ -108,6 +109,18 @@ export function startWorker(): () => Promise<void> {
     runDetector().catch((err) => logger.warn("detector tick failed", { err }));
   }, DETECT_EVERY_MS);
 
+  // PRs merged or closed on GitHub (the GitHub App gets no webhooks).
+  let syncing = false;
+  const prSync = setInterval(() => {
+    if (syncing) return;
+    syncing = true;
+    syncOpenPullRequests()
+      .catch((err) => logger.warn("pull request sync failed", { err }))
+      .finally(() => {
+        syncing = false;
+      });
+  }, PR_SYNC_EVERY_MS);
+
   const stopPoller = startTelegramPoller();
   logger.info(`worker started (${env.WORKER_CONCURRENCY} slots)`, { workerId });
 
@@ -115,6 +128,7 @@ export function startWorker(): () => Promise<void> {
     running = false;
     clearInterval(maintenance);
     clearInterval(detector);
+    clearInterval(prSync);
     stopPoller();
     await Promise.race([Promise.all(inFlight), Bun.sleep(10_000)]);
   };

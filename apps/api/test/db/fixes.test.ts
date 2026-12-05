@@ -45,6 +45,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
   let gh: ReturnType<typeof github>;
   let service: typeof import("../../src/modules/fixes/fixes.service");
   let ci: typeof import("../../src/modules/fixes/ci");
+  let prSync: typeof import("../../src/modules/fixes/pr-sync");
   beforeAll(async () => {
     const original = { ...(await import("../../src/modules/github/github.app")) };
     mock.module("../../src/modules/github/github.app", () => ({
@@ -53,6 +54,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     }));
     service = await import("../../src/modules/fixes/fixes.service");
     ci = await import("../../src/modules/fixes/ci");
+    prSync = await import("../../src/modules/fixes/pr-sync");
   });
   beforeEach(async () => {
     gh = github();
@@ -303,5 +305,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await current(id)).toEqual(before);
     await expectMerged(id, incidentId);
     expect(await prisma.activity.count({ where: { type: "pr.merged" } })).toBe(1);
+  });
+  test("a PR merged on GitHub is recorded without anyone clicking", async () => {
+    const { id, incidentId } = await fix();
+    gh.pr.merged = true;
+    await prSync.syncOpenPullRequests();
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+    await expectMerged(id, incidentId);
+    expect((await prisma.activity.findFirstOrThrow({ where: { type: "pr.merged" } })).actor).toBe(
+      "GitHub",
+    );
+  });
+
+  test("a PR closed on GitHub stops offering merge", async () => {
+    const { id, incidentId } = await fix();
+    await gh.closePullRequest();
+    await prSync.syncOpenPullRequests();
+    expect(await current(id)).toMatchObject({ status: "closed" });
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).stage).toBe(
+      "diagnosed",
+    );
+    expect(await prisma.activity.count({ where: { type: "pr.closed" } })).toBe(1);
+    expect(gh.deleteBranch).not.toHaveBeenCalled();
+  });
+
+  test("an open PR is left alone", async () => {
+    const { id } = await fix();
+    await prSync.syncOpenPullRequests();
+    expect(await current(id)).toMatchObject({ status: "pr_open", ...cleared });
+    expect(await jobs()).toEqual([]);
   });
 });

@@ -420,7 +420,10 @@ export function CiAndMerge() {
           Telegram or Slack, with the message's <strong>Merge</strong> button
         </li>
         <li>Discord and other channels, through a signed link that opens a confirm page</li>
-        <li>GitHub itself. Hotfix notices the merge either way.</li>
+        <li>
+          GitHub itself. The worker checks open Hotfix PRs every two minutes, so it records a merge
+          (or a PR closed without merging) made there within a few minutes.
+        </li>
       </ul>
       <p>
         Hotfix squash-merges. A draft PR is marked ready first. Your branch protection rules still
