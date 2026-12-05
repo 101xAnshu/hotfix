@@ -19,7 +19,9 @@ registerJobHandler("analyze_incident", {
         `Gave up after retries: ${(error as Error)?.message ?? error}`,
         { db: tx },
       );
-      await enqueue("notify", { incidentId, kind: "failed" }, { db: tx });
+      // Nobody is told about an incident they resolved or ignored meanwhile.
+      const open = await tx.incident.count({ where: { id: incidentId, status: "open" } });
+      if (open) await enqueue("notify", { incidentId, kind: "failed" }, { db: tx });
     });
   },
 });

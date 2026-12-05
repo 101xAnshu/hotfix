@@ -29,7 +29,8 @@ registerJobHandler("open_pull_request", {
       await logActivity(incidentId, "pr.failed", `Could not open a pull request: ${message}`, {
         db: tx,
       });
-      await enqueue("notify", { incidentId, kind: "diagnosed" }, { db: tx });
+      if (await tx.incident.count({ where: { id: incidentId, status: "open" } }))
+        await enqueue("notify", { incidentId, kind: "diagnosed" }, { db: tx });
     });
   },
 });
@@ -73,11 +74,12 @@ registerJobHandler("reproduce_fix", {
         data: { stage: "fix_ready" },
       });
       await logActivity(fix.incidentId, "fix.not_reproduced", reproduction.summary, { db: tx });
-      await enqueue(
-        "notify",
-        { incidentId: fix.incidentId, kind: "handoff", fixId, reason: "not_reproduced" },
-        { db: tx },
-      );
+      if (await tx.incident.count({ where: { id: fix.incidentId, status: "open" } }))
+        await enqueue(
+          "notify",
+          { incidentId: fix.incidentId, kind: "handoff", fixId, reason: "not_reproduced" },
+          { db: tx },
+        );
     });
   },
 });
