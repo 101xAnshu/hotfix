@@ -28,7 +28,7 @@ const FAQS = [
   },
   {
     q: "What does it cost to run?",
-    a: "Hotfix is free and MIT licensed. You pay for your own server, sandbox time if you use E2B, and the model tokens each diagnosis uses. Repeated errors are grouped, so a noisy bug is diagnosed once.",
+    a: "Hotfix is free and Apache 2.0 licensed. You pay for your own server, sandbox time if you use E2B, and the model tokens each diagnosis uses. Repeated errors are grouped, so a noisy bug is diagnosed once.",
   },
 ];
 

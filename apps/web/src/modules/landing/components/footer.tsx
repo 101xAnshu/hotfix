@@ -35,7 +35,7 @@ const COLS = [
     title: "Project",
     links: [
       ["GitHub", GITHUB_URL],
-      ["MIT license", `${GITHUB_URL}/blob/main/LICENSE`],
+      ["Apache 2.0 license", `${GITHUB_URL}/blob/main/LICENSE`],
     ],
   },
 ];

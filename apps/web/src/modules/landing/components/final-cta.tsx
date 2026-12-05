@@ -22,7 +22,7 @@ export function FinalCta() {
           Put Hotfix on call
         </h2>
         <p className="mx-auto mt-4 max-w-[30ch] text-[15px] leading-6 text-balance text-[var(--l-dim)] md:max-w-none md:text-[16px] md:leading-[26px]">
-          MIT licensed. Runs on your server with your model key
+          Apache 2.0 licensed. Runs on your server with your model key
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <ButtonLink href="/login">Get started</ButtonLink>

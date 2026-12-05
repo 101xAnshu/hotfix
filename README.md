@@ -15,7 +15,7 @@ When it can't prove a fix, it tells you what it checked and what to look at next
 <a href="#faq">FAQ</a>
 </p>
 
-<sub>MIT licensed · runs on your server · bring your own model key</sub>
+<sub>Apache 2.0 licensed · runs on your server · bring your own model key</sub>
 
 </div>
 
@@ -293,4 +293,4 @@ Yes. By default a project requires passing CI before merge, so turn off "Require
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
