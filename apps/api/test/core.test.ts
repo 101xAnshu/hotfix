@@ -37,7 +37,11 @@ import { extractJson, withOptionalDefaults } from "../src/modules/llm/openai";
 import { affordableTokens } from "../src/modules/llm/types";
 import { baselineWindows, describeFinding } from "../src/modules/metrics/detector";
 import { buildMessage, ciAllowsMerge, compactDiff } from "../src/modules/notifications/message";
-import { canActInTelegram, renderTelegram } from "../src/modules/notifications/senders/telegram";
+import {
+  canActInTelegram,
+  renderTelegram,
+  TELEGRAM_MAX_CHARS,
+} from "../src/modules/notifications/senders/telegram";
 import { describeSandboxResult, expandCommand } from "../src/modules/sandbox/runner";
 import {
   runSandboxChecks,
@@ -208,6 +212,54 @@ describe("telegram rendering", () => {
         [{ text: "🔗 PR", url: "https://github.com/a/b/pull/4" }],
       ],
     });
+  });
+});
+
+describe("telegram length", () => {
+  const long = (sections: { label: string; text: string }[], diff?: string) =>
+    renderTelegram({
+      kind: "pr_opened",
+      emoji: "🩹",
+      heading: "Fix ready",
+      title: "HF-001",
+      subtitle: "acme · production",
+      sections,
+      footer: "PR #4",
+      diff: diff ?? null,
+      buttons: [],
+      incidentUrl: "https://hotfix.example.com/incidents/1",
+      prUrl: null,
+      color: 0,
+    }).text;
+  // Every tag opened is closed, so Telegram's HTML parser accepts it.
+  const balanced = (html: string) => {
+    const stack: string[] = [];
+    for (const [, close, name] of html.matchAll(/<(\/?)([a-z]+)[^>]*>/g)) {
+      if (!close) stack.push(name!);
+      else if (stack.pop() !== name) return false;
+    }
+    return stack.length === 0 && !/<[^>]*$/.test(html);
+  };
+
+  test("a long message stays under the limit with whole tags", () => {
+    const text = long(
+      [
+        { label: "Root cause", text: "`a` & **b** <c> ".repeat(300) },
+        { label: "Evidence", text: "more" },
+      ],
+      "+x\n".repeat(500),
+    );
+    expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
+    expect(balanced(text)).toBe(true);
+    expect(text).toContain("Shortened");
+    expect(text).toContain("<code>PR #4</code>");
+  });
+
+  test("the diff is dropped before the diagnosis", () => {
+    const text = long([{ label: "Root cause", text: "short" }], "+<b>x</b>\n".repeat(400));
+    expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_CHARS);
+    expect(balanced(text)).toBe(true);
+    expect(text).toContain("short");
   });
 });
 

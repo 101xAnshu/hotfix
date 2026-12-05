@@ -52,25 +52,59 @@ function md(s: string): string {
 const isTelegramSafeUrl = (url: string) =>
   /^https?:\/\//.test(url) && !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(url);
 
+/** Telegram's limit is 4096 characters; stay under it with room for the parser. */
+export const TELEGRAM_MAX_CHARS = 4000;
+
+/**
+ * Builds the message from whole blocks, so a long message is shortened between blocks (or inside
+ * a section's plain text, before it becomes HTML) and never ends inside a tag, which Telegram
+ * rejects. The diff goes first when space runs out; the header, footer and link always stay.
+ */
 export function renderTelegram(msg: NotificationMessage): { text: string; reply_markup?: unknown } {
-  const lines = [
+  const head = [
     `${msg.emoji} <b>${esc(msg.heading)}</b>`,
     `<b>${esc(msg.title)}</b>`,
     `<i>${esc(msg.subtitle)}</i>`,
-  ];
-  for (const s of msg.sections) lines.push("", `<b>${esc(s.label)}</b>`, md(s.text));
-  if (msg.diff)
-    lines.push(
-      "",
-      "<b>Change</b>",
-      `<pre><code class="language-diff">${esc(msg.diff.slice(0, 1800))}</code></pre>`,
-    );
-  if (msg.footer) lines.push("", `<code>${esc(msg.footer)}</code>`);
+  ].join("\n");
+  const tail: string[] = [];
+  if (msg.footer) tail.push(`<code>${esc(msg.footer)}</code>`);
   // Telegram rejects non-public URLs in buttons, so fall back to a text link for localhost.
-  if (!isPublicAppUrl) lines.push("", `${esc(msg.incidentUrl)}`);
+  if (!isPublicAppUrl) tail.push(esc(msg.incidentUrl));
 
+  const blocks = [head];
+  const size = () => [...blocks, ...tail].join("\n\n").length;
+  const NOTE = "<i>Shortened. The incident page has the full details.</i>";
+  // Always leave space for NOTE, so adding it can't go over the limit.
+  const room = () => TELEGRAM_MAX_CHARS - size() - NOTE.length - 4;
+  let cut = false;
+  for (const s of msg.sections) {
+    const label = `<b>${esc(s.label)}</b>\n`;
+    const full = label + md(s.text);
+    if (full.length <= room()) {
+      blocks.push(full);
+      continue;
+    }
+    // Shorten the plain text until its HTML fits (escaping can make it longer).
+    let keep = Math.min(s.text.length, room() - label.length - 1);
+    while (keep > 80) {
+      const short = `${label}${md(s.text.slice(0, keep).trimEnd())}…`;
+      if (short.length <= room()) {
+        blocks.push(short);
+        break;
+      }
+      keep -= Math.max(20, short.length - room());
+    }
+    cut = true;
+    break;
+  }
+  if (msg.diff && !cut) {
+    const diff = `<b>Change</b>\n<pre><code class="language-diff">${esc(msg.diff.slice(0, 1800))}</code></pre>`;
+    if (diff.length <= room()) blocks.push(diff);
+    else cut = true;
+  }
+  if (cut) blocks.push(NOTE);
   return {
-    text: lines.join("\n").slice(0, 4000),
+    text: [...blocks, ...tail].join("\n\n"),
     reply_markup: telegramKeyboard(msg.buttons),
   };
 }
