@@ -158,9 +158,20 @@ async function failAnalysis(
       durationMs: Date.now() - started,
     },
   });
-  await prisma.incident.update({ where: { id: incidentId }, data: { stage: "failed" } });
+  // Only if nothing else moved the incident on while the analysis ran.
+  await prisma.incident.updateMany({
+    where: { id: incidentId, ...stillAnalyzing },
+    data: { stage: "failed" },
+  });
   await logActivity(incidentId, "analysis.failed", message);
 }
+
+/**
+ * The incident is still the one this analysis started on: open, at "analyzing". A person may
+ * resolve or ignore it, a PR may merge, or a new error may queue another analysis meanwhile;
+ * then this result must not change the stage or start a patch.
+ */
+const stillAnalyzing = { status: "open" as const, stage: "analyzing" as const };
 
 /**
  * The core pipeline step: gather context → ask the model → validate the patch
@@ -411,9 +422,9 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   // 4. Persist. A PR opens automatically only after the failure is reproduced (reproduce_fix).
   const autoOpen =
     !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified && !stacklessGuess;
-  await prisma.$transaction(async (tx) => {
-    await tx.incident.update({
-      where: { id: incidentId },
+  const current = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.incident.updateMany({
+      where: { id: incidentId, ...stillAnalyzing },
       data: {
         severity: diagnosis.severity,
         stage: fix ? "reproducing" : "diagnosed",
@@ -442,7 +453,17 @@ export async function runAnalysis(incidentId: string): Promise<void> {
         completedAt: new Date(),
       },
     });
+    return count === 1;
   });
+  if (!current) {
+    // The diagnosis is kept for reading, but the incident moved on: no patch, PR or message.
+    await logActivity(
+      incidentId,
+      "analysis.completed",
+      "Analysis finished after the incident changed (resolved, ignored, merged or re-queued). Its diagnosis is saved; no patch was started and no one was notified.",
+    );
+    return;
+  }
   await logActivity(
     incidentId,
     "analysis.completed",
