@@ -64,14 +64,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analysis meets a changed incide
     expect((await jobs()).map((j) => j.type)).toContain("notify");
   });
 
-  test("an incident resolved while the model ran keeps its stage, and no one is told", async () => {
+  test("an incident resolved while the model ran rests at diagnosed, and no one is told", async () => {
     const row = await queued();
     duringModel = () =>
       prisma.incident.update({ where: { id: row.id }, data: { status: "resolved" } });
     await analysis.runAnalysis(row.id);
+    // Not left at "analyzing": reopening it later shows the diagnosis, not a spinner.
     expect(await prisma.incident.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
       status: "resolved",
-      stage: "analyzing",
+      stage: "diagnosed",
     });
     expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
     expect((await prisma.analysis.findFirstOrThrow({ where: { incidentId: row.id } })).status).toBe(
@@ -89,5 +90,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analysis meets a changed incide
     ]);
     expect([a.status, b.status].sort()).toEqual(["fulfilled", "rejected"]);
     expect((await jobs()).filter((j) => j.type === "analyze_incident")).toHaveLength(1);
+  });
+
+  test("an incident merged while the model ran keeps its stage", async () => {
+    const row = await queued();
+    duringModel = () =>
+      prisma.incident.update({ where: { id: row.id }, data: { stage: "merged" } });
+    await analysis.runAnalysis(row.id);
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: row.id } })).stage).toBe(
+      "merged",
+    );
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+  });
+
+  test("re-analyzing a resolved incident reopens it", async () => {
+    const row = await queued();
+    await prisma.incident.update({
+      where: { id: row.id },
+      data: { stage: "diagnosed", status: "resolved" },
+    });
+    const { requestReanalysis } = await import("../../src/modules/incidents/incidents.service");
+    await requestReanalysis(row.workspaceId, row.id, "me");
+    expect(await prisma.incident.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({
+      status: "open",
+      stage: "queued",
+      resolvedAt: null,
+    });
   });
 });

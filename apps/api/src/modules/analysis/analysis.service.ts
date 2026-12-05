@@ -158,20 +158,23 @@ async function failAnalysis(
       durationMs: Date.now() - started,
     },
   });
-  // Only if nothing else moved the incident on while the analysis ran.
+  // Out of "analyzing" whatever the status, so nothing is left spinning; not over a stage that
+  // something else set meanwhile (a merge, a new analysis).
   await prisma.incident.updateMany({
-    where: { id: incidentId, ...stillAnalyzing },
+    where: { id: incidentId, stage: "analyzing" },
     data: { stage: "failed" },
   });
   await logActivity(incidentId, "analysis.failed", message);
 }
 
-/**
- * The incident is still the one this analysis started on: open, at "analyzing". A person may
- * resolve or ignore it, a PR may merge, or a new error may queue another analysis meanwhile;
- * then this result must not change the stage or start a patch.
- */
-const stillAnalyzing = { status: "open" as const, stage: "analyzing" as const };
+/** Whether the incident is still open: a person may resolve or ignore it while Hotfix works. */
+async function isOpen(incidentId: string) {
+  const row = await prisma.incident.findUnique({
+    where: { id: incidentId },
+    select: { status: true },
+  });
+  return row?.status === "open";
+}
 
 /**
  * The core pipeline step: gather context → ask the model → validate the patch
@@ -371,7 +374,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     const message = err instanceof LlmError || err instanceof Error ? err.message : String(err);
     await failAnalysis(analysis.id, incidentId, message, started);
     if (err instanceof LlmError && err.retryable) throw err; // let the job retry
-    await enqueue("notify", { incidentId, kind: "failed" });
+    if (await isOpen(incidentId)) await enqueue("notify", { incidentId, kind: "failed" });
     return;
   }
 
@@ -423,13 +426,21 @@ export async function runAnalysis(incidentId: string): Promise<void> {
   const autoOpen =
     !!fix && project.autoOpenPr && !!gh && heldFor.length === 0 && !unverified && !stacklessGuess;
   const current = await prisma.$transaction(async (tx) => {
+    // Still open and analyzing: move on to the patch. Resolved or ignored meanwhile: rest at
+    // "diagnosed" (so nothing stays stuck at "analyzing" if it is reopened) and go no further.
+    // Moved on to another stage (a merge, a new analysis): leave that stage alone.
     const { count } = await tx.incident.updateMany({
-      where: { id: incidentId, ...stillAnalyzing },
+      where: { id: incidentId, status: "open", stage: "analyzing" },
       data: {
         severity: diagnosis.severity,
         stage: fix ? "reproducing" : "diagnosed",
       },
     });
+    if (!count)
+      await tx.incident.updateMany({
+        where: { id: incidentId, stage: "analyzing" },
+        data: { severity: diagnosis.severity, stage: "diagnosed" },
+      });
     await setFirstAnalysisTitle(tx, incidentId, diagnosis.title);
     await tx.analysis.update({
       where: { id: analysis.id },

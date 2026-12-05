@@ -167,13 +167,22 @@ export async function setIncidentStatus(
 export async function requestReanalysis(workspaceId: string, id: string, actor: string) {
   const incident = await prisma.incident.findFirst({ where: { id, workspaceId } });
   if (!incident) throw notFound("Incident");
-  // One step, so a double click can't queue two analyses.
+  // One step, so a double click can't queue two analyses. Asking for a new analysis of a
+  // resolved or ignored incident reopens it: an analysis stops before any patch on an incident
+  // that isn't open.
   const { count } = await prisma.incident.updateMany({
     where: { id, stage: { notIn: ["queued", "analyzing", "fixing", "reproducing"] } },
-    data: { stage: "queued" },
+    data: { stage: "queued", status: "open", resolvedAt: null },
   });
   if (!count) throw badRequest("Hotfix is already working on this incident");
-  await logActivity(id, "analysis.started", "Re-analysis requested", { actor });
+  await logActivity(
+    id,
+    "analysis.started",
+    incident.status === "open"
+      ? "Re-analysis requested"
+      : `Reopened (was ${incident.status}) and re-analysis requested`,
+    { actor },
+  );
   await enqueue("analyze_incident", { incidentId: id });
   return getIncidentDetail(workspaceId, id);
 }
