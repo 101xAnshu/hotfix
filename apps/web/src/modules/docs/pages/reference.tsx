@@ -26,8 +26,11 @@ export function Security() {
             <td>The notification channels you added</td>
           </tr>
           <tr>
-            <td>Your repository at one commit, the patch and the test</td>
-            <td>Your sandbox, if you set one up</td>
+            <td>Your repository at production's and the PR's commit, the patch and the test</td>
+            <td>
+              Your sandbox, if you set one up: E2B's servers, or a local Docker container that stays
+              on your machine
+            </td>
           </tr>
           <tr>
             <td>Anything else</td>

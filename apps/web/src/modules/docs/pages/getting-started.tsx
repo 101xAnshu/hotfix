@@ -78,8 +78,8 @@ export function Introduction() {
       <H2 id="where-it-runs">Where it runs</H2>
       <p>
         Hotfix is self-hosted: Postgres, an API, a background worker and the web dashboard, on your
-        own server. It uses the model key you add, and your code goes only to that model. There's no
-        Hotfix cloud and no telemetry.
+        own server. It uses the model key you add, and your code goes only to that model and, if you
+        set one up, your sandbox. There's no Hotfix cloud and no telemetry.
       </p>
 
       <H2 id="next-steps">Next steps</H2>

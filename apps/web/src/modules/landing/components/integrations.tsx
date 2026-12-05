@@ -66,7 +66,10 @@ function PlainIcon({ name }: { name: string }) {
 const FACTS = [
   ["Runs on your server", "Docker Compose or from source. Your database, your queue."],
   ["Your model key", "Claude, GPT, OpenRouter or a local Ollama model."],
-  ["Code goes only to that model", "Nothing is sent to us. MIT licensed."],
+  [
+    "Code goes only where you send it",
+    "Your model, and your sandbox when it runs the tests. Nothing is sent to us. MIT licensed.",
+  ],
 ];
 
 export function Integrations() {

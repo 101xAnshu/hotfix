@@ -64,7 +64,8 @@ export function Models() {
       <H2 id="local-models">Local models</H2>
       <p>
         Choose <strong>OpenAI-compatible</strong> to use Ollama, LM Studio, vLLM or any server with
-        the OpenAI chat API. Your code then never leaves your machines.
+        the OpenAI chat API. With a <A href="/docs/sandbox#docker">Docker sandbox</A> too, your code
+        never leaves your machines.
       </p>
       <Table>
         <thead>

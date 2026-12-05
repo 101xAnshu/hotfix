@@ -20,7 +20,7 @@ const FAQS = [
   },
   {
     q: "Where does my code go?",
-    a: "Only to the model you configured: Claude, GPT, OpenRouter or a local Ollama model. Hotfix runs on your server and sends nothing to us.",
+    a: "To the model you configured (Claude, GPT, OpenRouter or a local Ollama model) and, if you set one up, your sandbox: E2B, or a local Docker container. Hotfix runs on your server and sends nothing to us.",
   },
   {
     q: "Which languages and sources work?",

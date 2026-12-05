@@ -263,7 +263,7 @@ You'll usually see it: each claim shows its evidence, and anything Hotfix couldn
 <details>
 <summary><b>Which models work?</b></summary>
 <br>
-Anthropic, OpenAI, OpenRouter, and anything with an OpenAI-compatible API, including Ollama, LM Studio and vLLM. Strong coding models give the best fixes. With a local model your code never leaves your machine.
+Anthropic, OpenAI, OpenRouter, and anything with an OpenAI-compatible API, including Ollama, LM Studio and vLLM. Strong coding models give the best fixes. With a local model and the Docker sandbox, your code never leaves your machines.
 </details>
 
 <details>
