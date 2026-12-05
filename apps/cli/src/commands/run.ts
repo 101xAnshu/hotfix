@@ -72,7 +72,12 @@ export async function run(args: ParsedArgs) {
     }
   }
 
-  const watcher = new LogWatcher((err, fp) => void handle(err, fp));
+  // Reports still being sent, so a crash right before exit isn't lost.
+  const pending = new Set<Promise<void>>();
+  const watcher = new LogWatcher((err, fp) => {
+    const p = handle(err, fp).finally(() => pending.delete(p));
+    pending.add(p);
+  });
   const child = spawn(command, {
     shell: true,
     stdio: ["inherit", "pipe", "pipe"],
@@ -97,8 +102,8 @@ export async function run(args: ParsedArgs) {
   out.end();
   errOut.end();
   watcher.flush();
+  // Each report times out after 15 seconds, so this can't hang.
+  await Promise.all(pending);
   await fixQueue;
-  // Give in-flight reports a moment to finish.
-  await new Promise((r) => setTimeout(r, 300));
   process.exit(code);
 }
