@@ -18,6 +18,7 @@ import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import "../deploys/deploys.service"; // links spikes to deploys
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
+import { releaseStuckStages } from "../incidents/stage-sweep";
 import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
 import { startTelegramPoller } from "../notifications/telegram.poller";
 import { dockerUnavailableReason } from "../sandbox/docker";
@@ -103,6 +104,7 @@ export function startWorker(): () => Promise<void> {
       .then((n) => n && logger.warn(`recovered ${n} stale job(s)`))
       .catch(() => {});
     pruneJobs().catch(() => {});
+    releaseStuckStages().catch((err) => logger.warn("stage sweep failed", { err }));
   }, 60_000);
 
   // Error-rate spikes and slowdowns (projects are claimed atomically, so this is safe to run
