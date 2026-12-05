@@ -547,7 +547,12 @@ export async function dismissFix(fixId: string, actor: string) {
         data: { status: fix.status === "pr_open" ? "closed" : "dismissed", ...clearClaim },
       });
       if (!count) throw badRequest("Another action on this fix is in progress");
-      await tx.incident.update({ where: { id: incident.id }, data: { stage: "diagnosed" } });
+      // Back to "diagnosed" unless a newer PR on this incident is still open (a re-analysis can
+      // open one while this fix waits); that PR is what the incident is waiting on now.
+      await tx.incident.updateMany({
+        where: { id: incident.id, fixes: { none: { status: "pr_open" } } },
+        data: { stage: "diagnosed" },
+      });
     });
     finalized = true;
   } finally {

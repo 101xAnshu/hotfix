@@ -382,6 +382,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     );
   });
 
+  test("dismissing an old PR keeps the incident on the newer open PR", async () => {
+    const old = await fix();
+    const incidentId = old.incidentId;
+    await fix({ prNumber: 2 }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    await service.dismissFix(old.id, "me");
+    expect((await current(old.id)).status).toBe("closed");
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).stage).toBe(
+      "pr_open",
+    );
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();
