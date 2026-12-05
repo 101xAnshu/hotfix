@@ -419,8 +419,8 @@ export async function reproduceFix(fixId: string): Promise<void> {
       data: { reproduction: reproduction as unknown as Prisma.InputJsonValue },
     });
     if (!count) return false;
-    await tx.incident.updateMany({
-      where: { id: incident.id, stage: "reproducing" },
+    const { count: waiting } = await tx.incident.updateMany({
+      where: { id: incident.id, status: "open", stage: "reproducing" },
       data: { stage: openNow ? "fixing" : "fix_ready" },
     });
     await logActivity(
@@ -429,6 +429,9 @@ export async function reproduceFix(fixId: string): Promise<void> {
       reproduction.summary,
       { db: tx },
     );
+    // Resolved, ignored or re-queued while the sandbox ran: keep the result, open no PR and
+    // send nothing.
+    if (!waiting) return true;
     if (openNow) await enqueue("open_pull_request", { fixId: fix.id }, { db: tx });
     else
       await enqueue(

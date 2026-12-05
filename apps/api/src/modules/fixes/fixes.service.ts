@@ -208,7 +208,9 @@ export async function openPullRequest(fixId: string): Promise<void> {
   const owner = project.repoOwner;
   const repo = project.repoName;
   const shortId = formatShortId(incident.seq);
-  await prisma.incident.update({ where: { id: incident.id }, data: { stage: "fixing" } });
+  // Stage changes only while the incident is open: a person may resolve or ignore it meanwhile.
+  const open = { id: incident.id, status: "open" as const };
+  await prisma.incident.updateMany({ where: open, data: { stage: "fixing" } });
 
   const baseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
   const edits = fix.edits as unknown as FileEdit[];
@@ -217,7 +219,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
   if (blocked) {
     const message = `Refusing to commit to ${blocked.path}: it is a protected path.`;
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "failed", error: message } });
-    await prisma.incident.update({ where: { id: incident.id }, data: { stage: "failed" } });
+    await prisma.incident.updateMany({ where: open, data: { stage: "failed" } });
     await logActivity(incident.id, "pr.failed", message);
     return;
   }
@@ -232,9 +234,9 @@ export async function openPullRequest(fixId: string): Promise<void> {
     if (!(err instanceof PatchError)) throw err;
     const message = `The code changed since the analysis, so the patch no longer applies (${err.message}). Re-run the analysis.`;
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "failed", error: message } });
-    await prisma.incident.update({ where: { id: incident.id }, data: { stage: "failed" } });
+    const { count } = await prisma.incident.updateMany({ where: open, data: { stage: "failed" } });
     await logActivity(incident.id, "pr.failed", message);
-    await enqueue("notify", { incidentId: incident.id, kind: "failed" });
+    if (count) await enqueue("notify", { incidentId: incident.id, kind: "failed" });
     return;
   }
 
@@ -311,7 +313,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
         ...startCiFields(),
       },
     });
-    await tx.incident.update({ where: { id: incident.id }, data: { stage: "pr_open" } });
+    await tx.incident.updateMany({ where: open, data: { stage: "pr_open" } });
     await startCiWatch(fix.id, headSha, tx);
   });
   await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}, waiting for CI`, {
