@@ -671,6 +671,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     });
   });
 
+  test("dismissing the patch being reproduced moves the incident on", async () => {
+    const f = await fix({ status: "ready", prNumber: null });
+    await prisma.incident.update({ where: { id: f.incidentId }, data: { stage: "reproducing" } });
+    await service.dismissFix(f.id, "me");
+    expect(await stageOf(f.incidentId)).toBe("diagnosed");
+  });
+
+  test("asking twice for the same PR queues it once", async () => {
+    const f = await fix({ status: "ready", prNumber: null });
+    const row = await prisma.incident.update({
+      where: { id: f.incidentId },
+      data: { stage: "fix_ready" },
+    });
+    const results = await Promise.allSettled([
+      service.requestOpenPullRequest(row.workspaceId, row.id, "me"),
+      service.requestOpenPullRequest(row.workspaceId, row.id, "me"),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await jobs()).filter((j) => j.type === "open_pull_request")).toHaveLength(1);
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();

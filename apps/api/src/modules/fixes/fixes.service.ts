@@ -201,10 +201,6 @@ export async function openPullRequest(fixId: string): Promise<void> {
   const { project } = incident;
   if (fix.status !== "ready" && fix.status !== "failed") return;
 
-  const gh = await githubForProject(project);
-  const owner = project.repoOwner;
-  const repo = project.repoName;
-  const shortId = formatShortId(incident.seq);
   // Resolved or ignored after the PR was queued: don't open it. The patch stays ready, and the
   // incident leaves "fixing" so nothing is left spinning if it is reopened.
   if (incident.status !== "open") {
@@ -219,7 +215,15 @@ export async function openPullRequest(fixId: string): Promise<void> {
     );
     return;
   }
-  await prisma.incident.update({ where: { id: incident.id }, data: { stage: "fixing" } });
+  const gh = await githubForProject(project);
+  const owner = project.repoOwner;
+  const repo = project.repoName;
+  const shortId = formatShortId(incident.seq);
+  // Not over a stage another run of this job already reached (a PR opened, or merged since).
+  await prisma.incident.updateMany({
+    where: { id: incident.id, stage: { notIn: ["pr_open", "needs_human", "merged", "recovered"] } },
+    data: { stage: "fixing" },
+  });
   // Later stage changes leave "fixing" whatever the status (a person may resolve the incident
   // while the PR is being made), but never overwrite a stage something else set meanwhile.
   const fixing = { id: incident.id, stage: "fixing" as const };
@@ -377,10 +381,12 @@ export async function requestOpenPullRequest(
   if (fix.status === "failed")
     await prisma.fix.update({ where: { id: fix.id }, data: { status: "ready", error: null } });
   // Asking for the PR reopens a resolved or ignored incident: Hotfix only opens PRs for open ones.
-  await prisma.incident.update({
-    where: { id: incidentId },
+  // One step, so a double click can't queue the PR twice.
+  const { count } = await prisma.incident.updateMany({
+    where: { id: incidentId, stage: { notIn: ["queued", "analyzing", "reproducing", "fixing"] } },
     data: { stage: "fixing", status: "open", resolvedAt: null },
   });
+  if (!count) throw badRequest("Hotfix is already working on this incident");
   await logActivity(
     incidentId,
     "fix.ready",
@@ -662,7 +668,16 @@ export async function dismissFix(fixId: string, actor: string) {
       // Only while the incident is still waiting on a patch or PR. Once another fix moved it on
       // (merged, recovered, a new analysis or reproduction running), dismissing an old patch
       // must not undo that: "merged" is what lets a returning error count as a recurrence.
-      await settleWaitingStage(tx, incident.id, ["fix_ready", "pr_open", "needs_human", "failed"]);
+      // A patch still being reproduced or turned into a PR is what "reproducing" and "fixing"
+      // wait on; dismissing it moves the incident on, or it would stay there with nothing running.
+      const working: IncidentStage[] = fix.status === "pr_open" ? [] : ["reproducing", "fixing"];
+      await settleWaitingStage(tx, incident.id, [
+        "fix_ready",
+        "pr_open",
+        "needs_human",
+        "failed",
+        ...working,
+      ]);
     });
     finalized = true;
   } finally {
