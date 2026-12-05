@@ -49,7 +49,11 @@ const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb:
     icon: TelegramLogoIcon,
     blurb: "One-tap Merge / Dismiss buttons. Works on localhost.",
   },
-  slack: { label: "Slack", icon: SlackLogoIcon, blurb: "Incoming webhook with action links." },
+  slack: {
+    label: "Slack",
+    icon: SlackLogoIcon,
+    blurb: "Your own Slack app with Merge buttons, or an incoming webhook with links.",
+  },
   discord: { label: "Discord", icon: DiscordLogoIcon, blurb: "Webhook embed with action links." },
   webhook: { label: "Webhook", icon: WebhooksLogoIcon, blurb: "Signed JSON POST to any URL." },
   pagerduty: {

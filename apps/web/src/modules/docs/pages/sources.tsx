@@ -61,8 +61,11 @@ export function Vercel() {
           They're counted per route, not stored.
         </li>
         <li>
-          <strong>Releases:</strong> the deployment's Git commit, so problems link to the deploy
-          that started them.
+          <strong>Releases:</strong> the deployment ID. Hotfix finds the Git commit behind it from
+          the commit status Vercel's GitHub integration posts, among the latest 20 commits on your
+          default branch, so problems link to the deploy that started them. Without that
+          integration, or for an older or preview deployment, the commit stays unknown: Hotfix then
+          reproduces on the default branch and says so.
         </li>
       </ul>
     </>

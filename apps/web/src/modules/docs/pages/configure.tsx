@@ -159,8 +159,10 @@ export function Notifications() {
 
       <H2 id="telegram">Telegram</H2>
       <p>
-        Messages with <strong>Merge</strong> and <strong>Dismiss</strong> buttons. Hotfix polls
-        Telegram, so the buttons work even on localhost.
+        Messages with buttons for the next step: <strong>Open PR</strong> for a ready fix,{" "}
+        <strong>Merge</strong> and <strong>Dismiss</strong> for an open PR, and{" "}
+        <strong>Resolve</strong> for an incident without a fix. Hotfix polls Telegram, so the
+        buttons work even on localhost.
       </p>
       <ol>
         <li>

@@ -139,7 +139,7 @@ npx hotfix-cli fix HF-012 --agent codex                              # hand an i
 
 | Channel       | What you get                                                                                                                                                    |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Telegram**  | A message per incident with Merge, Dismiss and Resolve buttons. Works on localhost: Hotfix polls Telegram, so no public URL is needed.                          |
+| **Telegram**  | A message per incident with the next step as a button: Open PR, Merge, Dismiss or Resolve. Works on localhost (Hotfix polls Telegram).                          |
 | **Slack**     | The same buttons, through your own Slack app. Clicks are checked against your signing secret and a user allowlist.                                              |
 | **Discord**   | The message plus signed links that open a confirm page.                                                                                                         |
 | **PagerDuty** | Pages on-call for new errors. The page resolves when recovery is confirmed after a release with the fix goes live, or when someone closes the incident by hand. |
