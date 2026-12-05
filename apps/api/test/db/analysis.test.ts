@@ -78,4 +78,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("analysis meets a changed incide
       "completed",
     );
   });
+
+  test("asking twice for a re-analysis queues one", async () => {
+    const row = await queued();
+    await prisma.incident.update({ where: { id: row.id }, data: { stage: "diagnosed" } });
+    const { requestReanalysis } = await import("../../src/modules/incidents/incidents.service");
+    const [a, b] = await Promise.allSettled([
+      requestReanalysis(row.workspaceId, row.id, "me"),
+      requestReanalysis(row.workspaceId, row.id, "me"),
+    ]);
+    expect([a.status, b.status].sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await jobs()).filter((j) => j.type === "analyze_incident")).toHaveLength(1);
+  });
 });

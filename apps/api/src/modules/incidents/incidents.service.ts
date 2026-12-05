@@ -167,10 +167,12 @@ export async function setIncidentStatus(
 export async function requestReanalysis(workspaceId: string, id: string, actor: string) {
   const incident = await prisma.incident.findFirst({ where: { id, workspaceId } });
   if (!incident) throw notFound("Incident");
-  if (incident.stage === "analyzing" || incident.stage === "fixing") {
-    throw badRequest("Hotfix is already working on this incident");
-  }
-  await prisma.incident.update({ where: { id }, data: { stage: "queued" } });
+  // One step, so a double click can't queue two analyses.
+  const { count } = await prisma.incident.updateMany({
+    where: { id, stage: { notIn: ["queued", "analyzing", "fixing", "reproducing"] } },
+    data: { stage: "queued" },
+  });
+  if (!count) throw badRequest("Hotfix is already working on this incident");
   await logActivity(id, "analysis.started", "Re-analysis requested", { actor });
   await enqueue("analyze_incident", { incidentId: id });
   return getIncidentDetail(workspaceId, id);
