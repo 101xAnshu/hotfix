@@ -119,7 +119,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
   });
 
   test("changed PR head requires fresh checks and releases the claim", async () => {
-    const { id } = await fix();
+    const { id, incidentId } = await fix();
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
     gh.pr.headSha = "B";
     await expect(service.mergeFix(id, "owner")).rejects.toThrow(/^PR #1 changed since CI/);
     expect(await prisma.activity.count({ where: { type: "pr.merge_blocked" } })).toBe(1);
@@ -543,6 +544,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
       });
       expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
     });
+
+  const passed = {
+    id: 1,
+    name: "ci",
+    status: "completed",
+    conclusion: "success",
+    url: null,
+    summary: null,
+  };
+
+  test("Merge restarting CI after a re-analysis brings the merge prompt back", async () => {
+    // A re-analysis found no new patch; then someone clicks Merge on the PR still open.
+    const { id, incidentId } = await fix({ ciStatus: "unknown", ciSha: null });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "diagnosed" } });
+    await expect(service.mergeFix(id, "me")).rejects.toThrow("Checking CI again");
+    expect(await stageOf(incidentId)).toBe("pr_open");
+    gh.listChecks.mockImplementation(async () => [passed]);
+    await ci.watchCi(id, "A");
+    expect(await jobs()).toContainEqual({
+      type: "notify",
+      payload: { incidentId, fixId: id, kind: "pr_opened" },
+    });
+  });
+
+  test("Merge on an older PR doesn't push aside a newer patch", async () => {
+    const old = await fix({ ciStatus: "unknown", ciSha: null });
+    const incidentId = old.incidentId;
+    await fix({ status: "ready", prNumber: null }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "fix_ready" } });
+    await expect(service.mergeFix(old.id, "me")).rejects.toThrow("on newer work now");
+    expect(await stageOf(incidentId)).toBe("fix_ready");
+    gh.listChecks.mockImplementation(async () => [passed]);
+    await ci.watchCi(old.id, "A");
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+  });
+
+  test("CI finishing while a new analysis runs sends nothing", async () => {
+    const { id, incidentId } = await fix({ ciStatus: "pending", ciSha: null });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "analyzing" } });
+    const done = {
+      id: 1,
+      name: "ci",
+      status: "completed",
+      conclusion: "success",
+      url: null,
+      summary: null,
+    };
+    gh.listChecks.mockImplementation(async () => [done]);
+    await ci.watchCi(id, "A");
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+  });
 
   test("CI finishing after the incident merged another PR sends nothing", async () => {
     const old = await fix({ ciStatus: "pending", ciSha: null, ciStartedAt: new Date(0) });

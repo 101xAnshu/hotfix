@@ -427,6 +427,34 @@ export async function settleWaitingStage(
   return { waiting: count === 1, newestOpenFixId: newest?.id ?? null };
 }
 
+/**
+ * Put an open incident back on one of its PRs while CI runs there again: stage "pr_open" when
+ * it's the newest open PR and the incident is waiting on PRs or finished a re-analysis that
+ * opened none ("diagnosed", "failed"). Returns whether the incident now waits on this PR, so
+ * the CI result will be sent. Call after lockIncident.
+ */
+export async function waitOnPullRequest(
+  tx: Prisma.TransactionClient,
+  incidentId: string,
+  fixId: string,
+): Promise<boolean> {
+  const newest = await tx.fix.findFirst({
+    where: { incidentId, status: "pr_open" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true },
+  });
+  if (newest?.id !== fixId) return false;
+  const { count } = await tx.incident.updateMany({
+    where: {
+      id: incidentId,
+      status: "open",
+      stage: { in: ["pr_open", "needs_human", "diagnosed", "failed"] },
+    },
+    data: { stage: "pr_open" },
+  });
+  return count === 1;
+}
+
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
 export async function mergeFix(fixId: string, actor: string, syncOnly = false): Promise<void> {
   const fix = await loadFix(fixId);
@@ -455,18 +483,24 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
         const blocked = mergeBlockedReason(fix, project.requireCi);
         if (blocked) throw badRequest(blocked);
         if (!ciAllowsMerge(fix.ciStatus, project.requireCi, fix.ciSha, pr.headSha)) {
-          await prisma.$transaction(async (tx) => {
+          const followUp = await prisma.$transaction(async (tx) => {
             const { count } = await tx.fix.updateMany({
               where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha, ciStatus: fix.ciStatus },
               data: { headSha: pr.headSha, ...startCiFields() },
             });
             if (!count) throw badRequest("The CI state changed. Refresh and try again.");
             await startCiWatch(fix.id, pr.headSha, tx);
+            // Asking to merge this PR puts the incident back on it, so the result of the new CI
+            // run reaches the person who asked. Not over newer work or a newer patch.
+            await lockIncident(tx, incident.id);
+            return waitOnPullRequest(tx, incident.id, fix.id);
           });
           throw badRequest(
-            fix.ciStatus === "unknown"
-              ? "Checking CI again. Try merging once it finishes."
-              : `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
+            !followUp
+              ? `Checking CI again on PR #${fix.prNumber}. This incident is on newer work now, so merge from the incident page once CI passes.`
+              : fix.ciStatus === "unknown"
+                ? "Checking CI again. Try merging once it finishes."
+                : `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
           );
         }
         if (syncOnly) return;
