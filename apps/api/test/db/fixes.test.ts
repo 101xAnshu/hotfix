@@ -394,6 +394,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     );
   });
 
+  race("closing an incident's last two PRs at once still resets it", async () => {
+    gh = github();
+    const first = await fix();
+    const incidentId = first.incidentId;
+    const second = await fix({ prNumber: 2 }, incidentId);
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.getPullRequest.mockImplementation(async () => ({ ...gh.pr, state: "closed" }));
+    await Promise.all([prSync.syncPullRequest(first.id), prSync.syncPullRequest(second.id)]);
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } })).stage).toBe(
+      "diagnosed",
+    );
+  });
+
   test("an open PR is left alone", async () => {
     const { id } = await fix();
     await prSync.syncOpenPullRequests();

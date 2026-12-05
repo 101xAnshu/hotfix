@@ -385,6 +385,16 @@ async function claimFixAction(id: string, actionClaim: "merge" | "dismiss", stat
 
 const clearClaim = { actionClaim: null, actionClaimAt: null };
 
+/**
+ * Locks the incident row for the rest of the transaction. Closing two of an incident's PRs at
+ * once (two workers, or a dismiss during a sync) otherwise each sees the other PR still open
+ * and neither resets the stage. Take it after updating the fix row, the same order as mergeFix
+ * (fix, then incident), so the two can't deadlock.
+ */
+export async function lockIncident(tx: Prisma.TransactionClient, incidentId: string) {
+  await tx.$queryRaw`SELECT id FROM "Incident" WHERE id = ${incidentId} FOR UPDATE`;
+}
+
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
 export async function mergeFix(fixId: string, actor: string, syncOnly = false): Promise<void> {
   const fix = await loadFix(fixId);
@@ -547,6 +557,7 @@ export async function dismissFix(fixId: string, actor: string) {
         data: { status: fix.status === "pr_open" ? "closed" : "dismissed", ...clearClaim },
       });
       if (!count) throw badRequest("Another action on this fix is in progress");
+      await lockIncident(tx, incident.id);
       // Back to "diagnosed" unless a newer PR on this incident is still open (a re-analysis can
       // open one while this fix waits); that PR is what the incident is waiting on now.
       await tx.incident.updateMany({
