@@ -6,6 +6,7 @@ import {
   TerminalWindowIcon,
   WebhooksLogoIcon,
 } from "@phosphor-icons/react/dist/ssr";
+import { HOSTED } from "@/lib/hosted";
 import { BrandLogo, type BrandName } from "@/modules/marketing/components/brand-logo";
 import { Container, SectionHead } from "./ui";
 
@@ -31,7 +32,8 @@ const ROWS: { id: string; label: string; hint: string; items: Item[] }[] = [
       { name: "Claude", logo: "claude", how: "Your key" },
       { name: "GPT", logo: "openai", how: "Your key" },
       { name: "OpenRouter", logo: "openrouter", how: "Any model" },
-      { name: "Ollama", logo: "ollama", how: "Local" },
+      // A local model needs a self-hosted Hotfix: the hosted one only calls public addresses.
+      ...(HOSTED ? [] : [{ name: "Ollama", logo: "ollama", how: "Local" } as const]),
       { name: "OpenAI-compatible", how: "Base URL" },
     ],
   },
@@ -63,14 +65,23 @@ function PlainIcon({ name }: { name: string }) {
   return <BellIcon aria-hidden className={cls} />;
 }
 
-const FACTS = [
-  ["Runs on your server", "Docker Compose or from source. Your database, your queue."],
-  ["Your model key", "Claude, GPT, OpenRouter or a local Ollama model."],
-  [
-    "Code goes only where you send it",
-    "Your model, and your sandbox when it runs the tests. Nothing is sent to us. Apache 2.0 licensed.",
-  ],
-];
+const FACTS = HOSTED
+  ? [
+      ["Here or on your server", "Use this instance, or run Docker Compose on your own."],
+      ["Your keys", "Claude, GPT, OpenRouter or any OpenAI-compatible API, and your E2B sandbox."],
+      [
+        "Your repository isn't kept",
+        "This server fetches the files your model and sandbox need. It keeps the diagnosis, the patch and the lines it cites. Apache 2.0 licensed.",
+      ],
+    ]
+  : [
+      ["Runs on your server", "Docker Compose or from source. Your database, your queue."],
+      ["Your model key", "Claude, GPT, OpenRouter or a local Ollama model."],
+      [
+        "Code goes only where you send it",
+        "Your model, and your sandbox when it runs the tests. Nothing is sent to us. Apache 2.0 licensed.",
+      ],
+    ];
 
 export function Integrations() {
   return (
@@ -79,9 +90,9 @@ export function Integrations() {
         <SectionHead
           title={
             <>
-              Your server,
+              {HOSTED ? "Your model," : "Your server,"}
               <br />
-              your model, your stack
+              {HOSTED ? "your keys, your stack" : "your model, your stack"}
             </>
           }
           body="Connect your error sources. Choose your model. Get the result where you work"

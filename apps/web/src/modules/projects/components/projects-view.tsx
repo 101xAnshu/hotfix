@@ -45,7 +45,8 @@ function ProjectHealth({ open, seen }: { open: number; seen: boolean }) {
 export function ProjectsView() {
   const projects = useProjects();
   const params = useSearchParams();
-  const isNew = params.get("new") === "1";
+  // GitHub sends people back with ?installed=1 after they install the app: pick the repo next.
+  const isNew = params.get("new") === "1" || params.get("installed") === "1";
   const setNew = (open: boolean) => replaceUrl(open ? "/projects?new=1" : "/projects");
 
   return (

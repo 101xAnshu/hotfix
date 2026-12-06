@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { BrandLogo, type BrandName } from "@/modules/marketing/components/brand-logo";
 import {
@@ -50,7 +51,9 @@ const PROVIDERS: Record<LlmProvider, { name: string; blurb: string; logo: BrandN
   anthropic: { name: "Anthropic", blurb: "Claude models", logo: "claude" },
   openai: { name: "OpenAI", blurb: "GPT models", logo: "openai" },
   openrouter: { name: "OpenRouter", blurb: "Any model", logo: "openrouter" },
-  openai_compatible: { name: "Self-hosted", blurb: "Local models", logo: "ollama" },
+  openai_compatible: HOSTED
+    ? { name: "OpenAI-compatible", blurb: "Groq, Together and more", logo: "openai" }
+    : { name: "Self-hosted", blurb: "Local models", logo: "ollama" },
 };
 
 function KeyLink({ href, label }: { href: string; label: string }) {
@@ -116,7 +119,7 @@ export function LlmSettings() {
     setModel(saved?.provider === p && saved.model ? saved.model : DEFAULT_MODELS[p]);
     setBaseUrl(saved?.provider === p ? (saved.baseUrl ?? "") : "");
     if (p === "openai_compatible" && !(saved?.provider === p && saved.baseUrl))
-      setBaseUrl("http://localhost:11434/v1");
+      setBaseUrl(HOSTED ? "" : "http://localhost:11434/v1");
   }
 
   function save(e: React.FormEvent) {
@@ -236,17 +239,23 @@ export function LlmSettings() {
             <Input
               id="llm-base"
               className="font-mono"
-              placeholder="http://localhost:11434/v1"
+              placeholder={HOSTED ? "https://api.groq.com/openai/v1" : "http://localhost:11434/v1"}
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
             />
-            <FieldDescription>
-              If Hotfix runs in Docker, use{" "}
-              <code className="font-mono text-muted-foreground">
-                http://host.docker.internal:11434/v1
-              </code>{" "}
-              to reach Ollama on your machine.
-            </FieldDescription>
+            {HOSTED ? (
+              <FieldDescription>
+                A public https address. For a model on your own machine, self-host Hotfix.
+              </FieldDescription>
+            ) : (
+              <FieldDescription>
+                If Hotfix runs in Docker, use{" "}
+                <code className="font-mono text-muted-foreground">
+                  http://host.docker.internal:11434/v1
+                </code>{" "}
+                to reach Ollama on your machine.
+              </FieldDescription>
+            )}
           </Field>
         ) : (
           <div>

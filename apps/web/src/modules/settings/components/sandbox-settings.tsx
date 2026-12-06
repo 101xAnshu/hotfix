@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { HOSTED } from "@/lib/hosted";
 import { useSettings, useUpdateSandbox } from "../hooks/use-settings";
 import { SettingsCard } from "./settings-card";
 
@@ -102,8 +103,14 @@ export function SandboxSettings() {
               the sandbox is destroyed afterwards.
             </li>
             <li>
-              Repos without CI also get their checks run against the PR. Self-hosted instances can
-              use a local container with <code className="font-mono">SANDBOX_RUNNER=docker</code>.
+              Repos without CI also get their checks run against the PR.
+              {!HOSTED && (
+                <>
+                  {" "}
+                  Self-hosted instances can use a local container with{" "}
+                  <code className="font-mono">SANDBOX_RUNNER=docker</code>.
+                </>
+              )}
             </li>
           </ul>
         </details>

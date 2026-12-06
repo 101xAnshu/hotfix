@@ -1,4 +1,5 @@
 import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
+import { HOSTED } from "@/lib/hosted";
 import { GITHUB_URL } from "@/modules/marketing/constants";
 import { IncidentPageMock } from "./app-mock";
 import { ButtonLink, Container } from "./ui";
@@ -14,8 +15,11 @@ export function Hero() {
             <span className="text-[#c5c5c5]">fixed with proof</span>
           </h1>
           <p className="mt-4 max-w-[640px] text-[17px] leading-[28px] text-balance text-[var(--l-dim)] md:text-[18px]">
-            A self-hosted AI on-call engineer. Reproduces production errors, proves fixes with
-            regression tests, and opens PRs for you to merge
+            {HOSTED
+              ? "An AI on-call engineer, here or on your own server"
+              : "A self-hosted AI on-call engineer"}
+            . Reproduces production errors, proves fixes with regression tests, and opens PRs for
+            you to merge
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
             <ButtonLink href="/login">Get started</ButtonLink>

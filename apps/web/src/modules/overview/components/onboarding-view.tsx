@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/common/logo";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
+import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { BrandLogo, type BrandName } from "@/modules/marketing/components/brand-logo";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
@@ -307,7 +308,11 @@ export function OnboardingView() {
             href={GITHUB_URL}
             icon={<GithubLogoIcon />}
             title="Source on GitHub"
-            body="Open source and self-hosted. Issues and ideas welcome."
+            body={
+              HOSTED
+                ? "Open source. Self-host it whenever you like. Issues and ideas welcome."
+                : "Open source and self-hosted. Issues and ideas welcome."
+            }
           />
         </div>
       </PageBody>

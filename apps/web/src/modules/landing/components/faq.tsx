@@ -2,6 +2,7 @@
 
 import { PlusIcon } from "@phosphor-icons/react";
 import { Accordion } from "radix-ui";
+import { HOSTED } from "@/lib/hosted";
 import { GITHUB_URL } from "@/modules/marketing/constants";
 import { Container, SectionHead } from "./ui";
 
@@ -12,16 +13,21 @@ const FAQS = [
   },
   {
     q: "What if it can't prove the fix?",
-    a: "It opens no PR. The regression test has to fail 3/3 on the commit production ran with the production error, then pass 3/3 with the patch, in E2B or a local Docker sandbox. If it can't, you get one message: what broke, what it checked, why it stopped and what to check next.",
+    a: `It opens no PR. The regression test has to fail 3/3 on the commit production ran with the production error, then pass 3/3 with the patch, in ${HOSTED ? "your E2B sandbox" : "E2B or a local Docker sandbox"}. If it can't, you get one message: what broke, what it checked, why it stopped and what to check next.`,
   },
   {
     q: "What if CI fails?",
     a: "Hotfix reads the failing checks and pushes one corrected patch. If CI fails again, it stops and hands the incident to a person with the failure attached.",
   },
-  {
-    q: "Where does my code go?",
-    a: "To the model you configured (Claude, GPT, OpenRouter or a local Ollama model) and, if you set one up, your sandbox: E2B, or a local Docker container. Hotfix runs on your server and sends nothing to us.",
-  },
+  HOSTED
+    ? {
+        q: "Where does my code go?",
+        a: "This server reads the files the stack trace points at and sends them to the model you configured, and the repository at the right commit goes to your E2B sandbox for the tests. The incident, the diagnosis, the patch and the lines of code it cites are stored. The repository isn't. Self-host Hotfix to keep everything on your own machines.",
+      }
+    : {
+        q: "Where does my code go?",
+        a: "To the model you configured (Claude, GPT, OpenRouter or a local Ollama model) and, if you set one up, your sandbox: E2B, or a local Docker container. Hotfix runs on your server and sends nothing to us.",
+      },
   {
     q: "Which languages and sources work?",
     a: "Node, Next.js, Bun, Python and Go stack traces, plus any Sentry SDK. Errors arrive through Vercel log drains, Sentry webhooks, the CLI, piped Docker logs or plain HTTP JSON, and a 500 with nothing logged still counts.",

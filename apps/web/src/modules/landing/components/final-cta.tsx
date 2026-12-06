@@ -1,3 +1,4 @@
+import { HOSTED } from "@/lib/hosted";
 import { DOCS_URL } from "@/modules/marketing/constants";
 import { ButtonLink, Container } from "./ui";
 
@@ -22,12 +23,14 @@ export function FinalCta() {
           Put Hotfix on call
         </h2>
         <p className="mx-auto mt-4 max-w-[30ch] text-[15px] leading-6 text-balance text-[var(--l-dim)] md:max-w-none md:text-[16px] md:leading-[26px]">
-          Apache 2.0 licensed. Runs on your server with your model key
+          {HOSTED
+            ? "Use it here with your own keys, or run it on your server for free"
+            : "Apache 2.0 licensed. Runs on your server with your model key"}
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <ButtonLink href="/login">Get started</ButtonLink>
           <ButtonLink href={DOCS_URL} variant="secondary">
-            Read the docs
+            {HOSTED ? "Self-host it" : "Read the docs"}
           </ButtonLink>
         </div>
       </Container>

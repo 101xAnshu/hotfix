@@ -32,6 +32,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/api-client";
 import { timeAgo } from "@/lib/format";
+import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import {
   useChannels,
@@ -47,7 +48,7 @@ const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb:
   telegram: {
     label: "Telegram",
     icon: TelegramLogoIcon,
-    blurb: "One-tap buttons for the next step (Open PR, Merge, Dismiss). Works on localhost.",
+    blurb: `One-tap buttons for the next step (Open PR, Merge, Dismiss).${HOSTED ? "" : " Works on localhost."}`,
   },
   slack: {
     label: "Slack",
@@ -55,7 +56,11 @@ const META: Record<ChannelType, { label: string; icon: React.ElementType; blurb:
     blurb: "Your own Slack app with Merge buttons, or an incoming webhook with links.",
   },
   discord: { label: "Discord", icon: DiscordLogoIcon, blurb: "Webhook embed with action links." },
-  webhook: { label: "Webhook", icon: WebhooksLogoIcon, blurb: "Signed JSON POST to any URL." },
+  webhook: {
+    label: "Webhook",
+    icon: WebhooksLogoIcon,
+    blurb: `Signed JSON POST to any ${HOSTED ? "public https " : ""}URL.`,
+  },
   pagerduty: {
     label: "PagerDuty",
     icon: SirenIcon,
