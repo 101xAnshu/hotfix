@@ -116,8 +116,8 @@ export function CreateProjectDialog({
                 <p className="text-sm text-warning">{errorMessage(installs.error)}</p>
               ) : all.length === 0 ? (
                 <div className="grid gap-3 rounded-lg bg-white/[0.03] p-4 text-sm text-muted-foreground shadow-[0_0_0_1px_rgb(255_255_255/0.05)]">
-                  Install Hotfix's GitHub App on the repository you want it to watch. You'll come
-                  back here after.
+                  Install Hotfix's GitHub App on the repository you want it to watch. You need write
+                  access to it. You'll come back here after.
                   {installs.data?.installUrl && (
                     <Button asChild size="sm" className="w-fit">
                       <a href={installs.data.installUrl}>
@@ -165,7 +165,7 @@ export function CreateProjectDialog({
                     })}
                   </div>
                   <FieldDescription>
-                    Not listed?{" "}
+                    Only repositories you can push to are listed. Not there?{" "}
                     {installs.data?.installUrl && (
                       <a href={installs.data.installUrl} className="text-mint hover:underline">
                         Install the app on more repositories

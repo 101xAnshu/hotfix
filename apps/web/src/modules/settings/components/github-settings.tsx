@@ -66,7 +66,7 @@ export function GithubSettings() {
           )
         ) : list.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            The app isn't installed on any of your repositories yet.
+            The app isn't installed on any repository you can push to yet.
           </p>
         ) : (
           <ul className="grid gap-2">

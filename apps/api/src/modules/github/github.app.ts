@@ -148,7 +148,24 @@ async function userGet<T>(token: string, path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Installations of our app the user can access, with their repos. */
+interface UserRepo {
+  name: string;
+  owner: { login: string };
+  default_branch: string;
+  private: boolean;
+  /** The signed-in user's own access, which GitHub includes for user tokens. */
+  permissions?: { admin?: boolean; maintain?: boolean; push?: boolean };
+}
+
+/**
+ * Whether the user may change the repo. Hotfix opens and merges PRs with the app's token, so a
+ * collaborator with read access could otherwise get write actions through Hotfix.
+ */
+export function canWrite(r: Pick<UserRepo, "permissions">): boolean {
+  return !!(r.permissions?.push || r.permissions?.maintain || r.permissions?.admin);
+}
+
+/** Installations of our app the user can access, with the repos they can write to. */
 export async function listUserInstallations(userToken: string): Promise<UserInstallation[]> {
   const { installations } = await userGet<{
     installations: {
@@ -156,22 +173,18 @@ export async function listUserInstallations(userToken: string): Promise<UserInst
       account: { login: string; type: string; avatar_url?: string } | null;
     }[];
   }>(userToken, "/user/installations?per_page=100");
-  return Promise.all(
+  const all = await Promise.all(
     installations.map(async (i) => {
-      const { repositories } = await userGet<{
-        repositories: {
-          name: string;
-          owner: { login: string };
-          default_branch: string;
-          private: boolean;
-        }[];
-      }>(userToken, `/user/installations/${i.id}/repositories?per_page=100`);
+      const { repositories } = await userGet<{ repositories: UserRepo[] }>(
+        userToken,
+        `/user/installations/${i.id}/repositories?per_page=100`,
+      );
       return {
         id: i.id,
         account: i.account?.login ?? "unknown",
         accountType: i.account?.type ?? "User",
         avatarUrl: i.account?.avatar_url ?? null,
-        repos: repositories.map((r) => ({
+        repos: repositories.filter(canWrite).map((r) => ({
           owner: r.owner.login,
           name: r.name,
           defaultBranch: r.default_branch,
@@ -180,9 +193,10 @@ export async function listUserInstallations(userToken: string): Promise<UserInst
       };
     }),
   );
+  return all.filter((i) => i.repos.length > 0);
 }
 
-/** Confirms the user can reach `owner/repo` through one of their installations; returns its id. */
+/** Confirms the user can write to `owner/repo` through one of their installations; returns its id. */
 export async function resolveInstallationForUser(
   userToken: string,
   owner: string,
@@ -198,7 +212,7 @@ export async function resolveInstallationForUser(
     if (r) return { installationId: i.id, defaultBranch: r.defaultBranch };
   }
   throw badRequest(
-    `Hotfix's GitHub App isn't installed on ${owner}/${repo}, or you don't have access to it. Install the app on that repository first.`,
+    `Hotfix's GitHub App isn't installed on ${owner}/${repo}, or you can't push to it. Install the app on that repository first, and check that you have write access.`,
   );
 }
 
