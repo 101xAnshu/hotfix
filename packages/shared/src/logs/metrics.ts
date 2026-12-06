@@ -130,7 +130,8 @@ export function extractRequestMetrics(body: unknown): RequestSample[] {
   }
   const samples: RequestSample[] = [];
   for (const logs of byRequest.values()) {
-    const withStatus = logs.find((l) => typeof (l.proxy?.statusCode ?? l.statusCode) === "number");
+    // Function log lines carry statusCode -1; the request's real status is on another line.
+    const withStatus = logs.find((l) => Number(l.proxy?.statusCode ?? l.statusCode) >= 100);
     const head = withStatus ?? logs[0]!;
     const route = normalizeRoute(head.proxy?.path ?? head.path);
     if (!route) continue;

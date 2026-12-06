@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   extractErrors,
+  extractRequestMetrics,
   fingerprint,
   normalizeFramePath,
   normalizeMessage,
@@ -315,4 +316,103 @@ test("generic ingestion keeps current and legacy CLI sources", async () => {
     ).toBe("cli");
   }
   expect(normalizeGeneric({ message: "Error" }).source).toBe("http");
+});
+
+describe("week-one ingest shapes", () => {
+  test("a Vercel 500 with nothing logged gets a readable title", () => {
+    const [e] = normalizeVercel([
+      {
+        id: "1",
+        statusCode: 500,
+        path: "/api/webhooks/stripe",
+        proxy: { method: "POST", path: "/api/webhooks/stripe", statusCode: 500 },
+      },
+    ]);
+    expect(e?.message).toBe("500 on POST /api/webhooks/stripe");
+    expect(normalizeMessage(e!.message)).not.toBe("");
+  });
+
+  test("a function error split from its request line keeps the route, URL and status", () => {
+    const [e] = normalizeVercel([
+      {
+        id: "a",
+        requestId: "r1",
+        timestamp: 1,
+        source: "lambda",
+        level: "error",
+        statusCode: -1,
+        host: "shop.example.com",
+        path: "api/orders",
+        message: "TypeError: x is undefined\n    at handler (/var/task/api/orders.js:9:3)",
+      },
+      {
+        id: "b",
+        requestId: "r1",
+        timestamp: 2,
+        source: "edge",
+        host: "shop.example.com",
+        statusCode: 500,
+        proxy: {
+          method: "POST",
+          path: "/api/orders/ord_9912ab",
+          statusCode: 500,
+          host: "shop.example.com",
+        },
+      },
+    ]);
+    expect(e?.url).toBe("https://shop.example.com/api/orders/ord_9912ab");
+    expect(e?.method).toBe("POST");
+    expect((e?.metadata as { statusCode?: number } | undefined)?.statusCode).toBe(500);
+    const samples = extractRequestMetrics([
+      { id: "a", requestId: "r1", statusCode: -1, path: "api/orders" },
+      {
+        id: "b",
+        requestId: "r1",
+        statusCode: 500,
+        proxy: { method: "POST", path: "/api/orders", statusCode: 500 },
+      },
+    ]);
+    expect(samples.map((s) => s.status)).toEqual([500]);
+  });
+
+  test("Sentry issue webhooks other than created are ignored", () => {
+    const issue = {
+      id: "1",
+      title: "TypeError: boom",
+      metadata: { type: "TypeError", value: "boom" },
+    };
+    expect(normalizeSentry({ action: "resolved", data: { issue } })).toEqual([]);
+    expect(normalizeSentry({ action: "created", data: { issue } })).toHaveLength(1);
+  });
+
+  test("Sentry environment and release can come from tags", () => {
+    const [e] = normalizeSentry({
+      action: "created",
+      data: {
+        error: {
+          title: "ValueError: bad",
+          exception: { values: [{ type: "ValueError", value: "bad" }] },
+          tags: [
+            ["environment", "production"],
+            ["release", "backend@2.14.0"],
+            ["server_name", "worker-02"],
+          ],
+        },
+      },
+    });
+    expect(e).toMatchObject({
+      environment: "production",
+      release: "backend@2.14.0",
+      service: "worker-02",
+    });
+  });
+
+  test("prefixed and Vercel request ids don't split an error", () => {
+    expect(normalizeMessage("Timeout for req_7a9b2c3d")).toBe(
+      normalizeMessage("Timeout for req_4f1e8d2a"),
+    );
+    expect(normalizeMessage("failed iad1::k8j2p-1733481234-a1b2c3d4e5f6 now")).toBe(
+      normalizeMessage("failed sfo1::m3n9q-1733481299-ff00ee11dd22 now"),
+    );
+  });
 });

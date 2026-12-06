@@ -174,6 +174,8 @@ function statusOf(log: VercelLog): number | null {
   return typeof status === "number" ? status : null;
 }
 
+const withSlash = (p: string | undefined) => (p && !p.startsWith("/") ? `/${p}` : p);
+
 export function normalizeVercel(body: unknown): NormalizedEvent[] {
   const logs = parseVercelBody(body).filter((l) => l && typeof l === "object" && isErrorish(l));
   // A single request's stack trace may be split across log lines, so stitch them per request.
@@ -191,8 +193,14 @@ export function normalizeVercel(body: unknown): NormalizedEvent[] {
     const first = group[0]!;
     const text = group.map((l) => l.message ?? "").join("\n");
     const detected = extractErrors(text);
-    const route = normalizeRoute(first.path ?? first.proxy?.path);
-    const method = first.proxy?.method?.toUpperCase() ?? null;
+    // Function log lines have a relative path and status -1; the proxy line has the request.
+    const req = group.find((l) => l.proxy?.path) ?? first;
+    const path = withSlash(req.proxy?.path ?? req.path ?? first.path);
+    const route = normalizeRoute(path);
+    const method = req.proxy?.method?.toUpperCase() ?? null;
+    const statusCode = group
+      .map((l) => Number(l.proxy?.statusCode ?? l.statusCode))
+      .find((n) => n >= 100);
     const base = {
       route,
       method,
@@ -200,13 +208,16 @@ export function normalizeVercel(body: unknown): NormalizedEvent[] {
       environment: str(first.environment) ?? "production",
       release: str(first.deploymentId),
       service: str(first.projectName) ?? str(first.entrypoint),
-      url: first.host ? `https://${first.host}${first.path ?? first.proxy?.path ?? ""}` : null,
+      url:
+        (req.proxy?.host ?? req.host ?? first.host)
+          ? `https://${req.proxy?.host ?? req.host ?? first.host}${path ?? ""}`
+          : null,
       occurredAt: toDate(first.timestamp),
       metadata: {
         requestId: first.requestId,
         deploymentId: first.deploymentId,
         branch: first.branch,
-        statusCode: first.statusCode ?? first.proxy?.statusCode,
+        statusCode: statusCode ?? first.statusCode ?? first.proxy?.statusCode,
         vercelSource: first.source,
       },
     };
@@ -269,6 +280,16 @@ function sentryFramesToStack(type: string, value: string, frames: StackFrame[]):
   ].join("\n");
 }
 
+/** Sentry tags come as [["key","value"], ...] or [{ key, value }, ...]. */
+function sentryTag(event: Loose, key: string): string | null {
+  const tags: unknown[] = Array.isArray(event.tags) ? event.tags : [];
+  for (const t of tags) {
+    if (Array.isArray(t) && t[0] === key) return str(t[1]);
+    if (t && typeof t === "object" && (t as Loose).key === key) return str((t as Loose).value);
+  }
+  return null;
+}
+
 export function normalizeSentry(body: unknown): NormalizedEvent[] {
   if (!body || typeof body !== "object") return [];
   const b = body as Loose;
@@ -307,9 +328,13 @@ export function normalizeSentry(body: unknown): NormalizedEvent[] {
           ? sentryFramesToStack(errorType ?? "Error", String(message), frames)
           : null,
         frames,
-        environment: str(event.environment),
-        release: str(event.release),
-        service: str(event.server_name) ?? str(b.project_slug) ?? str(b.project),
+        environment: str(event.environment) ?? sentryTag(event, "environment"),
+        release: str(event.release) ?? sentryTag(event, "release"),
+        service:
+          str(event.server_name) ??
+          sentryTag(event, "server_name") ??
+          str(b.project_slug) ??
+          str(b.project),
         url: str(event.request?.url) ?? str(event.web_url) ?? str(b.url),
         route: normalizeRoute(str(event.request?.url)),
         method: str(event.request?.method)?.toUpperCase() ?? null,
@@ -323,7 +348,8 @@ export function normalizeSentry(body: unknown): NormalizedEvent[] {
     ];
   }
 
-  if (issue) {
+  // Issue webhooks also fire on resolve, ignore and assign; only a new issue is an error.
+  if (issue && (b.action === undefined || b.action === "created")) {
     return [
       {
         source: "sentry",
