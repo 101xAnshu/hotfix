@@ -1,0 +1,35 @@
+import { HOSTED } from "@/lib/hosted";
+import { GITHUB_URL } from "@/modules/marketing/constants";
+
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || "unknown";
+
+/**
+ * Keeps only route words, so IDs, tokens and names never reach a public issue:
+ * "/incidents/cm1x2y3?tab=fix" becomes "/incidents/[id]".
+ */
+export function safeRoute(pathname: string): string {
+  const parts = pathname
+    .split("/")
+    .filter(Boolean)
+    .map((p) => (/^[a-z][a-z-]{0,29}$/.test(p) ? p : "[id]"));
+  return `/${parts.join("/")}`;
+}
+
+/**
+ * A prefilled GitHub issue for a bug in Hotfix itself. `context` takes only safe facts such as
+ * an HTTP status, an error code or an incident stage: never messages, keys, names or repos.
+ */
+export function reportIssueUrl(context: string[] = []): string {
+  const route = typeof window === "undefined" ? "" : safeRoute(window.location.pathname);
+  const params = new URLSearchParams({
+    template: "bug_report.yml",
+    deployment: HOSTED ? "Hosted (hotfix.101xanshu.com)" : "Self-hosted",
+    version: APP_VERSION,
+    context: [route && `Page: ${route}`, ...context].filter(Boolean).join("\n"),
+  });
+  return `${GITHUB_URL}/issues/new?${params}`;
+}
+
+export function openIssue(context: string[] = []) {
+  window.open(reportIssueUrl(context), "_blank", "noopener,noreferrer");
+}

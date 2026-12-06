@@ -4,6 +4,7 @@ import type { IncidentDetailDTO } from "@hotfix/shared";
 import { plainDashes } from "@hotfix/shared";
 import { Button } from "@/components/ui/button";
 import { timeAgo } from "@/lib/format";
+import { openIssue } from "@/lib/report-issue";
 import { cn } from "@/lib/utils";
 import { FixPrimaryAction } from "./fix-card";
 import { PipelineSteps } from "./pipeline-steps";
@@ -196,6 +197,19 @@ export function OutcomeCard({ incident }: { incident: IncidentDetailDTO }) {
           {o.detail && (
             <p className="t-13 mt-2 max-w-[78ch] pl-[18px] leading-relaxed text-pretty text-muted-foreground">
               {o.detail}
+            </p>
+          )}
+          {incident.stage === "failed" && (
+            // The error text can quote customer code or data, so the report carries the stage only.
+            <p className="t-12 mt-2 pl-[18px] text-faint">
+              Looks like a Hotfix bug?{" "}
+              <button
+                type="button"
+                onClick={() => openIssue(["Incident stage: failed"])}
+                className="text-mint hover:underline"
+              >
+                Report it on GitHub
+              </button>
             </p>
           )}
           {stacked && (

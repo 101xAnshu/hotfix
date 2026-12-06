@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import pkg from "./package.json";
 
 // Where the Next server forwards /api/* (the Express API). Baked in at build time for `output: standalone`.
 // Hosts like Render hand out "host:port" without a scheme; assume http on the private network.
@@ -13,6 +14,8 @@ if (process.env.NEXT_PUBLIC_HOSTED === "true" && !process.env.NEXT_PUBLIC_CONTAC
   throw new Error("NEXT_PUBLIC_HOSTED=true needs NEXT_PUBLIC_CONTACT_EMAIL for the legal pages");
 
 const nextConfig: NextConfig = {
+  // Shown in "Report on GitHub" links so bug reports say which build they came from.
+  env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
   allowedDevOrigins: devTunnelHost ? [devTunnelHost] : [],
   cacheComponents: true,
   partialPrefetching: true,

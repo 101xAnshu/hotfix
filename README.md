@@ -284,6 +284,12 @@ No. Anything that can POST JSON works, and the CLI wraps any command or log stre
 Yes. By default a project requires passing CI before merge, so turn off "Require passing CI before merge" in the project settings; the button then reads "Merge without CI results". To test PRs first, add your own install, build and test commands under the project's sandbox settings, and Hotfix runs them in the sandbox before it asks you to merge.
 </details>
 
+<details>
+<summary><b>Something broke. Where do I report it?</b></summary>
+<br>
+Open an issue on <a href="https://github.com/101xAnshu/hotfix/issues/new/choose">GitHub</a>. The app has a <b>Report</b> button on server errors, failed incidents and the crash page, and <b>Report an issue</b> in the account menu; each fills in the version and the page, never your keys, names or repos. Remove anything private from logs before you paste them.
+</details>
+
 ## Roadmap
 
 - [ ] Vercel deploy webhooks, for exact deploy times and commits

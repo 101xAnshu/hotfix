@@ -3,6 +3,7 @@
 import {
   ArrowUpRightIcon,
   BookOpenIcon,
+  BugIcon,
   CaretUpDownIcon,
   CreditCardIcon,
   FolderIcon,
@@ -40,6 +41,7 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { HOSTED } from "@/lib/hosted";
+import { openIssue } from "@/lib/report-issue";
 import { cn } from "@/lib/utils";
 import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
@@ -247,6 +249,9 @@ export function AppSidebar() {
                   <a href={GITHUB_URL} target="_blank" rel="noreferrer">
                     <GithubLogoIcon /> Star on GitHub
                   </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openIssue()}>
+                  <BugIcon /> Report an issue
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onSelect={() => logout.mutate()}>

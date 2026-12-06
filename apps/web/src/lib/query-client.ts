@@ -1,6 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, errorMessage } from "./api-client";
+import { openIssue } from "./report-issue";
 
 function redirectToLogin() {
   if (typeof window === "undefined") return;
@@ -39,7 +40,17 @@ export function createQueryClient() {
         if (isSessionExpired(err)) return redirectToLogin();
         if (err instanceof ApiError && err.status === 402) return redirectToBilling(err);
         // Mutations can opt out of the global toast with `meta: { silent: true }`.
-        if (!mutation.meta?.silent) toast.error(errorMessage(err));
+        if (mutation.meta?.silent) return;
+        // A 5xx is likely a Hotfix bug, so offer a report. 4xx answers (bad input, limits, keys)
+        // are the user's to fix and get no button. Only the status and code go in the report.
+        const report =
+          err instanceof ApiError && err.status >= 500
+            ? {
+                label: "Report",
+                onClick: () => openIssue([`API error: ${err.status} ${err.code}`]),
+              }
+            : undefined;
+        toast.error(errorMessage(err), { action: report });
       },
     }),
     defaultOptions: {
