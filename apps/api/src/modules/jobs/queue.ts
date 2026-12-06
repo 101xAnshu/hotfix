@@ -133,6 +133,19 @@ export async function failJob(job: Job, error: unknown): Promise<boolean> {
   return count === 1;
 }
 
+/**
+ * A worker shutting down (a deploy, a restart) hands back the jobs it couldn't finish, so the
+ * next worker starts them right away instead of after the stale-job timeout. The interrupted
+ * attempt isn't counted against the job.
+ */
+export async function releaseJobs(workerId: string): Promise<number> {
+  const { count } = await prisma.job.updateMany({
+    where: { status: "running", lockedBy: { startsWith: `${workerId}#` } },
+    data: { status: "queued", lockedAt: null, lockedBy: null, attempts: { decrement: 1 } },
+  });
+  return count;
+}
+
 /** Recover jobs whose worker died mid-run. */
 export async function recoverStaleJobs(staleAfterMs = 10 * 60_000) {
   const where = {

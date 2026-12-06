@@ -5,6 +5,7 @@ import {
   completeJob,
   failJob,
   recoverStaleJobs,
+  releaseJobs,
   renewJobLease,
 } from "../../src/modules/jobs/queue";
 import "../../src/modules/analysis/analysis.jobs";
@@ -15,6 +16,22 @@ import { fix, job, jobs, resetDb } from "./harness";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("job lease recovery", () => {
   beforeEach(resetDb);
+  test("a stopping worker hands back only its own running jobs, without using an attempt", async () => {
+    const mine = await job();
+    const other = await job();
+    await claimNextJob("w1#0");
+    await claimNextJob("w2#0");
+    const first = await prisma.job.findUniqueOrThrow({ where: { id: mine.id } });
+    const [ownId, otherId] = first.lockedBy === "w1#0" ? [mine.id, other.id] : [other.id, mine.id];
+    expect(await releaseJobs("w1")).toBe(1);
+    expect(await prisma.job.findUniqueOrThrow({ where: { id: ownId } })).toMatchObject({
+      status: "queued",
+      lockedBy: null,
+      attempts: 0,
+    });
+    expect((await prisma.job.findUniqueOrThrow({ where: { id: otherId } })).status).toBe("running");
+  });
+
   test("only requeues stale jobs with attempts remaining", async () => {
     const running = {
       status: "running" as const,

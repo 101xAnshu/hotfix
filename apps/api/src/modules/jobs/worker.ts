@@ -8,6 +8,7 @@ import {
   isFinalFailure,
   pruneJobs,
   recoverStaleJobs,
+  releaseJobs,
   renewJobLease,
 } from "./queue";
 import { getJobHandler, handleFinalFailure } from "./registry";
@@ -154,6 +155,9 @@ export function startWorker(): () => Promise<void> {
     clearInterval(prSync);
     clearInterval(billingSweep);
     stopPoller();
-    await Promise.race([Promise.all(inFlight), Bun.sleep(10_000)]);
+    // Docker gives 10 seconds before SIGKILL (Render 30), so stop waiting a little sooner.
+    await Promise.race([Promise.all(inFlight), Bun.sleep(8_000)]);
+    const released = await releaseJobs(workerId).catch(() => 0);
+    if (released) logger.info(`handed back ${released} unfinished job(s)`);
   };
 }
