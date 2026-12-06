@@ -3,9 +3,10 @@ import { env } from "../../config/env";
 import { decrypt } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
 import type { GithubClient } from "../github/github.client";
+import { TarballTooLargeError } from "../github/github.client";
 import { DockerRunner } from "./docker";
 import { E2BRunner } from "./e2b";
-import { MAX_TARBALL_BYTES, type SandboxResult, type SandboxRunner } from "./runner";
+import { maxTarballBytes, type SandboxResult, type SandboxRunner } from "./runner";
 
 type RunnerFactory = (workspaceId: string) => Promise<SandboxRunner | null>;
 
@@ -55,12 +56,21 @@ export async function runSandboxChecks(
   const runner = await factory(fix.incident.workspaceId);
   if (!runner) return null;
   // Downloaded here, with the installation token; the token never goes into the sandbox.
-  const tarball = await gh.downloadTarball(project.repoOwner, project.repoName, fix.headSha);
-  if (tarball.byteLength > MAX_TARBALL_BYTES)
+  let tarball: ArrayBuffer;
+  try {
+    tarball = await gh.downloadTarball(
+      project.repoOwner,
+      project.repoName,
+      fix.headSha,
+      maxTarballBytes(),
+    );
+  } catch (err) {
+    if (!(err instanceof TarballTooLargeError)) throw err;
     return {
       runner: runner.name,
-      result: { status: "error", steps: [], error: "the repository is too large", durationMs: 0 },
+      result: { status: "error", steps: [], error: err.message, durationMs: 0 },
     };
+  }
   const changedFiles = [
     ...new Set(((fix.edits as { path: string }[] | null) ?? []).map((e) => e.path)),
   ];

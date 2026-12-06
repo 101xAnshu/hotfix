@@ -13,6 +13,8 @@
  *  - checks for repos without CI: install, build and test against the PR's code.
  */
 
+import { isHosted } from "../../config/env";
+
 export interface SandboxCommands {
   /** Runs with network access (package installs). */
   install: string | null;
@@ -77,6 +79,9 @@ export interface SandboxRunner {
 export const SANDBOX_TIMEOUT_MS = 5 * 60_000;
 /** Largest repo archive Hotfix uploads. */
 export const MAX_TARBALL_BYTES = 150 * 1024 * 1024;
+/** The hosted instance runs on small machines with several workspaces, so it takes less. */
+export const HOSTED_MAX_TARBALL_BYTES = 30 * 1024 * 1024;
+export const maxTarballBytes = () => (isHosted() ? HOSTED_MAX_TARBALL_BYTES : MAX_TARBALL_BYTES);
 
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 

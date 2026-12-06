@@ -5,9 +5,9 @@ import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { shaOf } from "../deploys/deploys.service";
 import { githubForProject } from "../github/github.app";
-import type { GithubClient } from "../github/github.client";
+import { type GithubClient, TarballTooLargeError } from "../github/github.client";
 import { enqueue } from "../jobs/queue";
-import { MAX_TARBALL_BYTES, type SandboxResult, type SandboxRunner, tail } from "./runner";
+import { maxTarballBytes, type SandboxResult, type SandboxRunner, tail } from "./runner";
 import { sandboxRunnerFor } from "./sandbox.service";
 
 /** A reproduction must fail this many times out of this many; the fix must pass every time. */
@@ -237,10 +237,9 @@ async function resolvedRevision(projectId: string, events: { release: string | n
   return deploy?.sha ?? null;
 }
 
-async function tarballAt(gh: GithubClient, owner: string, repo: string, ref: string) {
-  const tarball = await gh.downloadTarball(owner, repo, ref);
-  if (tarball.byteLength > MAX_TARBALL_BYTES) throw new Error("the repository is too large");
-  return tarball;
+/** Throws TarballTooLargeError past the size limit. */
+function tarballAt(gh: GithubClient, owner: string, repo: string, ref: string) {
+  return gh.downloadTarball(owner, repo, ref, maxTarballBytes());
 }
 
 /**
@@ -274,6 +273,8 @@ export async function runReproduction(
   let tarball: ArrayBuffer | null = null;
   if (revision) {
     tarball = await tarballAt(gh, owner, repo, revision).catch((err) => {
+      // The default branch would be just as large.
+      if (err instanceof TarballTooLargeError) throw err;
       logger.info("release isn't a commit in the repo", { revision, err });
       return null;
     });

@@ -1,5 +1,47 @@
 import { Octokit } from "@octokit/rest";
 
+/** A repo archive past the size limit. Thrown while downloading, before it's all in memory. */
+export class TarballTooLargeError extends Error {
+  /** Downloading again won't make it smaller, so jobs fail at once instead of retrying. */
+  readonly permanent = true;
+  constructor(readonly maxBytes: number) {
+    super("the repository is too large");
+    this.name = "TarballTooLargeError";
+  }
+}
+
+/** Reads a body into memory, giving up as soon as it passes `maxBytes`. */
+export async function readCapped(
+  body: ReadableStream<Uint8Array> | ArrayBuffer | null | undefined,
+  maxBytes: number,
+): Promise<ArrayBuffer> {
+  if (!body) return new ArrayBuffer(0);
+  if (body instanceof ArrayBuffer) {
+    if (body.byteLength > maxBytes) throw new TarballTooLargeError(maxBytes);
+    return body;
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new TarballTooLargeError(maxBytes);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out.buffer;
+}
+
 export interface CommitSummary {
   sha: string;
   message: string;
@@ -118,9 +160,28 @@ export class GithubClient {
   }
 
   /** gzip tarball of the repo at `ref` (for sandbox checks). */
-  async downloadTarball(owner: string, repo: string, ref: string): Promise<ArrayBuffer> {
-    const res = await this.octokit.repos.downloadTarballArchive({ owner, repo, ref });
-    return res.data as ArrayBuffer;
+  /**
+   * The repo at `ref` as a gzip tarball. Streamed, so a huge repo fails at `maxBytes` instead of
+   * filling memory first.
+   */
+  async downloadTarball(
+    owner: string,
+    repo: string,
+    ref: string,
+    maxBytes = 150 * 1024 * 1024,
+  ): Promise<ArrayBuffer> {
+    const res = await this.octokit.repos.downloadTarballArchive({
+      owner,
+      repo,
+      ref,
+      request: { parseSuccessResponseBody: false },
+    });
+    const declared = Number(res.headers["content-length"]);
+    if (declared > maxBytes) {
+      await (res.data as unknown as ReadableStream | null)?.cancel?.().catch(() => {});
+      throw new TarballTooLargeError(maxBytes);
+    }
+    return readCapped(res.data as unknown as ReadableStream<Uint8Array> | ArrayBuffer, maxBytes);
   }
 
   /** Commits and changed files between two refs (a deploy's range). */
