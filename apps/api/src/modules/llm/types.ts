@@ -64,6 +64,6 @@ export function affordableTokens(message: string): number | null {
 
 export function creditError(provider: string): LlmError {
   return new LlmError(
-    `Your ${provider} account doesn't have enough credit for this model. Add credit, or switch to a cheaper or free model in Settings → AI provider.`,
+    `${provider} says there isn't enough credit for this model. Add credit, or switch to a cheaper or free model in Settings → AI provider.`,
   );
 }

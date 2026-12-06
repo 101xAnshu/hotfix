@@ -1,4 +1,9 @@
-import { type Diagnosis, diagnosisSchema, type LlmProvider } from "@hotfix/shared";
+import {
+  type Diagnosis,
+  diagnosisSchema,
+  LLM_PROVIDER_LABELS,
+  type LlmProvider,
+} from "@hotfix/shared";
 import OpenAI from "openai";
 import { zodResponseFormat } from "openai/helpers/zod";
 import { z } from "zod";
@@ -58,6 +63,13 @@ export class OpenAiCompatibleLlm implements LlmClient {
 
   private maxTokens = MAX_OUTPUT_TOKENS;
 
+  /** "OpenRouter" rather than "openrouter" in messages people read. */
+  private get label() {
+    return this.provider === "openai_compatible"
+      ? "Your model server"
+      : LLM_PROVIDER_LABELS[this.provider];
+  }
+
   private async complete(req: DiagnoseRequest, mode: "schema" | "json" | "text") {
     try {
       return await this.request(req, mode);
@@ -71,11 +83,11 @@ export class OpenAiCompatibleLlm implements LlmClient {
           return await this.request(req, mode);
         } catch (retryErr) {
           if (retryErr instanceof OpenAI.APIError && retryErr.status === 402)
-            throw creditError(this.provider);
+            throw creditError(this.label);
           throw retryErr;
         }
       }
-      throw creditError(this.provider);
+      throw creditError(this.label);
     }
   }
 
@@ -110,13 +122,19 @@ export class OpenAiCompatibleLlm implements LlmClient {
         completion = await this.complete(req, mode);
       } catch (err) {
         if (err instanceof OpenAI.AuthenticationError)
-          throw new LlmError(`${this.provider} rejected the API key`);
+          throw new LlmError(`${this.label} rejected the API key`);
         if (err instanceof OpenAI.NotFoundError)
           throw new LlmError(`Unknown model "${this.model}"`);
         if (err instanceof OpenAI.RateLimitError)
           throw new LlmError("Provider rate limit hit", true);
         if (err instanceof OpenAI.APIConnectionError)
           throw new LlmError(`Provider unreachable: ${err.message}`, true);
+        // An outage on their side: the job tries again later instead of failing for good.
+        if (err instanceof OpenAI.InternalServerError)
+          throw new LlmError(
+            `${this.label} had a server error (${err.status}). Hotfix will retry.`,
+            true,
+          );
         if (
           err instanceof OpenAI.BadRequestError ||
           err instanceof OpenAI.UnprocessableEntityError
@@ -179,9 +197,9 @@ export class OpenAiCompatibleLlm implements LlmClient {
           : { max_tokens: CHAT_OUTPUT_TOKENS }),
       });
     } catch (err) {
-      if (err instanceof OpenAI.APIError && err.status === 402) throw creditError(this.provider);
+      if (err instanceof OpenAI.APIError && err.status === 402) throw creditError(this.label);
       if (err instanceof OpenAI.AuthenticationError)
-        throw new LlmError(`${this.provider} rejected the API key`);
+        throw new LlmError(`${this.label} rejected the API key`);
       if (err instanceof OpenAI.RateLimitError) throw new LlmError("Provider rate limit hit", true);
       throw new LlmError(`Provider error: ${(err as Error).message}`);
     }
