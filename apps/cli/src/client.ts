@@ -1,6 +1,17 @@
 import type { IngestResultDTO } from "@hotfix/shared";
 import type { DetectedError } from "@hotfix/shared/logs";
 
+const ISSUES = "https://github.com/101xAnshu/hotfix/issues/new/choose";
+
+/** A failed response. A 5xx is likely a Hotfix bug, so it points at the issue tracker. */
+function responded(status: number): Error {
+  return new Error(
+    status >= 500
+      ? `Hotfix responded ${status}. Looks like a Hotfix bug? Report it: ${ISSUES}`
+      : `Hotfix responded ${status}`,
+  );
+}
+
 export class HotfixClient {
   constructor(
     private readonly url: string,
@@ -15,7 +26,7 @@ export class HotfixClient {
     const res = await fetch(this.endpoint(), { signal: AbortSignal.timeout(10_000) });
     if (res.status === 404)
       throw new Error("Unknown ingest key. Copy it from the project's Connect tab.");
-    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    if (!res.ok) throw responded(res.status);
     const body = (await res.json()) as { project: { name: string; repo: string } };
     return body.project;
   }
@@ -43,7 +54,7 @@ export class HotfixClient {
         context: { source: "cli", command: meta.command, cwd: process.cwd() },
       }),
     });
-    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    if (!res.ok) throw responded(res.status);
     return (await res.json()) as IngestResultDTO;
   }
 
@@ -54,7 +65,7 @@ export class HotfixClient {
       signal: AbortSignal.timeout(15_000),
     });
     if (res.status === 404) throw new Error(`No incident ${ref} in this project`);
-    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    if (!res.ok) throw responded(res.status);
     return (await res.json()) as { shortId: string; prompt: string };
   }
 
@@ -69,7 +80,7 @@ export class HotfixClient {
       signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ text, environment, release: release ?? undefined, source: "cli" }),
     });
-    if (!res.ok) throw new Error(`Hotfix responded ${res.status}`);
+    if (!res.ok) throw responded(res.status);
     return (await res.json()) as IngestResultDTO;
   }
 }

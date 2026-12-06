@@ -122,3 +122,24 @@ describe("release", () => {
     expect(resolveRelease("abc1234", {}, dir, pipe)).toBe("abc1234");
   });
 });
+
+describe("HotfixClient errors", () => {
+  const { HotfixClient } = require("../src/client") as typeof import("../src/client");
+  const serve = (status: number) =>
+    Bun.serve({ port: 0, fetch: () => new Response("x", { status }) });
+
+  test("a 5xx points at the issue tracker", async () => {
+    const server = serve(500);
+    const client = new HotfixClient(`http://localhost:${server.port}`, "k");
+    await expect(client.verify()).rejects.toThrow(/responded 500\. Looks like a Hotfix bug\?/);
+    server.stop();
+  });
+
+  test("a 4xx doesn't", async () => {
+    const server = serve(403);
+    const client = new HotfixClient(`http://localhost:${server.port}`, "k");
+    const err = await client.verify().catch((e: Error) => e);
+    expect((err as Error).message).toBe("Hotfix responded 403");
+    server.stop();
+  });
+});
