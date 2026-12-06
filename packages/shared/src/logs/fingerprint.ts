@@ -8,19 +8,24 @@ import { topFrame } from "./stack";
  * it embeds ids, numbers, paths, urls or quoted values.
  */
 export function normalizeMessage(message: string): string {
-  return messageKey(message)
-    .replace(/(?:[A-Za-z]:)?(?:\/[\w.@+-]+)+\.(?:[cm]?[jt]sx?|py|go|rb)(?::\d+){0,2}/g, "<path>")
-    .replace(/https?:\/\/[^\s'"`]+/g, "<url>")
-    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "<email>")
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<uuid>")
-    .replace(/\b\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?\b/g, "<date>")
-    .replace(/\b(?:c[a-z0-9]{24}|[0-9a-f]{24}|[0-9a-f]{32,64})\b/gi, "<id>")
-    .replace(/\b0x[0-9a-f]+\b/gi, "<hex>")
-    .replace(/(['"`])(?:(?!\1).){1,200}\1/g, "<str>")
-    .replace(/\b\d+(?:\.\d+)?\b/g, "<n>")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 300);
+  return (
+    messageKey(message)
+      .replace(/(?:[A-Za-z]:)?(?:\/[\w.@+-]+)+\.(?:[cm]?[jt]sx?|py|go|rb)(?::\d+){0,2}/g, "<path>")
+      .replace(/https?:\/\/[^\s'"`]+/g, "<url>")
+      .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "<email>")
+      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "<uuid>")
+      .replace(/\b\d{4}-\d{2}-\d{2}[T ][\d:.]+Z?\b/g, "<date>")
+      .replace(/\b(?:c[a-z0-9]{24}|[0-9a-f]{24}|[0-9a-f]{32,64})\b/gi, "<id>")
+      .replace(/\b0x[0-9a-f]+\b/gi, "<hex>")
+      // Prefixed ids such as req_7a9b2c3d or ord_9912ab, and Vercel request ids (iad1::k8j2p-...).
+      .replace(/\b[a-z]{2,10}_[a-z0-9]*\d[a-z0-9]*\b/gi, "<id>")
+      .replace(/\b[a-z]{3}\d::[\w-]+/gi, "<id>")
+      .replace(/(['"`])(?:(?!\1).){1,200}\1/g, "<str>")
+      .replace(/\b\d+(?:\.\d+)?\b/g, "<n>")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300)
+  );
 }
 
 /** Code excerpts and file locations that some errors (Prisma) print between their lines. */
@@ -32,10 +37,11 @@ const EXCERPT = /^\s*(?:→\s*)?\d+\s|^\s*(?:[A-Za-z]:)?\/\S+:\d+:\d+\s*$/;
  * what actually happened, so both count.
  */
 export function messageKey(message: string): string {
+  // The first line is always kept: "500 on POST /api/x" looks like an excerpt but is the message.
   const lines = message
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l && !EXCERPT.test(l));
+    .filter((l, i, all) => l && (i === all.findIndex(Boolean) || !EXCERPT.test(l)));
   const first = lines[0] ?? "";
   const last = lines.at(-1) ?? "";
   const introOnly = /(?:\bin|:)$/.test(first) && last !== first;
