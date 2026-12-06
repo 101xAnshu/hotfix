@@ -16,7 +16,9 @@ COPY apps/web ./apps/web
 ARG API_INTERNAL_URL=http://api:4000
 # "true" only when building the shared hosted instance; changes copy, not behaviour.
 ARG NEXT_PUBLIC_HOSTED=false
-ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_HOSTED=$NEXT_PUBLIC_HOSTED NEXT_TELEMETRY_DISABLED=1
+# Hosted builds only: the support address the terms, privacy and refund pages give.
+ARG NEXT_PUBLIC_CONTACT_EMAIL=
+ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_HOSTED=$NEXT_PUBLIC_HOSTED NEXT_PUBLIC_CONTACT_EMAIL=$NEXT_PUBLIC_CONTACT_EMAIL NEXT_TELEMETRY_DISABLED=1
 # public/ may be empty, and git does not keep empty folders.
 RUN mkdir -p apps/web/public && cd apps/web && bun run build
 

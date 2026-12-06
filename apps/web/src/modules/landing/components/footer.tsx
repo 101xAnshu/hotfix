@@ -1,4 +1,5 @@
 import { MARK } from "@/components/common/logo";
+import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
 import { Beams } from "./beams";
@@ -36,6 +37,13 @@ const COLS = [
     links: [
       ["GitHub", GITHUB_URL],
       ["Apache 2.0 license", `${GITHUB_URL}/blob/main/LICENSE`],
+      ...(HOSTED
+        ? [
+            ["Terms", "/terms"],
+            ["Privacy", "/privacy"],
+            ["Refunds", "/refunds"],
+          ]
+        : []),
     ],
   },
 ];

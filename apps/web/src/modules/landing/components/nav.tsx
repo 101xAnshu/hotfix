@@ -37,7 +37,9 @@ export function Brand({ className }: { className?: string }) {
   );
 }
 
-export function Nav() {
+/** `base` prefixes the in-page links, so the nav on another page (terms, privacy) leads home. */
+export function Nav({ base = "" }: { base?: string }) {
+  const to = (href: string) => (href.startsWith("#") ? base + href : href);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -105,7 +107,7 @@ export function Nav() {
           {LINKS.map((l) => (
             <a
               key={l.label}
-              href={l.href}
+              href={to(l.href)}
               className={link}
               {...(l.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
             >
@@ -146,7 +148,7 @@ export function Nav() {
             ].map((l) => (
               <a
                 key={l.label}
-                href={l.href}
+                href={to(l.href)}
                 onClick={() => setOpen(false)}
                 className="flex h-11 items-center text-[15px] text-[var(--l-dim)] hover:text-[var(--l-text)]"
               >

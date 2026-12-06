@@ -8,6 +8,9 @@ const apiUrl = (/^https?:\/\//i.test(rawApiUrl) ? rawApiUrl : `http://${rawApiUr
   "",
 );
 const devTunnelHost = process.env.NEXT_DEV_TUNNEL_HOST;
+// The hosted instance's terms, privacy and refund pages name an address people can write to.
+if (process.env.NEXT_PUBLIC_HOSTED === "true" && !process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim())
+  throw new Error("NEXT_PUBLIC_HOSTED=true needs NEXT_PUBLIC_CONTACT_EMAIL for the legal pages");
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: devTunnelHost ? [devTunnelHost] : [],

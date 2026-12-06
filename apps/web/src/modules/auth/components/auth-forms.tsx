@@ -10,6 +10,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
+import { HOSTED } from "@/lib/hosted";
 import { useAuthConfig, useCreateGithubApp, useGithubSignIn } from "../hooks/use-auth";
 
 const BTN =
@@ -130,6 +131,19 @@ function GithubSignIn({
       <Notes>
         <p>Hotfix uses your GitHub account. No passwords.</p>
         <p>It only sees the repositories you install it on.</p>
+        {HOSTED && (
+          <p>
+            By signing in you agree to the{" "}
+            <a href="/terms" className="underline underline-offset-2">
+              terms
+            </a>{" "}
+            and{" "}
+            <a href="/privacy" className="underline underline-offset-2">
+              privacy policy
+            </a>
+            .
+          </p>
+        )}
       </Notes>
     </>
   );
