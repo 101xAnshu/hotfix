@@ -2,6 +2,7 @@ import { toNodeHandler } from "better-auth/node";
 import express, { type Express, Router } from "express";
 import { trustProxy } from "./config/env";
 import { errorHandler, notFoundHandler } from "./lib/errors";
+import { VERSION } from "./lib/version";
 import { registerModules } from "./modules";
 import { authRouter } from "./modules/auth/auth.routes";
 import { AUTH_BASE_PATH, type Auth, getAuth } from "./modules/auth/better-auth";
@@ -49,7 +50,7 @@ export function createApp(): Express {
   app.use(express.urlencoded({ extended: false, limit: "1mb", verify: keepRaw }));
 
   app.get("/health", (_req, res) => {
-    res.json({ ok: true, service: "hotfix-api", time: new Date().toISOString() });
+    res.json({ ok: true, service: "hotfix-api", version: VERSION, time: new Date().toISOString() });
   });
 
   const v1 = Router();

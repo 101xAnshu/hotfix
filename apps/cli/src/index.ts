@@ -55,4 +55,12 @@ async function main() {
   }
 }
 
-main().catch((err) => fail(err instanceof Error ? err.message : String(err)));
+const ISSUES = "https://github.com/101xAnshu/hotfix/issues/new/choose";
+
+main().catch((err) => {
+  const msg = err instanceof Error ? err.message : String(err);
+  // Our own messages (bad key, unknown incident) are plain Errors the user can act on. A server
+  // error or a crash is more likely a bug in Hotfix, so point at the issue tracker.
+  const bug = !(err instanceof Error) || err.name !== "Error" || /responded 5\d\d/.test(msg);
+  fail(bug ? `${msg}\n  Looks like a Hotfix bug? Report it: ${ISSUES}` : msg);
+});
