@@ -4,6 +4,7 @@ import type { BillingDTO } from "@hotfix/shared";
 import { ArrowRightIcon, CheckIcon, CreditCardIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { PageBody, PageHeader } from "@/components/shell/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,21 @@ import { cn } from "@/lib/utils";
 import { DOCS_URL } from "@/modules/marketing/constants";
 import { SettingsCard } from "@/modules/settings/components/settings-card";
 import { useBilling, useCheckout, usePortal } from "../hooks/use-billing";
+
+const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
+/** How long to wait for Dodo's webhook after checkout before offering the plans again. */
+const CONFIRM_MS = 90_000;
+
+/** True for the first CONFIRM_MS after `start` turns true. */
+function useConfirming(start: boolean): boolean {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!start) return;
+    const t = setTimeout(() => setDone(true), CONFIRM_MS);
+    return () => clearTimeout(t);
+  }, [start]);
+  return start && !done;
+}
 
 const date = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
@@ -149,6 +165,9 @@ export function BillingView() {
   const returning = params.get("checkout") === "done";
   const billing = useBilling(returning);
   const b = billing.data;
+  const waiting = returning && !!b && !b.hasAccess;
+  // While the payment webhook is on its way, hide the plans so nobody pays twice.
+  const confirming = useConfirming(waiting);
 
   return (
     <>
@@ -170,11 +189,20 @@ export function BillingView() {
             </SettingsCard>
           ) : (
             <>
-              {returning && !b.hasAccess && (
+              {confirming && (
                 <Alert>
                   <AlertDescription className="flex items-center gap-2">
                     <Spinner className="size-3" /> Confirming your payment. This takes a few
                     seconds.
+                  </AlertDescription>
+                </Alert>
+              )}
+              {waiting && !confirming && (
+                <Alert>
+                  <AlertDescription>
+                    Your payment hasn't been confirmed yet. If you were charged, it shows up here
+                    within a few minutes; don't pay again.
+                    {CONTACT && ` If it doesn't, write to ${CONTACT}.`}
                   </AlertDescription>
                 </Alert>
               )}
@@ -195,7 +223,7 @@ export function BillingView() {
                 </Alert>
               )}
               {b.status && <Current billing={b} />}
-              {!b.hasAccess && <Plans billing={b} />}
+              {!b.hasAccess && !confirming && <Plans billing={b} />}
             </>
           )}
         </div>
