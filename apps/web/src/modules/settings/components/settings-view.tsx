@@ -1,6 +1,7 @@
 "use client";
 
 import { SignOutIcon, TrashIcon } from "@phosphor-icons/react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header";
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
+import { HOSTED } from "@/lib/hosted";
 import { replaceUrl } from "@/lib/shallow-url";
 import { useDeleteAccount, useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { ChannelsSettings } from "./channels-settings";
@@ -39,6 +41,16 @@ function AccountSettings() {
         <dd>{me.data?.email}</dd>
         <dt className="text-xs text-faint">Workspace</dt>
         <dd>{me.data?.workspaceName}</dd>
+        {HOSTED && (
+          <>
+            <dt className="text-xs text-faint">Plan</dt>
+            <dd>
+              <Link href="/billing" className="text-mint hover:underline">
+                Billing and invoices
+              </Link>
+            </dd>
+          </>
+        )}
       </dl>
       <Button variant="outline" className="mt-6" onClick={() => logout.mutate()}>
         <SignOutIcon /> Sign out
@@ -53,7 +65,7 @@ function DeleteAccount() {
   return (
     <SettingsCard
       title="Delete account"
-      description="Removes your account. A workspace only you belong to is deleted with everything in it: projects, incidents, fixes, keys and channels. Shared workspaces stay with their other members. Pull requests on GitHub are left alone."
+      description={`Removes your account. A workspace only you belong to is deleted with everything in it: projects, incidents, fixes, keys and channels${HOSTED ? ", and its subscription is cancelled" : ""}. Shared workspaces stay with their other members. Pull requests on GitHub are left alone.`}
     >
       <AlertDialog onOpenChange={() => setTyped("")}>
         <AlertDialogTrigger asChild>

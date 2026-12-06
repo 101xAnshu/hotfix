@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   projects: "Projects",
   settings: "Settings",
   onboarding: "Get started",
+  billing: "Billing",
 };
 
 /** Show "HF-001" / the project name instead of a raw id, using whatever is already in the query cache. */

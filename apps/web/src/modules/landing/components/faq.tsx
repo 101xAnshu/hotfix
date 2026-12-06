@@ -1,5 +1,6 @@
 "use client";
 
+import { HOSTED_PRICES } from "@hotfix/shared";
 import { PlusIcon } from "@phosphor-icons/react";
 import { Accordion } from "radix-ui";
 import { HOSTED } from "@/lib/hosted";
@@ -32,10 +33,15 @@ const FAQS = [
     q: "Which languages and sources work?",
     a: "Node, Next.js, Bun, Python and Go stack traces, plus any Sentry SDK. Errors arrive through Vercel log drains, Sentry webhooks, the CLI, piped Docker logs or plain HTTP JSON, and a 500 with nothing logged still counts.",
   },
-  {
-    q: "What does it cost to run?",
-    a: "Hotfix is free and Apache 2.0 licensed. You pay for your own server, sandbox time if you use E2B, and the model tokens each diagnosis uses. Repeated errors are grouped, so a noisy bug is diagnosed once.",
-  },
+  HOSTED
+    ? {
+        q: "What does it cost?",
+        a: `Here, $${HOSTED_PRICES.monthly} a month or $${HOSTED_PRICES.yearly} a year per workspace. You bring your own model and E2B keys, so those providers bill you for tokens and sandbox time. Repeated errors are grouped, so a noisy bug is diagnosed once. Running Hotfix on your own server is free: it's Apache 2.0 licensed.`,
+      }
+    : {
+        q: "What does it cost to run?",
+        a: "Hotfix is free and Apache 2.0 licensed. You pay for your own server, sandbox time if you use E2B, and the model tokens each diagnosis uses. Repeated errors are grouped, so a noisy bug is diagnosed once.",
+      },
 ];
 
 export function Faq() {

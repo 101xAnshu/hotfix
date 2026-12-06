@@ -4,6 +4,7 @@ import {
   ArrowUpRightIcon,
   BookOpenIcon,
   CaretUpDownIcon,
+  CreditCardIcon,
   FolderIcon,
   GearIcon,
   GithubLogoIcon,
@@ -38,6 +39,7 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
@@ -184,6 +186,16 @@ export function AppSidebar() {
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              {HOSTED && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={pathname === "/billing"} tooltip="Billing">
+                    <Link href="/billing">
+                      <CreditCardIcon weight={pathname === "/billing" ? "fill" : "regular"} />
+                      <span>Billing</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
               <SidebarMenuItem>
                 <SidebarMenuButton asChild tooltip="Docs">
                   <a href={DOCS_URL} target="_blank" rel="noreferrer">

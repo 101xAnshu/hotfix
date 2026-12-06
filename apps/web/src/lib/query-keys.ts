@@ -12,6 +12,7 @@ export const qk = {
   settings: ["settings"] as const,
   githubInstallations: ["github", "installations"] as const,
   channels: ["channels"] as const,
+  billing: ["billing"] as const,
   overview: (days: number) => ["overview", days] as const,
   action: (token: string) => ["action", token] as const,
 };

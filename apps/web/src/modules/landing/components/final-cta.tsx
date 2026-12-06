@@ -1,3 +1,4 @@
+import { HOSTED_PRICES } from "@hotfix/shared";
 import { HOSTED } from "@/lib/hosted";
 import { DOCS_URL } from "@/modules/marketing/constants";
 import { ButtonLink, Container } from "./ui";
@@ -24,7 +25,7 @@ export function FinalCta() {
         </h2>
         <p className="mx-auto mt-4 max-w-[30ch] text-[15px] leading-6 text-balance text-[var(--l-dim)] md:max-w-none md:text-[16px] md:leading-[26px]">
           {HOSTED
-            ? "Use it here with your own keys, or run it on your server for free"
+            ? `$${HOSTED_PRICES.monthly} a month here with your own keys, or free on your own server`
             : "Apache 2.0 licensed. Runs on your server with your model key"}
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">

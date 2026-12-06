@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 // Better Auth session cookie (`__Secure-` prefixed on HTTPS).
 const SESSION_COOKIES = ["hotfix.session_token", "__Secure-hotfix.session_token"];
-const APP_ROUTES = ["/overview", "/incidents", "/projects", "/settings", "/onboarding"];
+const APP_ROUTES = ["/overview", "/incidents", "/projects", "/settings", "/onboarding", "/billing"];
 const AUTH_ROUTES = ["/login", "/signup"];
 
 /**
@@ -42,6 +42,7 @@ export const config = {
     "/projects/:path*",
     "/settings/:path*",
     "/onboarding/:path*",
+    "/billing/:path*",
     "/login",
     "/signup",
   ],
