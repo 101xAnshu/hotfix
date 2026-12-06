@@ -170,11 +170,14 @@ function isErrorish(log: VercelLog): boolean {
 }
 
 function statusOf(log: VercelLog): number | null {
-  const status = log.statusCode ?? log.proxy?.statusCode;
-  return typeof status === "number" ? status : null;
+  // The proxy has the request's real status; function lines carry -1.
+  const status = [log.proxy?.statusCode, log.statusCode].find(
+    (s) => typeof s === "number" && s >= 100,
+  );
+  return status ?? null;
 }
 
-const withSlash = (p: string | undefined) => (p && !p.startsWith("/") ? `/${p}` : p);
+export const withSlash = (p: string | undefined) => (p && !p.startsWith("/") ? `/${p}` : p);
 
 export function normalizeVercel(body: unknown): NormalizedEvent[] {
   const logs = parseVercelBody(body).filter((l) => l && typeof l === "object" && isErrorish(l));

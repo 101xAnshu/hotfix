@@ -61,7 +61,7 @@ export class ErrorDetector {
 
     if (s.kind === "js") {
       // "at Array.map (<anonymous>)" has no file to parse but is still part of the trace.
-      if (parseFrameLine(line) || /^\s+at\s+\S/.test(line)) {
+      if (parseFrameLine(line) || /^\s+at\s+.*(?:<anonymous>|\(native\))\)?\s*$/.test(line)) {
         s.frames.push(line);
         return;
       }

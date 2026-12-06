@@ -1,6 +1,6 @@
 import type { AlertSensitivity } from "../constants";
 import type { GenericEventInput } from "../schemas";
-import { parseVercelBody } from "./normalize";
+import { parseVercelBody, withSlash } from "./normalize";
 import { normalizeRoute } from "./route";
 
 /**
@@ -131,12 +131,18 @@ export function extractRequestMetrics(body: unknown): RequestSample[] {
   const samples: RequestSample[] = [];
   for (const logs of byRequest.values()) {
     // Function log lines carry statusCode -1; the request's real status is on another line.
-    const withStatus = logs.find((l) => Number(l.proxy?.statusCode ?? l.statusCode) >= 100);
+    const withStatus =
+      logs.find((l) => Number(l.proxy?.statusCode) >= 100) ??
+      logs.find((l) => Number(l.statusCode) >= 100);
     const head = withStatus ?? logs[0]!;
-    const route = normalizeRoute(head.proxy?.path ?? head.path);
+    const route = normalizeRoute(withSlash(head.proxy?.path ?? head.path));
     if (!route) continue;
     const status = withStatus
-      ? Number(withStatus.proxy?.statusCode ?? withStatus.statusCode)
+      ? Number(
+          Number(withStatus.proxy?.statusCode) >= 100
+            ? withStatus.proxy?.statusCode
+            : withStatus.statusCode,
+        )
       : null;
     // Requests without a status line can't be counted for the error rate.
     if (status === null || status < 100) continue;

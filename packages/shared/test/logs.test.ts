@@ -407,6 +407,39 @@ describe("week-one ingest shapes", () => {
     });
   });
 
+  test("error codes and field names are not mistaken for ids", () => {
+    for (const [a, b] of [
+      ["HTTP_404", "HTTP_500"],
+      ["address_line1 missing", "address_line2 missing"],
+      ["api_v1 down", "api_v2 down"],
+      ["sha_256 failed", "sha_512 failed"],
+    ])
+      expect(normalizeMessage(a!)).not.toBe(normalizeMessage(b!));
+  });
+
+  test("a lambda line with the 500 and a relative path still counts", () => {
+    const samples = extractRequestMetrics([
+      { id: "a", requestId: "r2", statusCode: 500, path: "api/orders" },
+    ]);
+    expect(samples.map((s) => [s.route, s.status])).toEqual([["/api/orders", 500]]);
+    const [e] = normalizeVercel([
+      {
+        id: "b",
+        requestId: "r3",
+        statusCode: -1,
+        proxy: { method: "GET", path: "/api/x", statusCode: 502 },
+      },
+    ]);
+    expect(e?.message).toBe("502 on GET /api/x");
+  });
+
+  test("indented prose in an error message isn't taken for a stack frame", () => {
+    const [e] = extractErrors(
+      "ValidationError: bad input\n  at least one field is required\n    at check (/app/src/v.js:3:9)",
+    );
+    expect(e?.message).toContain("at least one field is required");
+  });
+
   test("prefixed and Vercel request ids don't split an error", () => {
     expect(normalizeMessage("Timeout for req_7a9b2c3d")).toBe(
       normalizeMessage("Timeout for req_4f1e8d2a"),
