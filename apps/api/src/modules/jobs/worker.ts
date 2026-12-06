@@ -17,6 +17,7 @@ import "../fixes/fixes.jobs";
 import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import "../deploys/deploys.service"; // links spikes to deploys
+import { VERSION } from "../../lib/version";
 import { jobAllowed, sweepLapsedWorkspaces } from "../billing/gate";
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
 import { releaseStuckStages } from "../incidents/stage-sweep";
@@ -144,7 +145,7 @@ export function startWorker(): () => Promise<void> {
           { reason },
         );
     });
-  logger.info(`worker started (${env.WORKER_CONCURRENCY} slots)`, { workerId });
+  logger.info(`worker ${VERSION} started (${env.WORKER_CONCURRENCY} slots)`, { workerId });
 
   return async () => {
     running = false;

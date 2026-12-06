@@ -33,3 +33,11 @@ export function reportIssueUrl(context: string[] = []): string {
 export function openIssue(context: string[] = []) {
   window.open(reportIssueUrl(context), "_blank", "noopener,noreferrer");
 }
+
+/** Next.js tags server errors with a numeric digest the operator can find in the logs. */
+export function digestOf(error: unknown): string[] {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return typeof digest === "string" && /^[\w-]{1,64}$/.test(digest)
+    ? [`Error digest: ${digest}`]
+    : [];
+}

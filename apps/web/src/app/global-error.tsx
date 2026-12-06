@@ -1,14 +1,15 @@
 "use client";
 
-import { openIssue } from "@/lib/report-issue";
+import { digestOf, openIssue } from "@/lib/report-issue";
 
 /** The root layout itself crashed, so nothing styled is available: keep it plain. */
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: {
-  error: Error & { digest?: string };
-  reset: () => void;
+  // Whatever was thrown, which isn't always an Error.
+  error: unknown;
+  retry: () => void;
 }) {
   return (
     <html lang="en">
@@ -31,7 +32,7 @@ export default function GlobalError({
           <p style={{ display: "flex", gap: 16, justifyContent: "center" }}>
             <button
               type="button"
-              onClick={reset}
+              onClick={retry}
               style={{
                 color: "inherit",
                 background: "none",
@@ -45,7 +46,7 @@ export default function GlobalError({
             </button>
             <button
               type="button"
-              onClick={() => openIssue(error.digest ? [`Error digest: ${error.digest}`] : [])}
+              onClick={() => openIssue(digestOf(error))}
               style={{ color: "#3eeba3", background: "none", border: 0, cursor: "pointer" }}
             >
               Report on GitHub

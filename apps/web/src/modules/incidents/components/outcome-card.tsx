@@ -199,7 +199,7 @@ export function OutcomeCard({ incident }: { incident: IncidentDetailDTO }) {
               {o.detail}
             </p>
           )}
-          {incident.stage === "failed" && (
+          {incident.status === "open" && incident.stage === "failed" && (
             // The error text can quote customer code or data, so the report carries the stage only.
             <p className="t-12 mt-2 pl-[18px] text-faint">
               Looks like a Hotfix bug?{" "}

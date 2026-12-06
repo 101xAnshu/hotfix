@@ -2,15 +2,16 @@
 
 import { Logo } from "@/components/common/logo";
 import { Button } from "@/components/ui/button";
-import { openIssue } from "@/lib/report-issue";
+import { digestOf, openIssue } from "@/lib/report-issue";
 
 /** A page crashed while rendering. Offer a retry and a prefilled bug report. */
 export default function ErrorPage({
   error,
-  reset,
+  retry,
 }: {
-  error: Error & { digest?: string };
-  reset: () => void;
+  // Whatever was thrown, which isn't always an Error.
+  error: unknown;
+  retry: () => void;
 }) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-dots px-4 text-center">
@@ -21,11 +22,8 @@ export default function ErrorPage({
           This page hit an error. Try again, and if it keeps happening, tell us on GitHub.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Button onClick={reset}>Try again</Button>
-          <Button
-            variant="outline"
-            onClick={() => openIssue(error.digest ? [`Error digest: ${error.digest}`] : [])}
-          >
+          <Button onClick={retry}>Try again</Button>
+          <Button variant="outline" onClick={() => openIssue(digestOf(error))}>
             Report on GitHub
           </Button>
         </div>
