@@ -43,6 +43,12 @@ export function outcomeOf(i: IncidentDetailDTO): { tone: Tone; title: string; de
       title: "Recovered",
       detail: `Fixed by ${pr}${fix.deployedRelease ? `, live in ${short(fix.deployedRelease)}` : ""}. Confirmed ${timeAgo(fix.outcomeAt ?? fix.updatedAt)}.`,
     };
+  if (fix?.status === "merged" && i.status === "resolved")
+    return {
+      tone: "green",
+      title: "Closed",
+      detail: `${pr} is merged and the incident was closed by hand, before Hotfix saw a release with the fix.`,
+    };
   if (fix?.status === "merged")
     return {
       tone: "amber",
