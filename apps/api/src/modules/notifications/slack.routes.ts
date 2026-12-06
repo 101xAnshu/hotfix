@@ -5,7 +5,7 @@ import { decryptJson } from "../../lib/crypto";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { postJson } from "../../lib/outbound";
-import { rateLimit } from "../../middleware/rate-limit";
+import { clientIpKnown, rateLimit } from "../../middleware/rate-limit";
 import { parseChatAction, runChatAction } from "./chat-actions";
 import { canActInSlack, type SlackAppConfig, verifySlackSignature } from "./senders/slack";
 
@@ -20,7 +20,15 @@ interface SlackBlockActions {
 
 /** Slack interactivity endpoint (button presses). Signed with the Slack app's signing secret. */
 export const slackRouter = Router();
-slackRouter.use(rateLimit({ limit: 120, windowMs: 60_000, key: () => "slack" }));
+// Per IP behind a trusted proxy, so someone posting fakes can't use up Slack's budget. Slack's
+// own requests come from a handful of shared addresses, hence the high limit.
+slackRouter.use(
+  rateLimit({
+    limit: 300,
+    windowMs: 60_000,
+    key: (req) => (clientIpKnown() ? `slack:${req.ip}` : "slack"),
+  }),
+);
 
 slackRouter.post("/interactions", async (req, res) => {
   const raw = req.rawBody ?? Buffer.from("");

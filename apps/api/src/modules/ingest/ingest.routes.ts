@@ -21,6 +21,8 @@ import { ingestEvents } from "./ingest.service";
 
 export const ingestRouter = Router({ mergeParams: true });
 
+// Per key. Ingest keys are random UUIDs, so guessing them is hopeless, and the limiter's memory
+// is capped however many made-up keys arrive.
 ingestRouter.use(
   rateLimit({ limit: 1200, windowMs: 60_000, key: (req) => `ingest:${param(req, "key")}` }),
 );
