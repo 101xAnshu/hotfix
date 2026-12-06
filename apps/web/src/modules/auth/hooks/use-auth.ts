@@ -63,6 +63,18 @@ export function useCreateGithubApp() {
   });
 }
 
+/** Deletes the account and everything only it can reach, then leaves the app. */
+export function useDeleteAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete<void>("/auth/me", { confirm: "delete" }),
+    onSuccess: () => {
+      qc.clear();
+      window.location.href = "/";
+    },
+  });
+}
+
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({

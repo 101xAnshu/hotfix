@@ -1,11 +1,26 @@
 "use client";
 
-import { SignOutIcon } from "@phosphor-icons/react";
+import { SignOutIcon, TrashIcon } from "@phosphor-icons/react";
 import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { errorMessage } from "@/lib/api-client";
 import { replaceUrl } from "@/lib/shallow-url";
-import { useLogout, useMe } from "@/modules/auth/hooks/use-auth";
+import { useDeleteAccount, useLogout, useMe } from "@/modules/auth/hooks/use-auth";
 import { ChannelsSettings } from "./channels-settings";
 import { GithubSettings } from "./github-settings";
 import { LlmSettings } from "./llm-settings";
@@ -28,6 +43,54 @@ function AccountSettings() {
       <Button variant="outline" className="mt-6" onClick={() => logout.mutate()}>
         <SignOutIcon /> Sign out
       </Button>
+    </SettingsCard>
+  );
+}
+
+function DeleteAccount() {
+  const del = useDeleteAccount();
+  const [typed, setTyped] = useState("");
+  return (
+    <SettingsCard
+      title="Delete account"
+      description="Removes your account. A workspace only you belong to is deleted with everything in it: projects, incidents, fixes, keys and channels. Shared workspaces stay with their other members. Pull requests on GitHub are left alone."
+    >
+      <AlertDialog onOpenChange={() => setTyped("")}>
+        <AlertDialogTrigger asChild>
+          <Button variant="destructive">
+            <TrashIcon /> Delete account
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This can't be undone. Type <span className="font-mono">delete</span> to confirm.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input
+            aria-label="Type delete to confirm"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            autoComplete="off"
+          />
+          {del.isError && (
+            <Alert variant="destructive">
+              <AlertDescription>{errorMessage(del.error)}</AlertDescription>
+            </Alert>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={typed.trim() !== "delete" || del.isPending}
+              onClick={() => del.mutate()}
+            >
+              {del.isPending && <Spinner />} Delete account
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </SettingsCard>
   );
 }
@@ -65,7 +128,12 @@ export function SettingsView() {
             </>
           )}
           {tab === "notifications" && <ChannelsSettings />}
-          {tab === "account" && <AccountSettings />}
+          {tab === "account" && (
+            <>
+              <AccountSettings />
+              <DeleteAccount />
+            </>
+          )}
         </div>
       </PageBody>
     </>

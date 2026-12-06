@@ -14,7 +14,7 @@ export interface DetectedTelegramChat {
   members: { id: string; name: string }[];
 }
 
-const botHash = (botToken: string) => sha256(`telegram:${botToken}`).slice(0, 32);
+export const botHash = (botToken: string) => sha256(`telegram:${botToken}`).slice(0, 32);
 
 function chatName(c: TelegramChatInfo["chat"]) {
   return c.title ?? [c.first_name, c.username ? `@${c.username}` : null].filter(Boolean).join(" ");
