@@ -10,6 +10,7 @@ import {
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { enqueue } from "../jobs/queue";
+import { claimNewIncident } from "../quotas/quotas";
 import { pruneMetrics, sumRows } from "./metrics.service";
 
 /**
@@ -200,7 +201,8 @@ async function upsertSignalIncident(
       },
     });
   } else {
-    incident = await prisma.$transaction(async (tx) => {
+    const created = await prisma.$transaction(async (tx) => {
+      if (!(await claimNewIncident(tx, project.workspaceId))) return null;
       const ws = await tx.workspace.update({
         where: { id: project.workspaceId },
         data: { incidentSeq: { increment: 1 } },
@@ -225,6 +227,8 @@ async function upsertSignalIncident(
         },
       });
     });
+    if (!created) return; // hosted daily limit for new incidents
+    incident = created;
     isNew = true;
   }
   // One event per detection, so the incident page and the diagnosis have the numbers.

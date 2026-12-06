@@ -333,6 +333,17 @@ model Deploy {
   @@index([projectId, at])
 }
 
+/// Hosted fair-use counts per workspace and UTC day (new incidents, new releases). Kept apart
+/// from the rows they count, so deleting those doesn't reset the day's budget.
+model UsageCounter {
+  workspaceId String
+  kind        String
+  day         DateTime @db.Date
+  count       Int
+
+  @@id([workspaceId, kind, day])
+}
+
 /// Requests per route and minute (all of them, not only errors), kept 8 days.
 model RouteMetric {
   id        String   @id @default(cuid())

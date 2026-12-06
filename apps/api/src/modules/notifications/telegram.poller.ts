@@ -1,6 +1,8 @@
 import { prisma } from "@hotfix/db";
+import { isHosted } from "../../config/env";
 import { decryptJson } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
+import { HOSTED_LIMITS } from "../quotas/quotas";
 import { parseChatAction, runChatAction } from "./chat-actions";
 import { canActInTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
 import { rememberTelegramChat, type TelegramChatInfo } from "./telegram-chats";
@@ -25,6 +27,7 @@ interface Update {
 export function startTelegramPoller(): () => void {
   const pollers = new Map<string, AbortController>(); // botToken → controller
   let stopped = false;
+  let overLimitWarned = 0;
 
   async function handle(botToken: string, query: CallbackQuery) {
     const [op, id] = (query.data ?? "").split(":");
@@ -144,10 +147,18 @@ export function startTelegramPoller(): () => void {
     try {
       const channels = await prisma.notificationChannel.findMany({
         where: { type: "telegram", enabled: true },
+        orderBy: { createdAt: "asc" },
       });
       const tokens = new Set(
         channels.map((c) => decryptJson<TelegramConfig>(c.configEnc).botToken),
       );
+      // Each bot holds a long-poll connection; the hosted instance serves the oldest ones first.
+      if (isHosted() && tokens.size > HOSTED_LIMITS.telegramPollers) {
+        if (tokens.size !== overLimitWarned)
+          logger.warn("more telegram bots than pollers; polling the oldest", { bots: tokens.size });
+        overLimitWarned = tokens.size;
+        for (const t of [...tokens].slice(HOSTED_LIMITS.telegramPollers)) tokens.delete(t);
+      }
       for (const token of tokens) {
         if (pollers.has(token)) continue;
         const controller = new AbortController();

@@ -5,6 +5,7 @@ import { githubForProject } from "../github/github.app";
 import { enqueue } from "../jobs/queue";
 import { registerJobHandler } from "../jobs/registry";
 import { setDeployLookup } from "../metrics/detector";
+import { claimNewRelease } from "../quotas/quotas";
 
 /**
  * Deploys, inferred from the `release` on incoming events and requests: the first time a new
@@ -47,20 +48,26 @@ export async function recordReleases(
           await prisma.deploy.update({ where: { id: existing.id }, data: { at } });
         continue;
       }
-      const previous = await prisma.deploy.findFirst({
-        where: { projectId, at: { lte: at } },
-        orderBy: { at: "desc" },
+      // One transaction, so losing a race to record the same release returns the daily slot.
+      const recorded = await prisma.$transaction(async (tx) => {
+        if (!(await claimNewRelease(tx, projectId))) return false;
+        const previous = await tx.deploy.findFirst({
+          where: { projectId, at: { lte: at } },
+          orderBy: { at: "desc" },
+        });
+        await tx.deploy.create({
+          data: {
+            projectId,
+            release,
+            sha: shaOf(release),
+            previousRelease: previous?.release ?? null,
+            previousSha: previous?.sha ?? null,
+            at,
+          },
+        });
+        return true;
       });
-      await prisma.deploy.create({
-        data: {
-          projectId,
-          release,
-          sha: shaOf(release),
-          previousRelease: previous?.release ?? null,
-          previousSha: previous?.sha ?? null,
-          at,
-        },
-      });
+      if (!recorded) continue;
       // A merged fix may be waiting for the release that carries it.
       if (shaOf(release)) await checkNewRelease(projectId, release);
       else if (VERCEL_DEPLOYMENT.test(release))

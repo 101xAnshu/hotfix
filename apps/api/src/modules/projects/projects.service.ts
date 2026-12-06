@@ -10,6 +10,7 @@ import { badRequest, conflict, notFound } from "../../lib/errors";
 import { MAX_REGEX_PATTERNS, unsupportedRegexReason } from "../../lib/safe-regex";
 import { githubUserToken } from "../auth/better-auth";
 import { resolveInstallationForUser } from "../github/github.app";
+import { assertCanAddProject } from "../quotas/quotas";
 
 export function toProjectDTO(p: Project, openIncidents = 0): ProjectDTO {
   return {
@@ -112,6 +113,7 @@ export async function createProject(
   userId: string,
   input: CreateProjectInput,
 ): Promise<ProjectDTO> {
+  await assertCanAddProject(workspaceId);
   const access = await verifyRepoAccess(userId, input.repoOwner, input.repoName);
   const dup = await prisma.project.findFirst({
     where: { workspaceId, repoOwner: input.repoOwner, repoName: input.repoName },

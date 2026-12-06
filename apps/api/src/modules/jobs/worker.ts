@@ -21,6 +21,7 @@ import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
 import { releaseStuckStages } from "../incidents/stage-sweep";
 import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
 import { startTelegramPoller } from "../notifications/telegram.poller";
+import { pruneUsageCounters } from "../quotas/quotas";
 import { dockerUnavailableReason } from "../sandbox/docker";
 
 const IDLE_DELAY_MS = 1000;
@@ -104,6 +105,7 @@ export function startWorker(): () => Promise<void> {
       .then((n) => n && logger.warn(`recovered ${n} stale job(s)`))
       .catch(() => {});
     pruneJobs().catch(() => {});
+    pruneUsageCounters().catch(() => {});
     releaseStuckStages().catch((err) => logger.warn("stage sweep failed", { err }));
   }, 60_000);
 

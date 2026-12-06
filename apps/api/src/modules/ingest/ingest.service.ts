@@ -25,6 +25,7 @@ import {
   withinGrace,
 } from "../fixes/verify";
 import { enqueue } from "../jobs/queue";
+import { claimNewIncident } from "../quotas/quotas";
 
 function matchesIgnore(message: string, patterns: string[]): boolean {
   let regexes = 0;
@@ -125,11 +126,12 @@ async function saveEvent(
   return outcome;
 }
 
+/** Null when the event would open a new incident past the hosted daily limit. */
 async function upsertIncident(
   project: Project,
   event: NormalizedEvent,
   fp: string,
-): Promise<Outcome> {
+): Promise<Outcome | null> {
   const existing = await prisma.incident.findUnique({
     where: { projectId_fingerprint: { projectId: project.id, fingerprint: fp } },
   });
@@ -193,8 +195,11 @@ async function upsertIncident(
     });
   }
 
+  let created: Outcome | null;
   try {
-    return await prisma.$transaction(async (tx) => {
+    created = await prisma.$transaction(async (tx) => {
+      // Inside the transaction: if this request loses the race below, the slot is returned.
+      if (!(await claimNewIncident(tx, project.workspaceId))) return null;
       const ws = await tx.workspace.update({
         where: { id: project.workspaceId },
         data: { incidentSeq: { increment: 1 } },
@@ -229,6 +234,14 @@ async function upsertIncident(
     }
     throw err;
   }
+  if (created) return created;
+  // Out of slots. Waiting on the counter's row lock means a request that took the last slot
+  // for this same error has committed by now: count this event on its incident.
+  const now = await prisma.incident.findUnique({
+    where: { projectId_fingerprint: { projectId: project.id, fingerprint: fp } },
+    select: { id: true },
+  });
+  return now ? upsertIncident(project, event, fp) : null;
 }
 
 async function pruneEvents(incidentId: string) {
@@ -258,7 +271,12 @@ export async function ingestEvents(
     }
     event.route ??= normalizeRoute(event.url);
     const fp = sample ? `sample:${fingerprint(event)}` : fingerprint(event);
-    const { incident, isNew, regressed } = await upsertIncident(project, event, fp);
+    const outcome = await upsertIncident(project, event, fp);
+    if (!outcome) {
+      result.ignored++;
+      continue;
+    }
+    const { incident, isNew, regressed } = outcome;
 
     result.accepted++;
     if (!isNew && !regressed && incident.occurrences % 25 === 0) await pruneEvents(incident.id);

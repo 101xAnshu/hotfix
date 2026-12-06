@@ -13,6 +13,7 @@ import { logger } from "../../lib/logger";
 import { checkPublicUrl } from "../../lib/public-url";
 import { logActivity } from "../activity/activity.service";
 import { enqueue, type HandoffReason, type NotifyKind } from "../jobs/queue";
+import { assertCanAddChannel } from "../quotas/quotas";
 import { buildMessage, type NotificationMessage, notificationLinks } from "./message";
 import { sendDiscord } from "./senders/discord";
 import {
@@ -106,6 +107,7 @@ export async function createChannel(
   workspaceId: string,
   input: CreateChannelInput,
 ): Promise<ChannelDTO> {
+  await assertCanAddChannel(workspaceId, input.type);
   if (input.type === "telegram") {
     // Validate the bot token + chat before saving so users get immediate feedback.
     try {
