@@ -15,6 +15,7 @@ import {
 } from "@hotfix/shared/logs";
 import { appUrl } from "../../config/env";
 import { logger } from "../../lib/logger";
+import { ignoreRegex, MAX_REGEX_PATTERNS } from "../../lib/safe-regex";
 import { logActivity } from "../activity/activity.service";
 import {
   countsAsRecurrence,
@@ -26,13 +27,12 @@ import {
 import { enqueue } from "../jobs/queue";
 
 function matchesIgnore(message: string, patterns: string[]): boolean {
+  let regexes = 0;
   return patterns.some((p) => {
     if (p.length > 2 && p.startsWith("/") && p.endsWith("/")) {
-      try {
-        return new RegExp(p.slice(1, -1), "i").test(message);
-      } catch {
-        return false;
-      }
+      // Saved before the limit or with syntax RE2 lacks: skipped rather than run.
+      if (++regexes > MAX_REGEX_PATTERNS) return false;
+      return ignoreRegex(p.slice(1, -1))?.(message) ?? false;
     }
     return message.toLowerCase().includes(p.toLowerCase());
   });

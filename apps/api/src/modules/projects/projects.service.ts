@@ -7,6 +7,7 @@ import {
 } from "@hotfix/shared";
 import { randomToken } from "../../lib/crypto";
 import { badRequest, conflict, notFound } from "../../lib/errors";
+import { MAX_REGEX_PATTERNS, unsupportedRegexReason } from "../../lib/safe-regex";
 import { githubUserToken } from "../auth/better-auth";
 import { resolveInstallationForUser } from "../github/github.app";
 
@@ -93,6 +94,19 @@ async function verifyRepoAccess(userId: string, owner: string, repo: string) {
   return resolveInstallationForUser(await githubUserToken(userId), owner, repo);
 }
 
+const isRegexPattern = (p: string) => p.length > 2 && p.startsWith("/") && p.endsWith("/");
+
+/** /regex/ patterns must compile with RE2, the linear-time engine ingest runs them on. */
+function validateIgnorePatterns(patterns: string[] | undefined) {
+  const regexes = (patterns ?? []).filter(isRegexPattern);
+  if (regexes.length > MAX_REGEX_PATTERNS)
+    throw badRequest(`Use at most ${MAX_REGEX_PATTERNS} regular expressions in ignore patterns`);
+  for (const pattern of regexes) {
+    const reason = unsupportedRegexReason(pattern.slice(1, -1));
+    if (reason) throw badRequest(`Ignore pattern ${pattern} isn't supported: ${reason}`);
+  }
+}
+
 export async function createProject(
   workspaceId: string,
   userId: string,
@@ -125,6 +139,7 @@ export async function updateProject(
   id: string,
   input: UpdateProjectInput,
 ): Promise<ProjectDTO> {
+  validateIgnorePatterns(input.ignorePatterns);
   const existing = await getProject(workspaceId, id);
   const owner = input.repoOwner ?? existing.repoOwner;
   const repo = input.repoName ?? existing.repoName;
@@ -134,15 +149,6 @@ export async function updateProject(
     repoChanged || existing.githubInstallationId === null
       ? (await verifyRepoAccess(userId, owner, repo)).installationId
       : existing.githubInstallationId;
-  for (const pattern of input.ignorePatterns ?? []) {
-    if (pattern.startsWith("/") && pattern.endsWith("/") && pattern.length > 2) {
-      try {
-        new RegExp(pattern.slice(1, -1));
-      } catch {
-        throw badRequest(`Invalid regex in ignore patterns: ${pattern}`);
-      }
-    }
-  }
   const project = await prisma.project.update({
     where: { id: existing.id },
     data: {

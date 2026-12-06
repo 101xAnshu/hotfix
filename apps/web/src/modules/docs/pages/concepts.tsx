@@ -38,7 +38,9 @@ Order 9377 not found for user "li@example.com"
         </li>
         <li>
           <strong>Ignore patterns.</strong> Matched against <code>ErrorType: message</code>. A plain
-          pattern matches anywhere, ignoring case. Wrap it in slashes for a regular expression.
+          pattern matches anywhere, ignoring case. Wrap it in slashes for a regular expression, up
+          to 10 per project. They run on RE2, so backreferences and lookarounds aren't supported,
+          and they see the first 2,000 characters.
         </li>
       </ul>
       <Code lang="text" title="ignore patterns">{`
