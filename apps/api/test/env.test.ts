@@ -37,6 +37,16 @@ describe("parseEnv", () => {
     }
   });
 
+  test("the .env.example placeholder secrets are refused", () => {
+    const found = issues({
+      ...base,
+      ENCRYPTION_KEY: "change-me-to-a-long-random-string-change-me-please",
+      SESSION_SECRET: "change-me-too-another-long-random-string-please",
+    });
+    expect(found).toHaveLength(2);
+    expect(found[0]).toContain("still the example value");
+  });
+
   test("API_PORT wins, PORT is the fallback", () => {
     const a = parseEnv({ ...base, PORT: "10000" });
     expect(a.ok && a.env.API_PORT).toBe(10000);

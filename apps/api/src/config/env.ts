@@ -5,14 +5,23 @@ const bool = z
   .optional()
   .transform((v) => v === "true" || v === "1");
 
+/** .env.example ships placeholders; copying them unchanged would give every install the same keys. */
+const secret = (name: string) =>
+  z
+    .string()
+    .min(32, `${name} must be at least 32 characters`)
+    .refine((v) => !v.includes("change-me"), {
+      message: `${name} is still the example value. Generate one with: openssl rand -hex 32`,
+    });
+
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   /** Falls back to PORT (set by hosts such as Render), then 4000. */
   API_PORT: z.coerce.number().int().positive().default(4000),
   APP_URL: z.url().default("http://localhost:3000"),
-  ENCRYPTION_KEY: z.string().min(32, "ENCRYPTION_KEY must be at least 32 characters"),
-  SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
+  ENCRYPTION_KEY: secret("ENCRYPTION_KEY"),
+  SESSION_SECRET: secret("SESSION_SECRET"),
   /** Let people other than the first user create accounts (each gets their own workspace). */
   ALLOW_SIGNUP: bool.default(false),
   /**
