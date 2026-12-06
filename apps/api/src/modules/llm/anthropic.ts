@@ -25,10 +25,12 @@ export class AnthropicLlm implements LlmClient {
     readonly model: string,
     apiKey: string,
     baseUrl?: string | null,
+    fetchImpl?: typeof fetch,
   ) {
     this.client = new Anthropic({
       apiKey,
       baseURL: baseUrl || undefined,
+      fetch: fetchImpl,
       maxRetries: 2,
       timeout: 10 * 60 * 1000,
     });

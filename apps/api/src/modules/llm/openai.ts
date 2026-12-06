@@ -42,11 +42,13 @@ export class OpenAiCompatibleLlm implements LlmClient {
     readonly model: string,
     apiKey: string | null,
     baseUrl?: string | null,
+    fetchImpl?: typeof fetch,
   ) {
     const baseURL = provider === "openrouter" ? baseUrl || OPENROUTER_URL : baseUrl || undefined;
     this.client = new OpenAI({
       apiKey: apiKey || "not-needed",
       baseURL,
+      fetch: fetchImpl,
       maxRetries: 2,
       timeout: 10 * 60 * 1000,
       defaultHeaders:

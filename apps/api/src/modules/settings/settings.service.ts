@@ -7,9 +7,10 @@ import {
   maskSecret,
   type SandboxSettingsDTO,
 } from "@hotfix/shared";
-import { env } from "../../config/env";
+import { env, isHosted } from "../../config/env";
 import { decrypt, encrypt } from "../../lib/crypto";
 import { badRequest } from "../../lib/errors";
+import { checkPublicUrl } from "../../lib/public-url";
 import { getGithubApp, installUrl } from "../github/github.app";
 import { createLlmClient } from "../llm";
 
@@ -89,6 +90,9 @@ export async function updateLlmSettings(
       "Base URL is required for OpenAI-compatible providers (e.g. http://localhost:11434/v1)",
     );
   }
+
+  // The hosted instance only calls public endpoints; a local model needs a self-hosted Hotfix.
+  if (input.baseUrl && isHosted()) await checkPublicUrl(input.baseUrl);
 
   const row = await prisma.workspaceSettings.update({
     where: { workspaceId },

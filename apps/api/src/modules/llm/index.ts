@@ -1,4 +1,6 @@
 import { type Diagnosis, plainDashes } from "@hotfix/shared";
+import { isHosted } from "../../config/env";
+import { assertPublicUrl, BlockedUrlError, publicOnlyFetch } from "../../lib/public-url";
 import type { ResolvedLlmConfig } from "../settings/settings.service";
 import { AnthropicLlm } from "./anthropic";
 import { OpenAiCompatibleLlm } from "./openai";
@@ -39,28 +41,73 @@ export function cleanAnswer(text: string): string {
     .join("");
 }
 
-function styled(inner: LlmClient): LlmClient {
+/**
+ * On the hosted instance a custom base URL must stay public. It's checked before each call, and
+ * every request the SDK makes (retries too) goes through publicOnlyFetch. The SDKs report a
+ * refused request as a connection error, which would be retried, so `blocked` remembers it and
+ * the call fails for good instead.
+ */
+interface UrlGuard {
+  baseUrl: string;
+  blocked: BlockedUrlError | null;
+}
+
+async function checked<T>(guard: UrlGuard | null, call: () => Promise<T>): Promise<T> {
+  if (!guard) return call();
+  guard.blocked = null;
+  const fail = (err: BlockedUrlError) => new LlmError(`Model base URL: ${err.message}`);
+  try {
+    await assertPublicUrl(guard.baseUrl);
+  } catch (err) {
+    if (err instanceof BlockedUrlError) throw fail(err);
+    throw err;
+  }
+  try {
+    return await call();
+  } catch (err) {
+    if (guard.blocked) throw fail(guard.blocked);
+    throw err;
+  }
+}
+
+function styled(inner: LlmClient, guard: UrlGuard | null): LlmClient {
   return {
     provider: inner.provider,
     model: inner.model,
-    ping: () => inner.ping(),
-    async diagnose(req) {
-      const res = await inner.diagnose(withStyle(req));
-      return { ...res, diagnosis: cleanDiagnosis(res.diagnosis) };
-    },
-    async chat(req) {
-      const res = await inner.chat(withStyle(req));
-      return { ...res, text: cleanAnswer(res.text) };
-    },
+    ping: () => checked(guard, () => inner.ping()),
+    diagnose: (req) =>
+      checked(guard, async () => {
+        const res = await inner.diagnose(withStyle(req));
+        return { ...res, diagnosis: cleanDiagnosis(res.diagnosis) };
+      }),
+    chat: (req) =>
+      checked(guard, async () => {
+        const res = await inner.chat(withStyle(req));
+        return { ...res, text: cleanAnswer(res.text) };
+      }),
   };
 }
 
 export function createLlmClient(config: ResolvedLlmConfig): LlmClient {
+  const guard: UrlGuard | null =
+    config.baseUrl && isHosted() ? { baseUrl: config.baseUrl, blocked: null } : null;
+  const fetchImpl = guard
+    ? publicOnlyFetch(undefined, (err) => {
+        guard.blocked = err;
+      })
+    : undefined;
   if (config.provider === "anthropic") {
     if (!config.apiKey) throw new LlmError("Missing Anthropic API key");
-    return styled(new AnthropicLlm(config.model, config.apiKey, config.baseUrl));
+    return styled(new AnthropicLlm(config.model, config.apiKey, config.baseUrl, fetchImpl), guard);
   }
   return styled(
-    new OpenAiCompatibleLlm(config.provider, config.model, config.apiKey, config.baseUrl),
+    new OpenAiCompatibleLlm(
+      config.provider,
+      config.model,
+      config.apiKey,
+      config.baseUrl,
+      fetchImpl,
+    ),
+    guard,
   );
 }

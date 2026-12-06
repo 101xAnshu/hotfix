@@ -1,5 +1,7 @@
+import { isHosted } from "../../../config/env";
 import { hmac } from "../../../lib/crypto";
 import { postJson } from "../../../lib/outbound";
+import { publicOnlyFetch } from "../../../lib/public-url";
 import type { NotificationMessage } from "../message";
 
 /** Generic JSON webhook. Signed with `X-Hotfix-Signature: sha256=<hex>` when a secret is set. */
@@ -22,6 +24,7 @@ export async function sendWebhook(
   });
   await postJson(config.url, body, {
     label: "Webhook",
+    fetchImpl: isHosted() ? publicOnlyFetch() : undefined,
     headers: {
       "user-agent": "hotfix-webhook/1",
       ...(config.secret ? { "x-hotfix-signature": `sha256=${hmac(body, config.secret)}` } : {}),

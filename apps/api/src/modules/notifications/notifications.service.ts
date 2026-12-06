@@ -6,10 +6,11 @@ import {
   maskSecret,
   type UpdateChannelInput,
 } from "@hotfix/shared";
-import { appUrl } from "../../config/env";
+import { appUrl, isHosted } from "../../config/env";
 import { decryptJson, encryptJson, randomToken } from "../../lib/crypto";
 import { badRequest, isPermanent, notFound, permanent } from "../../lib/errors";
 import { logger } from "../../lib/logger";
+import { checkPublicUrl } from "../../lib/public-url";
 import { logActivity } from "../activity/activity.service";
 import { enqueue, type HandoffReason, type NotifyKind } from "../jobs/queue";
 import { buildMessage, type NotificationMessage, notificationLinks } from "./message";
@@ -115,6 +116,7 @@ export async function createChannel(
       );
     }
   }
+  if (input.type === "webhook" && isHosted()) await checkPublicUrl(input.config.url);
   if (input.type === "slack" && "botToken" in input.config) {
     try {
       await slackApi(input.config.botToken, "conversations.info", {
