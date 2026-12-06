@@ -49,19 +49,26 @@ export async function deleteAccount(userId: string): Promise<void> {
     where: { userId },
     include: { workspace: true },
   });
-  const botTokens: string[] = [];
+  const solo: typeof memberships = [];
+  const shared: { m: (typeof memberships)[number]; others: { id: string; role: string }[] }[] = [];
   for (const m of memberships) {
     const others = await prisma.membership.findMany({
       where: { workspaceId: m.workspaceId, userId: { not: userId } },
       orderBy: { createdAt: "asc" },
     });
-    if (others.length > 0) {
-      if (m.role === "owner" && !others.some((o) => o.role === "owner"))
-        await prisma.membership.update({ where: { id: others[0]!.id }, data: { role: "owner" } });
-      continue;
-    }
+    if (others.length > 0) shared.push({ m, others });
+    else solo.push(m);
+  }
+  // Cancel every subscription before deleting anything: if one can't be cancelled, the account
+  // stays as it was and the person can try again.
+  for (const m of solo) await cancelForDeletedWorkspace(m.workspace);
+  for (const { m, others } of shared) {
+    if (m.role === "owner" && !others.some((o) => o.role === "owner"))
+      await prisma.membership.update({ where: { id: others[0]!.id }, data: { role: "owner" } });
+  }
+  const botTokens: string[] = [];
+  for (const m of solo) {
     botTokens.push(...(await telegramTokens(m.workspaceId)));
-    await cancelForDeletedWorkspace(m.workspace);
     await deleteWorkspaceJobs(m.workspaceId);
     await prisma.workspace.delete({ where: { id: m.workspaceId } });
   }

@@ -33,7 +33,9 @@ async function dodo<T>(method: string, path: string, body?: object): Promise<T> 
     const text = await res.text().catch(() => "");
     // Logged for the operator; people see a plain message.
     logger.warn("dodo request rejected", { path, status: res.status, body: text.slice(0, 500) });
-    throw new HttpError(502, "billing_unavailable", "The payment provider refused the request");
+    throw new HttpError(502, "billing_unavailable", "The payment provider refused the request", {
+      upstreamStatus: res.status,
+    });
   }
   return (await res.json()) as T;
 }

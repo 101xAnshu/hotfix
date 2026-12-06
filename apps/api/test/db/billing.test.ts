@@ -307,3 +307,55 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
     expect(saved.subscribedAt).toBeNull();
   });
 });
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("deleting a paid account", () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(async () => {
+    await resetDb();
+    enableBilling();
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    env.HOSTED = false;
+    env.DODO_API_KEY = undefined;
+    env.DODO_WEBHOOK_SECRET = undefined;
+  });
+
+  async function paidUser() {
+    const w = await workspace();
+    await prisma.workspace.update({
+      where: { id: w.id },
+      data: { subscriptionId: "sub_9", subscriptionStatus: "active" },
+    });
+    const u = await prisma.user.create({ data: { name: "p", email: "p@example.com" } });
+    await prisma.membership.create({ data: { userId: u.id, workspaceId: w.id, role: "owner" } });
+    return u;
+  }
+  const answer = (status: number) => {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response("x", { status });
+    }) as unknown as typeof fetch;
+    return () => calls;
+  };
+
+  test("Dodo down: nothing is deleted and the person is told to retry", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    const calls = answer(503);
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(calls()).toBe(3);
+    expect(await prisma.user.count()).toBe(1);
+    expect(await prisma.workspace.count()).toBe(1);
+  }, 15_000);
+
+  test("Dodo says the subscription is gone (4xx): the account is deleted", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    const calls = answer(404);
+    await deleteAccount(u.id);
+    expect(calls()).toBe(1);
+    expect(await prisma.user.count()).toBe(0);
+  });
+});

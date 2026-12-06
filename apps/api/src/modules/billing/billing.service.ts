@@ -257,16 +257,34 @@ export async function applyWebhook(
 /** Best effort, when the workspace is being deleted with its account. */
 export async function cancelForDeletedWorkspace(
   w: Pick<Workspace, "id" | "subscriptionId" | "subscriptionStatus">,
+  pause = (ms: number) => Bun.sleep(ms),
 ) {
   if (!billingEnabled() || !w.subscriptionId) return;
   if (["cancelled", "failed", "expired"].includes(w.subscriptionStatus ?? "")) return;
-  try {
-    await cancelSubscription(w.subscriptionId);
-  } catch (err) {
-    logger.error("could not cancel the subscription of a deleted workspace; cancel it in Dodo", {
-      workspaceId: w.id,
-      subscriptionId: w.subscriptionId,
-      err,
-    });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await cancelSubscription(w.subscriptionId);
+      return;
+    } catch (err) {
+      const upstream = ((err as HttpError).details as { upstreamStatus?: number } | undefined)
+        ?.upstreamStatus;
+      // A 4xx won't change on retry (often the subscription is already gone): go on, but log it.
+      if (upstream && upstream < 500) {
+        logger.error("could not cancel the subscription of a deleted workspace; check it in Dodo", {
+          workspaceId: w.id,
+          subscriptionId: w.subscriptionId,
+          err,
+        });
+        return;
+      }
+      // Dodo is down or erroring. Deleting now would leave the card being charged, so stop.
+      if (attempt >= 3)
+        throw new HttpError(
+          502,
+          "billing_unavailable",
+          "Couldn't cancel your subscription with the payment provider, so nothing was deleted. Try again in a few minutes.",
+        );
+      await pause(attempt * 1000);
+    }
   }
 }
