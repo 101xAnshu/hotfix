@@ -350,7 +350,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("deleting a paid account", () =>
     expect(await prisma.workspace.count()).toBe(1);
   }, 15_000);
 
-  test("Dodo says the subscription is gone (4xx): the account is deleted", async () => {
+  test("Dodo rate limits are retried, a rejected API key stops the deletion", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    let calls = answer(429);
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(calls()).toBe(3);
+    calls = answer(401);
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(calls()).toBe(1);
+    expect(await prisma.user.count()).toBe(1);
+  }, 15_000);
+
+  test("Dodo says the subscription is gone (404): the account is deleted", async () => {
     const { deleteAccount } = await import("../../src/modules/auth/auth.service");
     const u = await paidUser();
     const calls = answer(404);

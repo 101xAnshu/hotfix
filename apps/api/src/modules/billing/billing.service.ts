@@ -268,8 +268,8 @@ export async function cancelForDeletedWorkspace(
     } catch (err) {
       const upstream = ((err as HttpError).details as { upstreamStatus?: number } | undefined)
         ?.upstreamStatus;
-      // A 4xx won't change on retry (often the subscription is already gone): go on, but log it.
-      if (upstream && upstream < 500) {
+      // Already gone or already cancelled: nothing left to charge, so go on (and log it).
+      if (upstream === 404 || upstream === 409 || upstream === 422) {
         logger.error("could not cancel the subscription of a deleted workspace; check it in Dodo", {
           workspaceId: w.id,
           subscriptionId: w.subscriptionId,
@@ -277,8 +277,10 @@ export async function cancelForDeletedWorkspace(
         });
         return;
       }
-      // Dodo is down or erroring. Deleting now would leave the card being charged, so stop.
-      if (attempt >= 3)
+      // Anything else (down, rate limited, a bad API key) could leave the card being charged,
+      // so stop. Only timeouts, rate limits and server errors are worth another try.
+      const transient = !upstream || upstream === 408 || upstream === 429 || upstream >= 500;
+      if (!transient || attempt >= 3)
         throw new HttpError(
           502,
           "billing_unavailable",
