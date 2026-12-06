@@ -3,6 +3,7 @@ import type { ActionLinkDTO } from "@hotfix/shared";
 import { appUrl } from "../../config/env";
 import { signToken, verifyToken } from "../../lib/crypto";
 import { badRequest, HttpError, notFound } from "../../lib/errors";
+import { assertSubscribed } from "../billing/billing.service";
 import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
 import {
   incidentSummaryInclude,
@@ -124,6 +125,7 @@ export async function executeAction(token: string, actor = "Action link"): Promi
   const p = decode(token);
   const action = await describeAction(token);
   if (!action.available) throw badRequest(action.unavailableReason!);
+  await assertSubscribed(p.w);
   switch (p.a) {
     case "merge":
       if (!p.f) throw badRequest("Missing fix");

@@ -17,6 +17,7 @@ import "../fixes/fixes.jobs";
 import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import "../deploys/deploys.service"; // links spikes to deploys
+import { jobAllowed, sweepLapsedWorkspaces } from "../billing/gate";
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
 import { releaseStuckStages } from "../incidents/stage-sweep";
 import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
@@ -69,7 +70,9 @@ export function startWorker(): () => Promise<void> {
       }, 60_000);
       try {
         if (!handler) throw new Error(`No handler registered for job type "${job.type}"`);
-        await handler.run(job.payload as never);
+        // A workspace whose subscription ended: done without running, not retried later.
+        if (await jobAllowed(job.payload)) await handler.run(job.payload as never);
+        else logger.info("job skipped: no subscription", { type: job.type, id: job.id });
         if (!(await completeJob(job))) {
           lostLease();
           continue;
@@ -127,6 +130,11 @@ export function startWorker(): () => Promise<void> {
       });
   }, PR_SYNC_EVERY_MS);
 
+  // Hosted billing: notice ended subscriptions and delete data past the retention period.
+  const billingSweep = setInterval(() => {
+    sweepLapsedWorkspaces().catch((err) => logger.warn("billing sweep failed", { err }));
+  }, 60 * 60_000);
+
   const stopPoller = startTelegramPoller();
   if (env.SANDBOX_RUNNER === "docker")
     dockerUnavailableReason().then((reason) => {
@@ -143,6 +151,7 @@ export function startWorker(): () => Promise<void> {
     clearInterval(maintenance);
     clearInterval(detector);
     clearInterval(prSync);
+    clearInterval(billingSweep);
     stopPoller();
     await Promise.race([Promise.all(inFlight), Bun.sleep(10_000)]);
   };

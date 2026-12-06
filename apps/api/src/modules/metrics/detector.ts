@@ -9,6 +9,7 @@ import {
 } from "@hotfix/shared/logs";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
+import { workspaceHasAccess } from "../billing/billing.service";
 import { enqueue } from "../jobs/queue";
 import { claimNewIncident } from "../quotas/quotas";
 import { pruneMetrics, sumRows } from "./metrics.service";
@@ -94,7 +95,7 @@ export async function runDetector(now = new Date()): Promise<void> {
 
 export async function detectProject(projectId: string, now = new Date()): Promise<void> {
   const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project) return;
+  if (!project || !(await workspaceHasAccess(project.workspaceId))) return;
   const sensitivity = (project.alertSensitivity as AlertSensitivity) ?? "normal";
   const windowStart = new Date(now.getTime() - WINDOW_MS);
 

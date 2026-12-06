@@ -13,6 +13,7 @@ import { hmac, safeEqual } from "../../lib/crypto";
 import { HttpError, notFound } from "../../lib/errors";
 import { param } from "../../lib/http";
 import { rateLimit } from "../../middleware/rate-limit";
+import { assertSubscribed } from "../billing/billing.service";
 import { recordReleases } from "../deploys/deploys.service";
 import { buildAgentPrompt } from "../incidents/agent-prompt";
 import { loadIncidentForContext } from "../incidents/incident-context";
@@ -30,6 +31,7 @@ ingestRouter.use(
 async function projectFor(req: Request) {
   const project = await prisma.project.findUnique({ where: { ingestKey: param(req, "key") } });
   if (!project) throw notFound("Ingest key");
+  await assertSubscribed(project.workspaceId);
   return project;
 }
 

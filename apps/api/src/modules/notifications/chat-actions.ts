@@ -1,4 +1,5 @@
 import { prisma } from "@hotfix/db";
+import { assertSubscribed } from "../billing/billing.service";
 import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
 import { setIncidentStatus } from "../incidents/incidents.service";
 
@@ -21,6 +22,7 @@ export async function runChatAction(
   id: string,
   actor: string,
 ): Promise<string> {
+  await assertSubscribed(workspaceId);
   if (op === "m" || op === "d") {
     const fix = await prisma.fix.findFirst({ where: { id, incident: { workspaceId } } });
     if (!fix) throw new Error("Fix not found");

@@ -2,6 +2,7 @@ import { prisma } from "@hotfix/db";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
+import { workspaceHasAccess } from "../billing/billing.service";
 import { githubForProject } from "../github/github.app";
 import { removeFixActions } from "../notifications/notifications.service";
 import { lockIncident, mergeFix, settleWaitingStage } from "./fixes.service";
@@ -27,12 +28,13 @@ export async function syncOpenPullRequests(): Promise<void> {
     where: { status: "pr_open", prNumber: { not: null }, ...unclaimed() },
     orderBy: { updatedAt: "asc" },
     take: BATCH,
-    select: { id: true },
+    select: { id: true, incident: { select: { workspaceId: true } } },
   });
-  for (const { id } of fixes) {
-    await syncPullRequest(id).catch((err) =>
-      logger.warn("pull request sync failed", { fixId: id, err }),
-    );
+  for (const { id, incident } of fixes) {
+    if (await workspaceHasAccess(incident.workspaceId))
+      await syncPullRequest(id).catch((err) =>
+        logger.warn("pull request sync failed", { fixId: id, err }),
+      );
     // Checked, whatever happened: a PR that keeps failing (repo deleted, app removed) moves to
     // the back of the queue instead of taking a slot from every other PR on every pass.
     await prisma.fix.updateMany({

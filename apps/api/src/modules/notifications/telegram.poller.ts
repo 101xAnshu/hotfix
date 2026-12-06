@@ -2,6 +2,7 @@ import { prisma } from "@hotfix/db";
 import { isHosted } from "../../config/env";
 import { decryptJson } from "../../lib/crypto";
 import { logger } from "../../lib/logger";
+import { workspaceHasAccess } from "../billing/billing.service";
 import { HOSTED_LIMITS } from "../quotas/quotas";
 import { parseChatAction, runChatAction } from "./chat-actions";
 import { canActInTelegram, type TelegramConfig, telegramApi } from "./senders/telegram";
@@ -149,8 +150,11 @@ export function startTelegramPoller(): () => void {
         where: { type: "telegram", enabled: true },
         orderBy: { createdAt: "asc" },
       });
+      const paid = await Promise.all(channels.map((c) => workspaceHasAccess(c.workspaceId)));
       const tokens = new Set(
-        channels.map((c) => decryptJson<TelegramConfig>(c.configEnc).botToken),
+        channels
+          .filter((_, i) => paid[i])
+          .map((c) => decryptJson<TelegramConfig>(c.configEnc).botToken),
       );
       // Each bot holds a long-poll connection; the hosted instance serves the oldest ones first.
       if (isHosted() && tokens.size > HOSTED_LIMITS.telegramPollers) {
