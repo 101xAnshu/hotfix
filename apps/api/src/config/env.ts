@@ -57,7 +57,24 @@ const schema = z.object({
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
+  /**
+   * Hosted billing with Dodo Payments: set all four (and HOSTED=true) to require a subscription.
+   * The products are the monthly and yearly subscription products made in Dodo's dashboard.
+   */
+  DODO_API_KEY: z.string().optional(),
+  DODO_WEBHOOK_SECRET: z.string().optional(),
+  DODO_PRODUCT_MONTHLY: z.string().optional(),
+  DODO_PRODUCT_YEARLY: z.string().optional(),
+  /** "test" uses test.dodopayments.com with dodo_test_ keys; "live" takes real payments. */
+  DODO_ENVIRONMENT: z.enum(["test", "live"]).default("test"),
 });
+
+const DODO_VARS = [
+  "DODO_API_KEY",
+  "DODO_WEBHOOK_SECRET",
+  "DODO_PRODUCT_MONTHLY",
+  "DODO_PRODUCT_YEARLY",
+] as const;
 
 export type Env = z.infer<typeof schema>;
 
@@ -123,6 +140,14 @@ export function parseEnv(raw: Record<string, string | undefined>): ParsedEnv {
       ok: false,
       issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
     };
+  const dodoSet = DODO_VARS.filter((k) => parsed.data[k]);
+  if (dodoSet.length > 0 && dodoSet.length < DODO_VARS.length)
+    return {
+      ok: false,
+      issues: [`DODO_*: set all of ${DODO_VARS.join(", ")}, or none`],
+    };
+  if (dodoSet.length > 0 && !parsed.data.HOSTED)
+    return { ok: false, issues: ["DODO_*: billing only runs with HOSTED=true"] };
   if (parsed.data.HOSTED) {
     const problems = hostedProblems(parsed.data);
     if (problems.length) return { ok: false, issues: problems.map((p) => `HOSTED=true, ${p}`) };
@@ -145,6 +170,8 @@ export const env = load();
 export const isProd = env.NODE_ENV === "production";
 /** Running as the shared hosted instance (see HOSTED). A function so tests can flip env.HOSTED. */
 export const isHosted = (): boolean => env.HOSTED;
+/** Workspaces need a paid subscription (hosted, with the DODO_* variables set). */
+export const billingEnabled = (): boolean => env.HOSTED && !!env.DODO_API_KEY;
 
 /** TRUST_PROXY parsed for Express: false / true / hop count / list of addresses. */
 export const trustProxy = parseTrustProxy(env.TRUST_PROXY);

@@ -53,6 +53,9 @@ export const LLM_PROVIDER_LABELS: Record<LlmProvider, string> = {
 };
 
 export const CHANNEL_TYPES = ["telegram", "slack", "discord", "webhook", "pagerduty"] as const;
+/** Hosted plan prices in US dollars, for display. Dodo's products are the source of truth. */
+export const HOSTED_PRICES = { monthly: 19, yearly: 149 } as const;
+
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 
 export const FIX_STATUSES = [

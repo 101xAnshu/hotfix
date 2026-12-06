@@ -1,5 +1,6 @@
 import type { Router } from "express";
 import { actionsRouter } from "./actions/actions.routes";
+import { billingRouter } from "./billing/billing.routes";
 import { githubRouter } from "./github/github.routes";
 import { incidentsRouter } from "./incidents/incidents.routes";
 import { ingestRouter } from "./ingest/ingest.routes";
@@ -23,4 +24,5 @@ export function registerModules(v1: Router) {
   v1.use("/channels", channelsRouter);
   v1.use("/settings", settingsRouter);
   v1.use("/stats", statsRouter);
+  v1.use("/billing", billingRouter);
 }

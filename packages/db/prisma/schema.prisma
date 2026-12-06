@@ -189,11 +189,41 @@ model Workspace {
   incidentSeq Int                   @default(0)
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
+
+  /// Hosted billing (Dodo Payments). Unused on self-hosted instances.
+  dodoCustomerId      String?
+  subscriptionId      String?   @unique
+  /// Dodo's status: pending, active, on_hold, paused, cancelled, failed, expired, past_due.
+  subscriptionStatus  String?
+  /// "monthly" or "yearly".
+  subscriptionPlan    String?
+  currentPeriodEnd    DateTime?
+  cancelAtPeriodEnd   Boolean   @default(false)
+  /// Timestamp of the last webhook applied, so a late, older event can't undo a newer one.
+  subscriptionEventAt DateTime?
+  /// First time the workspace had a paid subscription. Only workspaces that paid can lapse.
+  subscribedAt        DateTime?
+  /// When access ended. Data is deleted 30 days later unless the workspace subscribes again.
+  lapsedAt            DateTime?
+  /// When the retention sweep deleted a lapsed workspace's data.
+  dataClearedAt       DateTime?
+
+  @@index([dodoCustomerId])
   members     Membership[]
   projects    Project[]
   incidents   Incident[]
   channels    NotificationChannel[]
   settings    WorkspaceSettings?
+}
+
+/// Dodo webhook deliveries already applied, by webhook-id, so a retry isn't applied twice.
+model BillingEvent {
+  id          String   @id
+  type        String
+  workspaceId String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
 }
 
 model Membership {

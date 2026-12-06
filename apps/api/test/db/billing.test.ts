@@ -1,0 +1,158 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { prisma } from "@hotfix/db";
+import { env } from "../../src/config/env";
+import {
+  applyWebhook,
+  billingState,
+  hasAccess,
+  workspaceHasAccess,
+} from "../../src/modules/billing/billing.service";
+import type { DodoEvent } from "../../src/modules/billing/dodo";
+import { resetDb, workspace } from "./harness";
+
+function enableBilling() {
+  env.HOSTED = true;
+  env.DODO_API_KEY = "dodo_test_x";
+  env.DODO_WEBHOOK_SECRET = "whsec_eA==";
+  env.DODO_PRODUCT_MONTHLY = "pdt_monthly";
+  env.DODO_PRODUCT_YEARLY = "pdt_yearly";
+}
+
+const at = (minutes: number) => new Date(Date.UTC(2027, 0, 1, 0, minutes)).toISOString();
+const future = new Date(Date.now() + 20 * 24 * 60 * 60_000).toISOString();
+
+function event(type: string, data: Partial<DodoEvent["data"]>, minutes = 0): DodoEvent {
+  return { type, timestamp: at(minutes), data: { subscription_id: "sub_1", ...data } };
+}
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
+  beforeEach(async () => {
+    await resetDb();
+    enableBilling();
+  });
+  afterEach(() => {
+    env.HOSTED = false;
+    env.DODO_API_KEY = undefined;
+    env.DODO_WEBHOOK_SECRET = undefined;
+  });
+
+  test("activation via checkout metadata grants access and records the plan", async () => {
+    const w = await workspace();
+    expect(await workspaceHasAccess(w.id)).toBe(false);
+    const result = await applyWebhook(
+      "msg_1",
+      event("subscription.active", {
+        status: "active",
+        product_id: "pdt_yearly",
+        next_billing_date: future,
+        customer: { customer_id: "cus_1", email: "a@example.com" },
+        metadata: { workspace_id: w.id },
+      }),
+    );
+    expect(result).toBe("applied");
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved).toMatchObject({
+      subscriptionId: "sub_1",
+      dodoCustomerId: "cus_1",
+      subscriptionStatus: "active",
+      subscriptionPlan: "yearly",
+      lapsedAt: null,
+    });
+    expect(await workspaceHasAccess(w.id)).toBe(true);
+  });
+
+  test("a redelivered webhook is applied once; an older event changes nothing", async () => {
+    const w = await workspace();
+    const active = event(
+      "subscription.active",
+      { status: "active", metadata: { workspace_id: w.id } },
+      10,
+    );
+    expect(await applyWebhook("msg_1", active)).toBe("applied");
+    expect(await applyWebhook("msg_1", active)).toBe("duplicate");
+    const late = event("subscription.on_hold", { status: "on_hold" }, 5);
+    expect(await applyWebhook("msg_2", late)).toBe("ignored");
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.subscriptionStatus).toBe("active");
+    expect(await prisma.billingEvent.count()).toBe(2);
+  });
+
+  test("matched by owner email when the metadata is missing", async () => {
+    const w = await workspace();
+    const u = await prisma.user.create({ data: { name: "Ann", email: "ann@example.com" } });
+    await prisma.membership.create({ data: { userId: u.id, workspaceId: w.id, role: "owner" } });
+    await applyWebhook(
+      "msg_1",
+      event("subscription.active", { status: "active", customer: { email: "ann@example.com" } }),
+    );
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.subscriptionStatus).toBe("active");
+  });
+
+  test("cancelling keeps access until the period ends, then the workspace lapses", async () => {
+    const w = await workspace();
+    await applyWebhook(
+      "m1",
+      event("subscription.active", { status: "active", metadata: { workspace_id: w.id } }, 1),
+    );
+    await applyWebhook(
+      "m2",
+      event("subscription.cancelled", { status: "cancelled", next_billing_date: future }, 2),
+    );
+    let saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(hasAccess(saved)).toBe(true);
+    expect(saved.lapsedAt).toBeNull();
+
+    await applyWebhook(
+      "m3",
+      event("subscription.expired", { status: "expired", next_billing_date: at(0) }, 3),
+    );
+    saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(hasAccess(saved)).toBe(false);
+    expect(saved.lapsedAt).not.toBeNull();
+  });
+
+  test("an old subscription ending doesn't end the current one", async () => {
+    const w = await workspace();
+    await applyWebhook(
+      "m1",
+      event(
+        "subscription.active",
+        { subscription_id: "sub_new", status: "active", metadata: { workspace_id: w.id } },
+        1,
+      ),
+    );
+    expect(
+      await applyWebhook(
+        "m2",
+        event(
+          "subscription.cancelled",
+          { subscription_id: "sub_old", status: "cancelled", metadata: { workspace_id: w.id } },
+          2,
+        ),
+      ),
+    ).toBe("ignored");
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.subscriptionId).toBe("sub_new");
+    expect(saved.subscriptionStatus).toBe("active");
+  });
+
+  test("unknown workspaces and other event types are recorded and ignored", async () => {
+    expect(await applyWebhook("m1", event("subscription.active", { status: "active" }))).toBe(
+      "ignored",
+    );
+    expect(
+      await applyWebhook("m2", { type: "payment.succeeded", timestamp: at(0), data: {} }),
+    ).toBe("ignored");
+    expect(await prisma.billingEvent.count()).toBe(2);
+  });
+
+  test("self-hosted: billing off, everything allowed", async () => {
+    env.HOSTED = false;
+    const w = await workspace();
+    expect(await workspaceHasAccess(w.id)).toBe(true);
+    const u = await prisma.user.create({ data: { name: "B", email: "b@example.com" } });
+    await prisma.membership.create({ data: { userId: u.id, workspaceId: w.id, role: "owner" } });
+    expect((await billingState(w.id, u.id)).enabled).toBe(false);
+  });
+});
