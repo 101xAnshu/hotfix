@@ -8,7 +8,7 @@ import {
 } from "@hotfix/shared";
 import { appUrl } from "../../config/env";
 import { decryptJson, encryptJson, randomToken } from "../../lib/crypto";
-import { badRequest, notFound } from "../../lib/errors";
+import { badRequest, isPermanent, notFound, permanent } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { enqueue, type HandoffReason, type NotifyKind } from "../jobs/queue";
@@ -423,7 +423,16 @@ export async function notifyIncident(
         where: { id: channel.id },
         data: { lastError: message },
       });
-      if (opts.only) throw new DeliveryError(`${channel.name}: ${message}`);
+      // A destination that can never work (a blocked URL, a webhook on the wrong host) isn't retried.
+      const final = isPermanent(err);
+      if (opts.only) {
+        const delivery = new DeliveryError(`${channel.name}: ${message}`);
+        throw final ? permanent(delivery) : delivery;
+      }
+      if (final) {
+        await logActivity(incidentId, "notification.failed", `${channel.name}: ${message}.`);
+        continue;
+      }
       await logActivity(
         incidentId,
         "notification.failed",

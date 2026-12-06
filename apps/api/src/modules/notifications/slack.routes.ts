@@ -1,8 +1,10 @@
 import { prisma } from "@hotfix/db";
+import { isSlackHookUrl } from "@hotfix/shared";
 import { Router } from "express";
 import { decryptJson } from "../../lib/crypto";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
+import { postJson } from "../../lib/outbound";
 import { rateLimit } from "../../middleware/rate-limit";
 import { parseChatAction, runChatAction } from "./chat-actions";
 import { canActInSlack, type SlackAppConfig, verifySlackSignature } from "./senders/slack";
@@ -50,13 +52,15 @@ slackRouter.post("/interactions", async (req, res) => {
   // Slack wants an answer within 3 s; merging can take longer, so reply via response_url.
   res.status(200).end();
 
+  // response_url comes from the signed payload, but only ever points at Slack.
+  const responseUrl =
+    payload.response_url && isSlackHookUrl(payload.response_url) ? payload.response_url : null;
   const respond = (body: object) =>
-    payload.response_url
-      ? fetch(payload.response_url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
-        }).catch((err) => logger.debug("slack response_url failed", { err }))
+    responseUrl
+      ? postJson(responseUrl, body, { label: "Slack" }).then(
+          () => {},
+          (err) => logger.debug("slack response_url failed", { err }),
+        )
       : Promise.resolve();
 
   const action = parseChatAction(payload.actions?.[0]?.value ?? "");

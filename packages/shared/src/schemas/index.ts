@@ -7,6 +7,7 @@ import {
   LLM_PROVIDERS,
   SEVERITIES,
 } from "../constants";
+import { isDiscordWebhookUrl, isSlackHookUrl } from "../webhook-hosts";
 
 // ── Projects ──────────────────────────────────────────────────────────────
 const repoPart = z
@@ -92,8 +93,18 @@ export const telegramConfigSchema = z.object({
     .max(50)
     .optional(),
 });
-export const webhookUrlConfigSchema = z.object({
-  webhookUrl: z.url("Enter a valid webhook URL"),
+export const slackWebhookConfigSchema = z.object({
+  webhookUrl: z
+    .url("Enter a valid webhook URL")
+    .refine(isSlackHookUrl, "Slack webhook URLs start with https://hooks.slack.com/"),
+});
+export const discordWebhookConfigSchema = z.object({
+  webhookUrl: z
+    .url("Enter a valid webhook URL")
+    .refine(
+      isDiscordWebhookUrl,
+      "Discord webhook URLs start with https://discord.com/api/webhooks/",
+    ),
 });
 /** Slack app with a bot token: real buttons instead of links. */
 export const slackAppConfigSchema = z.object({
@@ -133,7 +144,7 @@ export const createChannelSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("slack"),
     name: z.string().trim().min(1).max(60),
-    config: z.union([slackAppConfigSchema, webhookUrlConfigSchema]),
+    config: z.union([slackAppConfigSchema, slackWebhookConfigSchema]),
   }),
   z.object({
     type: z.literal("pagerduty"),
@@ -143,7 +154,7 @@ export const createChannelSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("discord"),
     name: z.string().trim().min(1).max(60),
-    config: webhookUrlConfigSchema,
+    config: discordWebhookConfigSchema,
   }),
   z.object({
     type: z.literal("webhook"),

@@ -1,5 +1,8 @@
 import { createHmac } from "node:crypto";
+import { isSlackHookUrl } from "@hotfix/shared";
 import { safeEqual } from "../../../lib/crypto";
+import { permanent } from "../../../lib/errors";
+import { OUTBOUND_TIMEOUT_MS, OutboundError, postJson } from "../../../lib/outbound";
 import type { NotificationMessage } from "../message";
 
 /** Slack app (bot token): real buttons that call back into Hotfix. */
@@ -56,13 +59,12 @@ export function renderSlack(msg: NotificationMessage, interactive = false) {
 }
 
 export async function sendSlack(webhookUrl: string, msg: NotificationMessage): Promise<void> {
-  const res = await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(renderSlack(msg)),
-  });
-  if (!res.ok)
-    throw new Error(`Slack responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  // Channels saved before URLs were checked may point elsewhere.
+  if (!isSlackHookUrl(webhookUrl))
+    throw permanent(
+      new OutboundError("Slack webhook URLs must start with https://hooks.slack.com/"),
+    );
+  await postJson(webhookUrl, renderSlack(msg), { label: "Slack" });
 }
 
 export async function slackApi<T = Record<string, unknown>>(
@@ -77,6 +79,7 @@ export async function slackApi<T = Record<string, unknown>>(
       authorization: `Bearer ${botToken}`,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
   });
   const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string } & T;
   if (!json.ok) throw new Error(`Slack ${method} failed: ${json.error ?? res.status}`);
@@ -131,6 +134,7 @@ export async function slackLinksOnly(token: string, channel: string, ts: string)
   });
   const response = await fetch(`https://slack.com/api/conversations.history?${query}`, {
     headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
   });
   type Block = { type: string; elements?: { url?: string }[] };
   const result = (await response.json()) as {

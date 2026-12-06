@@ -1,4 +1,5 @@
 import { hmac } from "../../../lib/crypto";
+import { postJson } from "../../../lib/outbound";
 import type { NotificationMessage } from "../message";
 
 /** Generic JSON webhook. Signed with `X-Hotfix-Signature: sha256=<hex>` when a secret is set. */
@@ -19,14 +20,11 @@ export async function sendWebhook(
     ...extra,
     sentAt: new Date().toISOString(),
   });
-  const res = await fetch(config.url, {
-    method: "POST",
+  await postJson(config.url, body, {
+    label: "Webhook",
     headers: {
-      "content-type": "application/json",
       "user-agent": "hotfix-webhook/1",
       ...(config.secret ? { "x-hotfix-signature": `sha256=${hmac(body, config.secret)}` } : {}),
     },
-    body,
   });
-  if (!res.ok) throw new Error(`Webhook responded ${res.status}`);
 }

@@ -1,4 +1,5 @@
 import { isPublicAppUrl } from "../../../config/env";
+import { OUTBOUND_TIMEOUT_MS } from "../../../lib/outbound";
 import type { NotificationMessage } from "../message";
 
 export interface TelegramConfig {
@@ -24,11 +25,14 @@ export async function telegramApi<T = unknown>(
   body: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<T> {
+  // getUpdates long-polls for up to 25 s, so the poller passes its own signal; give that call
+  // room past the poll, and everything else the usual limit.
+  const timeout = AbortSignal.timeout(signal ? 40_000 : OUTBOUND_TIMEOUT_MS);
   const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal,
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const json = (await res.json().catch(() => ({}))) as {
     ok?: boolean;

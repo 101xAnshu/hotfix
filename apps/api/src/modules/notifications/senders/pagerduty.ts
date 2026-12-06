@@ -1,4 +1,5 @@
 import type { Incident } from "@hotfix/db";
+import { OUTBOUND_TIMEOUT_MS } from "../../../lib/outbound";
 import type { NotifyKind } from "../../jobs/queue";
 import type { NotificationMessage } from "../message";
 
@@ -53,6 +54,7 @@ export async function sendPagerDuty(body: object): Promise<void> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");

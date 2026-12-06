@@ -1,3 +1,6 @@
+import { isDiscordWebhookUrl } from "@hotfix/shared";
+import { permanent } from "../../../lib/errors";
+import { OutboundError, postJson } from "../../../lib/outbound";
 import type { NotificationMessage } from "../message";
 
 /** Discord webhook embed. Webhooks can't carry interactive buttons, so actions are markdown links. */
@@ -36,11 +39,10 @@ export function renderDiscord(msg: NotificationMessage) {
 }
 
 export async function sendDiscord(webhookUrl: string, msg: NotificationMessage): Promise<void> {
-  const res = await fetch(webhookUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(renderDiscord(msg)),
-  });
-  if (!res.ok)
-    throw new Error(`Discord responded ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  // Channels saved before URLs were checked may point elsewhere.
+  if (!isDiscordWebhookUrl(webhookUrl))
+    throw permanent(
+      new OutboundError("Discord webhook URLs must start with https://discord.com/api/webhooks/"),
+    );
+  await postJson(webhookUrl, renderDiscord(msg), { label: "Discord" });
 }
