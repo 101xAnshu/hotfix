@@ -8,12 +8,19 @@ const bool = z
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  /** Falls back to PORT (set by hosts such as Render), then 4000. */
   API_PORT: z.coerce.number().int().positive().default(4000),
   APP_URL: z.url().default("http://localhost:3000"),
   ENCRYPTION_KEY: z.string().min(32, "ENCRYPTION_KEY must be at least 32 characters"),
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET must be at least 32 characters"),
   /** Let people other than the first user create accounts (each gets their own workspace). */
   ALLOW_SIGNUP: bool.default(false),
+  /**
+   * A shared instance that strangers sign up to (hotfix.101xanshu.com). Turns on the checks a
+   * public multi-tenant deployment needs: an env-provided GitHub App, the E2B sandbox, HTTPS,
+   * public-only outbound URLs and per-workspace limits. Self-hosted instances leave it off.
+   */
+  HOSTED: bool.default(false),
   RUN_WORKER_IN_PROCESS: bool.default(true),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
@@ -54,37 +61,93 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
-function load(): Env {
-  // docker compose passes unset variables as empty strings; treat those as unset.
-  const vars = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ""));
+function isPublicHost(hostname: string): boolean {
+  return !/^(localhost|127\.|0\.0\.0\.0$|\[::1\]$)/.test(hostname);
+}
+
+/** TRUST_PROXY as Express takes it: false, true, a hop count, or a list of addresses. */
+export function parseTrustProxy(raw: string): boolean | number | string {
+  const v = raw.trim().toLowerCase();
+  if (v === "" || v === "false") return false;
+  if (v === "true") return true;
+  if (/^-?\d+$/.test(v)) return Number(v) > 0 ? Number(v) : false;
+  return raw.trim();
+}
+
+/** Settings a hosted instance can't run without. Returns one message per problem. */
+function hostedProblems(e: Env): string[] {
+  const problems: string[] = [];
+  if (e.NODE_ENV !== "production")
+    problems.push("NODE_ENV: must be production (session cookies are only Secure there)");
+  if (e.SANDBOX_RUNNER !== "e2b")
+    problems.push("SANDBOX_RUNNER: must be e2b (a Docker sandbox isn't safe on a shared instance)");
+  if (
+    !e.GITHUB_APP_ID ||
+    !e.GITHUB_APP_SLUG ||
+    !e.GITHUB_CLIENT_ID ||
+    !e.GITHUB_CLIENT_SECRET ||
+    !e.GITHUB_APP_PRIVATE_KEY
+  )
+    problems.push(
+      "GITHUB_APP_*: set GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET and GITHUB_APP_PRIVATE_KEY",
+    );
+  const app = new URL(e.APP_URL);
+  if (app.protocol !== "https:" || !isPublicHost(app.hostname))
+    problems.push("APP_URL: must be a public https address");
+  // A hop count only: "true" would trust whatever X-Forwarded-For a client sends.
+  const proxy = parseTrustProxy(e.TRUST_PROXY);
+  if (typeof proxy !== "number")
+    problems.push("TRUST_PROXY: set it to the number of proxies in front of the API, such as 1");
+  if (!e.ALLOW_SIGNUP) problems.push("ALLOW_SIGNUP: must be true");
+  return problems;
+}
+
+export type ParsedEnv = { ok: true; env: Env } | { ok: false; issues: string[] };
+
+/** Validates raw variables. Pure, so tests can feed it any combination. */
+export function parseEnv(raw: Record<string, string | undefined>): ParsedEnv {
+  // docker compose passes unset variables as empty strings; treat those (and blanks) as unset.
+  const vars = Object.fromEntries(
+    Object.entries(raw).filter(([, v]) => v != null && v.trim() !== ""),
+  );
   const parsed = schema.safeParse({
     ...vars,
+    API_PORT: vars.API_PORT ?? vars.PORT,
     // Treat unset booleans as their defaults rather than "false".
-    ALLOW_SIGNUP: process.env.ALLOW_SIGNUP ?? "false",
-    RUN_WORKER_IN_PROCESS: process.env.RUN_WORKER_IN_PROCESS ?? "true",
+    ALLOW_SIGNUP: vars.ALLOW_SIGNUP ?? "false",
+    RUN_WORKER_IN_PROCESS: vars.RUN_WORKER_IN_PROCESS ?? "true",
+    HOSTED: vars.HOSTED ?? "false",
   });
-  if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((i) => `  • ${i.path.join(".")}: ${i.message}`)
-      .join("\n");
+  if (!parsed.success)
+    return {
+      ok: false,
+      issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
+    };
+  if (parsed.data.HOSTED) {
+    const problems = hostedProblems(parsed.data);
+    if (problems.length) return { ok: false, issues: problems.map((p) => `HOSTED=true, ${p}`) };
+  }
+  return { ok: true, env: parsed.data };
+}
+
+function load(): Env {
+  const result = parseEnv(process.env);
+  if (!result.ok) {
+    const issues = result.issues.map((i) => `  • ${i}`).join("\n");
     console.error(`\n✖ Invalid environment configuration:\n${issues}\n\nSee .env.example\n`);
     process.exit(1);
   }
-  return parsed.data;
+  return result.env;
 }
 
 export const env = load();
 
 export const isProd = env.NODE_ENV === "production";
+/** Running as the shared hosted instance (see HOSTED). A function so tests can flip env.HOSTED. */
+export const isHosted = (): boolean => env.HOSTED;
 
 /** TRUST_PROXY parsed for Express: false / true / hop count / list of addresses. */
-export const trustProxy: boolean | number | string = (() => {
-  const v = env.TRUST_PROXY.trim().toLowerCase();
-  if (v === "" || v === "false" || v === "0") return false;
-  if (v === "true") return true;
-  const n = Number(v);
-  return Number.isInteger(n) ? n : env.TRUST_PROXY;
-})();
+export const trustProxy = parseTrustProxy(env.TRUST_PROXY);
 export const appUrl = env.APP_URL.replace(/\/+$/, "");
 /** True when APP_URL is reachable from the internet (affects Telegram URL buttons etc). */
-export const isPublicAppUrl = !/\/\/(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(appUrl);
+export const isPublicAppUrl = isPublicHost(new URL(appUrl).hostname);

@@ -9,3 +9,5 @@ process.env.DATABASE_URL ??= "postgresql://test:test@localhost:5432/test";
 process.env.ENCRYPTION_KEY ??= "test-encryption-key-test-encryption-key-123";
 process.env.SESSION_SECRET ??= "test-session-secret-test-session-secret-456";
 process.env.APP_URL ??= "https://hotfix.example.com";
+// Tests that need hosted mode set env.HOSTED themselves; a developer's shell must not leak in.
+process.env.HOSTED = "false";

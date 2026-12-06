@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
 // Where the Next server forwards /api/* (the Express API). Baked in at build time for `output: standalone`.
-const apiUrl = (process.env.API_INTERNAL_URL ?? "http://localhost:4000").replace(/\/+$/, "");
+// Hosts like Render hand out "host:port" without a scheme; assume http on the private network.
+const rawApiUrl = process.env.API_INTERNAL_URL?.trim() || "http://localhost:4000";
+const apiUrl = (/^https?:\/\//i.test(rawApiUrl) ? rawApiUrl : `http://${rawApiUrl}`).replace(
+  /\/+$/,
+  "",
+);
 const devTunnelHost = process.env.NEXT_DEV_TUNNEL_HOST;
 
 const nextConfig: NextConfig = {

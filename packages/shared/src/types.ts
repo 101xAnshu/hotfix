@@ -37,6 +37,8 @@ export interface AuthConfigDTO {
   /** False until the instance's GitHub App exists (first-run setup). */
   githubReady: boolean;
   signupAllowed: boolean;
+  /** The shared hosted instance, not a self-hosted one. */
+  hosted: boolean;
 }
 
 export interface GithubRepoDTO {

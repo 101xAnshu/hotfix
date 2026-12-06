@@ -25,5 +25,9 @@ export async function getMe(userId: string): Promise<UserDTO> {
 
 export async function authConfig(): Promise<AuthConfigDTO> {
   const [app, users] = await Promise.all([getGithubApp(), prisma.user.count()]);
-  return { githubReady: !!app, signupAllowed: env.ALLOW_SIGNUP || users === 0 };
+  return {
+    githubReady: !!app,
+    signupAllowed: env.ALLOW_SIGNUP || users === 0,
+    hosted: env.HOSTED,
+  };
 }

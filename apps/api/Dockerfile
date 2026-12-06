@@ -27,6 +27,6 @@ USER bun
 RUN chmod +x /usr/local/bin/hotfix-entrypoint && cd packages/db && bun --bun x prisma generate
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
-  CMD bun -e "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD bun -e "fetch('http://localhost:'+(process.env.API_PORT||process.env.PORT||4000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["hotfix-entrypoint"]
 CMD ["api"]

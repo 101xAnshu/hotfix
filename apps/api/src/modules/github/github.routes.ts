@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { appUrl } from "../../config/env";
+import { appUrl, isHosted } from "../../config/env";
 import { signToken, verifyToken } from "../../lib/crypto";
-import { conflict } from "../../lib/errors";
+import { conflict, forbidden } from "../../lib/errors";
 import { parseQuery } from "../../lib/http";
 import { logger } from "../../lib/logger";
 import { requireAuth } from "../../middleware/auth";
@@ -17,6 +17,11 @@ import {
 } from "./github.app";
 
 export const githubRouter = Router();
+
+// A hosted instance gets its GitHub App from env vars; nobody may create one through the UI.
+githubRouter.use("/manifest", (_req, _res, next) => {
+  next(isHosted() ? forbidden("The GitHub App is configured by the operator") : undefined);
+});
 
 /**
  * First-run setup: what the login page posts to GitHub to create this instance's GitHub App.
