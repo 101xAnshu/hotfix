@@ -34,6 +34,6 @@ test("a provider 5xx during a diagnosis is retryable, with a readable name", asy
     Response.json({ error: { message: "upstream" } }, { status: 502 })) as unknown as typeof fetch;
   const llm = new OpenAiCompatibleLlm("openrouter", "m", "k", null, fetchImpl);
   const err = await llm.diagnose({ system: "s", messages: [] }).catch((e) => e);
-  expect(err.message).toBe("OpenRouter had a server error (502). Hotfix will retry.");
+  expect(err.message).toBe("OpenRouter had a server error (502).");
   expect(err.retryable).toBe(true);
 }, 20_000);

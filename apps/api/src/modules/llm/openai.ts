@@ -131,10 +131,7 @@ export class OpenAiCompatibleLlm implements LlmClient {
           throw new LlmError(`Provider unreachable: ${err.message}`, true);
         // An outage on their side: the job tries again later instead of failing for good.
         if (err instanceof OpenAI.InternalServerError)
-          throw new LlmError(
-            `${this.label} had a server error (${err.status}). Hotfix will retry.`,
-            true,
-          );
+          throw new LlmError(`${this.label} had a server error (${err.status}).`, true);
         if (
           err instanceof OpenAI.BadRequestError ||
           err instanceof OpenAI.UnprocessableEntityError

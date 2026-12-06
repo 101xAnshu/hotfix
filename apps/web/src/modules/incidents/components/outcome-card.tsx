@@ -222,9 +222,7 @@ export function OutcomeCard({ incident }: { incident: IncidentDetailDTO }) {
             <div className="mt-3.5 flex items-center gap-1.5 pl-[18px]">
               <Button asChild variant="inverse" size="sm">
                 <a href="#verification">
-                  {incident.fix?.reproduction?.status === "no_sandbox"
-                    ? "See why"
-                    : "Inspect test failure"}
+                  {!incident.fix?.reproduction?.before ? "See why" : "Inspect test failure"}
                 </a>
               </Button>
               <FixPrimaryAction incident={incident} />

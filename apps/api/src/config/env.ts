@@ -10,7 +10,7 @@ const secret = (name: string) =>
   z
     .string()
     .min(32, `${name} must be at least 32 characters`)
-    .refine((v) => !v.includes("change-me"), {
+    .refine((v) => !v.toLowerCase().includes("change-me"), {
       message: `${name} is still the example value. Generate one with: openssl rand -hex 32`,
     });
 
