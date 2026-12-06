@@ -196,7 +196,9 @@ export class OpenAiCompatibleLlm implements LlmClient {
   }
 
   async ping(): Promise<void> {
-    await this.client.models.list();
+    // OpenRouter lists models without a key, so a wrong key would pass. /key needs a valid one.
+    if (this.provider === "openrouter") await this.client.get("/key");
+    else await this.client.models.list();
   }
 }
 

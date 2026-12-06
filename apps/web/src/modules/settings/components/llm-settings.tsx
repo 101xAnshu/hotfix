@@ -126,7 +126,13 @@ export function LlmSettings() {
     e.preventDefault();
     update.mutate(
       { provider, model, apiKey: apiKey || undefined, baseUrl: baseUrl || "" },
-      { onSuccess: () => setApiKey("") },
+      {
+        onSuccess: () => {
+          setApiKey("");
+          // Check the saved key right away, so a typo shows now and not on the first incident.
+          test.mutate();
+        },
+      },
     );
   }
 
