@@ -140,8 +140,15 @@ export async function failJob(job: Job, error: unknown): Promise<boolean> {
  */
 export async function releaseJobs(workerId: string): Promise<number> {
   const { count } = await prisma.job.updateMany({
-    where: { status: "running", lockedBy: { startsWith: `${workerId}#` } },
-    data: { status: "queued", lockedAt: null, lockedBy: null, attempts: { decrement: 1 } },
+    where: { status: "running", lockedBy: { startsWith: `${workerId}#` }, attempts: { gt: 0 } },
+    data: {
+      status: "queued",
+      lockedAt: null,
+      lockedBy: null,
+      attempts: { decrement: 1 },
+      // A few seconds, so this process has exited before another worker starts the job again.
+      runAt: new Date(Date.now() + 5_000),
+    },
   });
   return count;
 }

@@ -54,6 +54,8 @@ export function startWorker(): () => Promise<void> {
         await Bun.sleep(IDLE_DELAY_MS);
         continue;
       }
+      // Shutting down: leave a job claimed just now untouched for releaseJobs to hand back.
+      if (!running) break;
       const handler = getJobHandler(job.type);
       const started = Date.now();
       const claimed = job;
@@ -157,7 +159,10 @@ export function startWorker(): () => Promise<void> {
     stopPoller();
     // Docker gives 10 seconds before SIGKILL (Render 30), so stop waiting a little sooner.
     await Promise.race([Promise.all(inFlight), Bun.sleep(8_000)]);
-    const released = await releaseJobs(workerId).catch(() => 0);
+    const released = await releaseJobs(workerId).catch((err) => {
+      logger.warn("couldn't hand back unfinished jobs; they recover after 10 minutes", { err });
+      return 0;
+    });
     if (released) logger.info(`handed back ${released} unfinished job(s)`);
   };
 }
