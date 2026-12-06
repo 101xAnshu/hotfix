@@ -41,6 +41,20 @@ main.main()
 `;
 
 describe("extractErrors", () => {
+  test("keeps frames after a builtin frame such as Array.map", () => {
+    const [e] = extractErrors(
+      [
+        "TypeError: Cannot read properties of undefined (reading 'line1')",
+        "    at labelFor (file:///app/src/shipping/labels.js:9:53)",
+        "    at Array.map (<anonymous>)",
+        "    at quoteShipment (file:///app/src/quote.js:18:38)",
+        "    at file:///app/scripts/nightly.js:4:54",
+      ].join("\n"),
+    );
+    expect(e?.stack).toContain("quoteShipment");
+    expect(e?.stack).toContain("scripts/nightly.js");
+  });
+
   test("Next.js / Node stack trace", () => {
     const [err, ...rest] = extractErrors(NODE_TRACE);
     expect(rest).toHaveLength(0);
