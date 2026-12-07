@@ -8,6 +8,13 @@ x-api-env: &api-env
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env (openssl rand -hex 32)}
   SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env (openssl rand -hex 32)}
   ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+  # Shared hosted instance only (see .env.example). Unset means self-hosted.
+  HOSTED: ${HOSTED:-false}
+  DODO_API_KEY: ${DODO_API_KEY:-}
+  DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
+  DODO_PRODUCT_MONTHLY: ${DODO_PRODUCT_MONTHLY:-}
+  DODO_PRODUCT_YEARLY: ${DODO_PRODUCT_YEARLY:-}
+  DODO_ENVIRONMENT: ${DODO_ENVIRONMENT:-test}
   GITHUB_APP_ID: ${GITHUB_APP_ID:-}
   GITHUB_APP_SLUG: ${GITHUB_APP_SLUG:-}
   GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -79,6 +86,8 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         API_INTERNAL_URL: http://api:4000
+        NEXT_PUBLIC_HOSTED: ${HOSTED:-false}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     image: hotfix-web
     restart: unless-stopped
     ports:
