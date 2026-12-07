@@ -109,7 +109,26 @@ Open <http://localhost:3000>, then:
 
 That's it: the next real error gets a diagnosis. About five minutes.
 
-> Vercel and Sentry have to reach your instance, so for those put it on a small VPS, Railway or Fly, or use a tunnel such as `cloudflared`. The CLI, the Docker pipe and Telegram buttons all work on localhost.
+> Vercel and Sentry have to reach your instance, so for those put it on a server or use a tunnel such as `cloudflared`. The CLI, the Docker pipe and Telegram buttons all work on localhost.
+
+### On a server
+
+A 2 GB VPS is enough. Point a DNS A record at it, open ports 80 and 443, and add to `.env`:
+
+```bash
+DOMAIN=hotfix.example.com
+APP_URL=https://hotfix.example.com
+TRUST_PROXY=1
+POSTGRES_PASSWORD=<openssl rand -hex 16>
+```
+
+Then start it with the server file, which adds Caddy for HTTPS and keeps every other port closed:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
+```
+
+For daily database backups, run `deploy/backup.sh` from cron. The script explains the options. Keep a copy of `.env` too: a backup can't be read without its `ENCRYPTION_KEY`.
 
 ## Send it your errors
 
