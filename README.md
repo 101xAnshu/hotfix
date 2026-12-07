@@ -113,7 +113,7 @@ That's it: the next real error gets a diagnosis. About five minutes.
 
 ### On a server
 
-A 2 GB VPS is enough. Point a DNS A record at it, open ports 80 and 443, and add to `.env`:
+A 2 GB VPS with Docker Compose 2.24.4 or newer is enough. Point a DNS A record at it, open TCP ports 80 and 443, and set these in `.env` before the first start:
 
 ```bash
 DOMAIN=hotfix.example.com
