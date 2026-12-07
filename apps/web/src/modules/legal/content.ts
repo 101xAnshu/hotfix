@@ -109,7 +109,7 @@ export const PRIVACY: LegalDoc = {
     {
       heading: "Who else processes data",
       body: [
-        "Amazon Web Services hosts the service and its database. GitHub signs you in and holds your repositories. Dodo Payments handles payment and tax. The model provider, E2B and the chat or paging tools you configure receive what Hotfix sends them on your behalf, under your own accounts with them.",
+        "Render hosts the service and its database. GitHub signs you in and holds your repositories. Dodo Payments handles payment and tax. The model provider, E2B and the chat or paging tools you configure receive what Hotfix sends them on your behalf, under your own accounts with them.",
       ],
     },
     {
