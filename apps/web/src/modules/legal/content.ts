@@ -8,7 +8,7 @@ const OPERATOR = "Anshu (github.com/101xAnshu)";
 // Required for hosted builds (next.config.ts checks), where these pages exist.
 const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
 const UPDATED = "December 2026";
-const SERVICE = "Hotfix at hotfix.101xanshu.com";
+const SERVICE = "Hotfix at usehotfix.com";
 
 export interface LegalDoc {
   title: string;

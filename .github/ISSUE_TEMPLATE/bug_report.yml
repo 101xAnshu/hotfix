@@ -12,7 +12,7 @@ body:
       label: Where do you run Hotfix?
       options:
         - Self-hosted
-        - Hosted (hotfix.101xanshu.com)
+        - Hosted (usehotfix.com)
     validations:
       required: true
   - type: input

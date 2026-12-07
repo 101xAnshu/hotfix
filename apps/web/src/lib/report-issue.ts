@@ -23,7 +23,7 @@ export function reportIssueUrl(context: string[] = []): string {
   const route = typeof window === "undefined" ? "" : safeRoute(window.location.pathname);
   const params = new URLSearchParams({
     template: "bug_report.yml",
-    deployment: HOSTED ? "Hosted (hotfix.101xanshu.com)" : "Self-hosted",
+    deployment: HOSTED ? "Hosted (usehotfix.com)" : "Self-hosted",
     version: APP_VERSION,
     context: [route && `Page: ${route}`, ...context].filter(Boolean).join("\n"),
   });

@@ -25,7 +25,7 @@ const schema = z.object({
   /** Let people other than the first user create accounts (each gets their own workspace). */
   ALLOW_SIGNUP: bool.default(false),
   /**
-   * A shared instance that strangers sign up to (hotfix.101xanshu.com). Turns on the checks a
+   * A shared instance that strangers sign up to (usehotfix.com). Turns on the checks a
    * public multi-tenant deployment needs: an env-provided GitHub App, the E2B sandbox, HTTPS,
    * public-only outbound URLs and per-workspace limits. Self-hosted instances leave it off.
    */
