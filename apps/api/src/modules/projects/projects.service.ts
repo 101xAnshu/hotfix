@@ -5,6 +5,7 @@ import {
   slugify,
   type UpdateProjectInput,
 } from "@hotfix/shared";
+import { capture } from "../../lib/analytics";
 import { randomToken } from "../../lib/crypto";
 import { badRequest, conflict, notFound } from "../../lib/errors";
 import { MAX_REGEX_PATTERNS, unsupportedRegexReason } from "../../lib/safe-regex";
@@ -132,6 +133,7 @@ export async function createProject(
       ingestKey: newIngestKey(),
     },
   });
+  capture(userId, "project_created", { workspace_id: workspaceId });
   return toProjectDTO(project);
 }
 

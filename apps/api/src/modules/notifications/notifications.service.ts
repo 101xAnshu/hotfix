@@ -7,6 +7,7 @@ import {
   type UpdateChannelInput,
 } from "@hotfix/shared";
 import { appUrl, isHosted } from "../../config/env";
+import { captureForWorkspace } from "../../lib/analytics";
 import { decryptJson, encryptJson, randomToken } from "../../lib/crypto";
 import { badRequest, isPermanent, notFound, permanent } from "../../lib/errors";
 import { logger } from "../../lib/logger";
@@ -139,6 +140,7 @@ export async function createChannel(
       callbackSecret: randomToken(18),
     },
   });
+  captureForWorkspace(workspaceId, "channel_created", { channel_type: input.type });
   return toChannelDTO(channel);
 }
 

@@ -76,6 +76,9 @@ const schema = z.object({
   POLAR_PRODUCT_ID: z.string().optional(),
   /** "sandbox" uses sandbox-api.polar.sh with test cards; "production" takes real payments. */
   POLAR_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
+  /** Hosted only: PostHog project key for product analytics. Unset means nothing is sent. */
+  POSTHOG_KEY: z.string().optional(),
+  POSTHOG_HOST: z.string().url().default("https://eu.i.posthog.com"),
 });
 
 const POLAR_VARS = ["POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET", "POLAR_PRODUCT_ID"] as const;
@@ -152,6 +155,9 @@ export function parseEnv(raw: Record<string, string | undefined>): ParsedEnv {
     };
   if (polarSet.length > 0 && !parsed.data.HOSTED)
     return { ok: false, issues: ["POLAR_*: billing only runs with HOSTED=true"] };
+  // A self-hosted Hotfix never contacts us; analytics belongs to the hosted instance only.
+  if (parsed.data.POSTHOG_KEY && !parsed.data.HOSTED)
+    return { ok: false, issues: ["POSTHOG_KEY: analytics only runs with HOSTED=true"] };
   if (parsed.data.HOSTED) {
     const problems = hostedProblems(parsed.data);
     if (problems.length) return { ok: false, issues: problems.map((p) => `HOSTED=true, ${p}`) };

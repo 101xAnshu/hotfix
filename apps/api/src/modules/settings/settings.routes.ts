@@ -1,5 +1,6 @@
 import { llmSettingsSchema, sandboxSettingsSchema } from "@hotfix/shared";
 import { Router } from "express";
+import { captureForWorkspace } from "../../lib/analytics";
 import { parseBody, workspaceId } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
 import { openRouterModels } from "./openrouter-models";
@@ -17,9 +18,10 @@ settingsRouter.get("/openrouter/models", async (_req, res) => {
 });
 
 settingsRouter.put("/llm", async (req, res) => {
-  res.json({
-    llm: await settings.updateLlmSettings(workspaceId(req), parseBody(llmSettingsSchema, req)),
-  });
+  const input = parseBody(llmSettingsSchema, req);
+  const llm = await settings.updateLlmSettings(workspaceId(req), input);
+  captureForWorkspace(workspaceId(req), "llm_configured", { provider: llm.provider ?? "none" });
+  res.json({ llm });
 });
 
 settingsRouter.delete("/llm", async (req, res) => {
@@ -28,7 +30,9 @@ settingsRouter.delete("/llm", async (req, res) => {
 
 settingsRouter.put("/sandbox", async (req, res) => {
   const { e2bApiKey } = parseBody(sandboxSettingsSchema, req);
-  res.json({ sandbox: await settings.updateSandboxSettings(workspaceId(req), e2bApiKey) });
+  const sandbox = await settings.updateSandboxSettings(workspaceId(req), e2bApiKey);
+  captureForWorkspace(workspaceId(req), "sandbox_configured");
+  res.json({ sandbox });
 });
 
 settingsRouter.post("/llm/test", async (req, res) => {

@@ -3,6 +3,7 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { appUrl, env, isProd, trustProxy } from "../../config/env";
+import { capture } from "../../lib/analytics";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { type GithubAppCredentials, getGithubApp } from "../github/github.app";
@@ -59,6 +60,7 @@ function createAuth(app: GithubAppCredentials) {
               },
             });
             logger.info("user signed up", { userId: user.id });
+            capture(user.id, "signed_up");
           },
         },
       },

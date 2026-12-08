@@ -1,6 +1,7 @@
 import { prisma, type Workspace } from "@hotfix/db";
 import { type BillingDTO, HOSTED_PRICES } from "@hotfix/shared";
 import { appUrl, billingEnabled, isHosted } from "../../config/env";
+import { capture, captureForWorkspace } from "../../lib/analytics";
 import { conflict, forbidden, HttpError, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import {
@@ -134,6 +135,10 @@ export async function startCheckout(workspaceId: string, userId: string): Promis
     throw conflict(
       "This workspace already has a subscription. Use Manage billing to update your card or resume it.",
     );
+  capture(userId, "checkout_started", {
+    workspace_id: workspaceId,
+    resubscribe: !!w.subscribedAt,
+  });
   return createCheckout({
     workspaceId,
     email: user.email,
@@ -231,7 +236,29 @@ async function endRefundedSubscription(event: PolarEvent): Promise<boolean> {
     type: event.type,
     subscriptionId,
   });
+  const w = await prisma.workspace.findUnique({ where: { subscriptionId }, select: { id: true } });
+  if (w)
+    captureForWorkspace(w.id, "subscription_refunded", {
+      reason: event.type === "dispute.created" ? "dispute" : "refund",
+    });
   return true;
+}
+
+/** The subscription change worth an analytics event, if any. */
+function subscriptionMilestone(
+  before: Pick<Workspace, "subscriptionStatus" | "cancelAtPeriodEnd">,
+  status: string | null,
+  cancelAtPeriodEnd: boolean,
+): string | null {
+  const was = before.subscriptionStatus;
+  if (status === "active" && was !== "active") return "subscription_activated";
+  if (status === "active" && cancelAtPeriodEnd && !before.cancelAtPeriodEnd)
+    return "subscription_canceled";
+  if (status === "active" && !cancelAtPeriodEnd && before.cancelAtPeriodEnd)
+    return "subscription_uncanceled";
+  if (status === "past_due" && was !== "past_due") return "subscription_past_due";
+  if (status && ENDED.has(status) && was && !ENDED.has(was)) return "subscription_ended";
+  return null;
 }
 
 function parseDate(value: string | null | undefined): Date | null {
@@ -274,6 +301,9 @@ export async function applyWebhook(
       subscriptionId: d.id,
     });
 
+  // The subscription milestone this delivery reached, for analytics once it's committed.
+  let milestone: string | null = null;
+  let firstPayment = false;
   const result = await prisma.$transaction(async (tx) => {
     const inserted = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO "BillingEvent" (id, type, "workspaceId")
@@ -339,9 +369,13 @@ export async function applyWebhook(
         dataClearedAt: access ? null : w.dataClearedAt,
       },
     });
+    milestone = subscriptionMilestone(w, next.subscriptionStatus, d.cancel_at_period_end ?? false);
+    firstPayment = !w.subscribedAt && access;
     return "applied" as const;
   });
   if (match) forgetAccess(match);
+  if (match && result === "applied" && milestone)
+    captureForWorkspace(match, milestone, { first_payment: firstPayment });
   return result;
 }
 

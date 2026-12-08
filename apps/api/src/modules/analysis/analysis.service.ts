@@ -11,6 +11,7 @@ import {
   suspiciousAdditions,
   toUnifiedDiff,
 } from "@hotfix/shared/patch";
+import { captureForIncident } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { deployLabel, findRecentDeploy } from "../deploys/deploys.service";
@@ -165,6 +166,7 @@ async function failAnalysis(
     data: { stage: "failed" },
   });
   await logActivity(incidentId, "analysis.failed", message);
+  captureForIncident(incidentId, "diagnosis_completed", { outcome: "failed" });
 }
 
 /** Whether the incident is still open: a person may resolve or ignore it while Hotfix works. */
@@ -520,6 +522,10 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     `Root cause found (${Math.round(confidence * 100)}% confidence${evidence.length ? `, evidence ${evidenceSummary(evidence)}` : ""})`,
     { metadata: { model: modelUsed, inputTokens, outputTokens } },
   );
+  captureForIncident(incidentId, "diagnosis_completed", {
+    outcome: "completed",
+    patched: outcome.patched,
+  });
   await removeFixActions(incidentId, outcome.superseded);
   if (outcome.patched && fix)
     await logActivity(

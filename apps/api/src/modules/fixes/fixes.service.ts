@@ -9,6 +9,7 @@ import {
 } from "@hotfix/shared";
 import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
+import { captureForWorkspace } from "../../lib/analytics";
 import { badRequest, HttpError, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
@@ -337,6 +338,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
   await logActivity(incident.id, "pr.opened", `Opened PR #${pr.number}, waiting for CI`, {
     metadata: { url: pr.url },
   });
+  captureForWorkspace(incident.workspaceId, "fix_pr_opened", { has_test: !!testPath });
 }
 
 async function latestFix(
@@ -598,6 +600,9 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
       if (mergeSha) await scheduleDeployChecks(fix.id, project.id, mergedAt, tx);
     });
     finalized = true;
+    captureForWorkspace(incident.workspaceId, "fix_pr_merged", {
+      via: syncOnly ? "github" : "hotfix",
+    });
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
   }

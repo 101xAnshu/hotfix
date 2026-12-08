@@ -1,6 +1,7 @@
 import { prisma } from "@hotfix/db";
 import type { AuthConfigDTO, UserDTO } from "@hotfix/shared";
 import { env } from "../../config/env";
+import { capture } from "../../lib/analytics";
 import { unauthorized } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { cancelForDeletedWorkspace } from "../billing/billing.service";
@@ -75,4 +76,5 @@ export async function deleteAccount(userId: string): Promise<void> {
   await prisma.user.delete({ where: { id: userId } });
   await forgetUnusedTelegramBots(botTokens);
   logger.info("account deleted", { userId, workspaces: memberships.length });
+  capture(userId, "account_deleted", { paid: solo.some((m) => !!m.workspace.subscribedAt) });
 }

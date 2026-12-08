@@ -14,6 +14,7 @@ import {
   topFrame,
 } from "@hotfix/shared/logs";
 import { appUrl } from "../../config/env";
+import { captureForWorkspace } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { ignoreRegex, MAX_REGEX_PATTERNS } from "../../lib/safe-regex";
 import { logActivity } from "../activity/activity.service";
@@ -234,7 +235,11 @@ async function upsertIncident(
     }
     throw err;
   }
-  if (created) return created;
+  if (created) {
+    if (created.incident.seq === 1)
+      captureForWorkspace(project.workspaceId, "first_incident", { source: "error" });
+    return created;
+  }
   // Out of slots. Waiting on the counter's row lock means a request that took the last slot
   // for this same error has committed by now: count this event on its incident.
   const now = await prisma.incident.findUnique({

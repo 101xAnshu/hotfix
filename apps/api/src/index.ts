@@ -1,6 +1,7 @@
 import { prisma } from "@hotfix/db";
 import { createApp } from "./app";
 import { env, isProd, trustProxy } from "./config/env";
+import { shutdownAnalytics } from "./lib/analytics";
 import { logger } from "./lib/logger";
 import { VERSION } from "./lib/version";
 
@@ -27,6 +28,7 @@ async function shutdown(signal: string) {
   logger.info(`received ${signal}, shutting down`);
   server.close();
   await stopWorker?.();
+  await shutdownAnalytics();
   await prisma.$disconnect();
   process.exit(0);
 }
