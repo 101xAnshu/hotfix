@@ -21,6 +21,7 @@
     "e2b": "2.63.0",
     "express": "5.3.0",
     "openai": "7.60.0",
+    "posthog-node": "6.0.6",
     "re2js": "2.10.0",
     "typescript": "5.9.3",
     "zod": "4.6.7"
