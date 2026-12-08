@@ -45,6 +45,7 @@ function event(
     timestamp: at(minutes),
     data: {
       id: "sub_1",
+      product_id: "prod_monthly",
       modified_at: at(minutes),
       customer_id: "cus_1",
       customer: { id: "cus_1", external_id: owner ?? null, email: "a@example.com" },
@@ -71,12 +72,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
     expect(await workspaceHasAccess(w.id)).toBe(false);
     const result = await applyWebhook(
       "msg_1",
-      event(
-        "subscription.updated",
-        { status: "active", product_id: "prod_monthly", current_period_end: future },
-        0,
-        w.id,
-      ),
+      event("subscription.updated", { status: "active", current_period_end: future }, 0, w.id),
     );
     expect(result).toBe("applied");
     const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
@@ -338,6 +334,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
     expect(w.dataClearedAt).not.toBeNull();
   });
 
+  test("a late subscription.created with the same timestamp doesn't undo the activation", async () => {
+    const w = await workspace();
+    await applyWebhook("m1", event("subscription.active", { status: "active" }, 2, w.id));
+    expect(
+      await applyWebhook("m2", event("subscription.created", { status: "incomplete" }, 2, w.id)),
+    ).toBe("ignored");
+    expect(await workspaceHasAccess(w.id)).toBe(true);
+  });
+
   test("subscription.created arriving after the activation doesn't undo it", async () => {
     const w = await workspace();
     await applyWebhook(
@@ -551,7 +556,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing with Polar calls", () =
       applyWebhook(id, {
         type: "order.refunded",
         timestamp: at(0),
-        data: { id: "ord_1", status, subscription_id: "sub_1" },
+        data: { id: "ord_1", status, subscription_id: "sub_1", product_id: "prod_monthly" },
       });
     expect(await refund("m1", "partially_refunded")).toBe("ignored");
     expect(calls).toHaveLength(0);
@@ -587,7 +592,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing with Polar calls", () =
     const refunded: PolarEvent = {
       type: "order.refunded",
       timestamp: at(0),
-      data: { id: "ord_1", status: "refunded", subscription_id: "sub_1" },
+      data: {
+        id: "ord_1",
+        status: "refunded",
+        subscription_id: "sub_1",
+        product_id: "prod_monthly",
+      },
     };
     expect(await applyWebhook("m1", refunded)).toBe("revoked");
     expect(await applyWebhook("m1", refunded)).toBe("duplicate");
@@ -596,7 +606,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing with Polar calls", () =
 
   test("an opened dispute revokes the subscription of the disputed order", async () => {
     const calls = fakePolar((method) =>
-      method === "GET" ? [200, { subscription_id: "sub_1" }] : [200, {}],
+      method === "GET"
+        ? [
+            200,
+            {
+              subscription_id: "sub_1",
+              product_id: null,
+              subscription: { product_id: "prod_monthly" },
+            },
+          ]
+        : [200, {}],
     );
     const result = await applyWebhook("m1", {
       type: "dispute.created",
@@ -615,7 +634,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing with Polar calls", () =
     const refunded: PolarEvent = {
       type: "order.refunded",
       timestamp: at(0),
-      data: { id: "ord_1", status: "refunded", subscription_id: "sub_1" },
+      data: {
+        id: "ord_1",
+        status: "refunded",
+        subscription_id: "sub_1",
+        product_id: "prod_monthly",
+      },
     };
     expect(await applyWebhook("m1", refunded)).toBe("revoked");
     fakePolar(() => [503, {}]);

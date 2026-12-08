@@ -114,8 +114,10 @@ describe("Polar API calls", () => {
       method: "DELETE",
       url: "https://sandbox-api.polar.sh/v1/subscriptions/sub_1",
     });
-    reply(200, { subscription_id: "sub_2" });
+    reply(200, { subscription_id: "sub_2", product_id: "prod_monthly" });
     expect(await orderSubscriptionId("ord_1")).toBe("sub_2");
+    reply(200, { subscription_id: "sub_2", product_id: null, subscription: { product_id: "x" } });
+    expect(await orderSubscriptionId("ord_1")).toBeNull();
     expect(requests[0]!.url).toBe("https://sandbox-api.polar.sh/v1/orders/ord_1");
   });
 

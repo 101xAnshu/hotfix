@@ -214,7 +214,8 @@ async function revokeIfLive(subscriptionId: string, timeoutMs?: number): Promise
 const WEBHOOK_CALL_MS = 4_000;
 
 /** Events about another product in the same Polar organization are none of Hotfix's business. */
-const isOurProduct = (d: PolarEvent["data"]) => !d.product_id || !!planFor(d.product_id);
+const isOurProduct = (d: PolarEvent["data"]) =>
+  !!planFor(d.product_id ?? d.subscription?.product_id);
 
 async function endRefundedSubscription(event: PolarEvent): Promise<boolean> {
   const d = event.data ?? {};
@@ -287,6 +288,15 @@ export async function applyWebhook(
     const at = parseDate(d.modified_at) ?? parseDate(d.created_at) ?? parseDate(event.timestamp);
     if (!w || !at) return "ignored" as const;
     if (w.subscriptionEventAt && at < w.subscriptionEventAt) return "ignored" as const;
+    // Polar never moves a subscription back to incomplete. Timestamps are only kept to the
+    // millisecond, so a late subscription.created can tie with the activation; it loses.
+    if (
+      d.id === w.subscriptionId &&
+      d.status === "incomplete" &&
+      w.subscriptionStatus &&
+      w.subscriptionStatus !== "incomplete"
+    )
+      return "ignored" as const;
     const now = new Date();
     const paidNow = hasAccess(w, now);
     // Another subscription replaces the stored one once that one has ended, or when it's a new,

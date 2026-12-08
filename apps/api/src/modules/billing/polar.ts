@@ -61,7 +61,7 @@ async function polar<T>(
 /** The one hosted plan. Kept as a type so the billing screen can name it. */
 export type Plan = "monthly";
 
-export function planFor(productId: string | undefined): Plan | null {
+export function planFor(productId: string | null | undefined): Plan | null {
   return productId && productId === env.POLAR_PRODUCT_ID ? "monthly" : null;
 }
 
@@ -120,13 +120,13 @@ export async function orderSubscriptionId(
   orderId: string,
   timeoutMs?: number,
 ): Promise<string | null> {
-  const order = await polar<{ subscription_id?: string | null; product_id?: string | null }>(
-    "GET",
-    `/v1/orders/${encodeURIComponent(orderId)}`,
-    undefined,
-    timeoutMs,
-  );
-  if (order?.product_id && !planFor(order.product_id)) return null;
+  const order = await polar<{
+    subscription_id?: string | null;
+    product_id?: string | null;
+    subscription?: { product_id?: string | null } | null;
+  }>("GET", `/v1/orders/${encodeURIComponent(orderId)}`, undefined, timeoutMs);
+  // An order's own product_id can be null; its subscription always names one.
+  if (!planFor(order?.product_id ?? order?.subscription?.product_id)) return null;
   return order?.subscription_id ?? null;
 }
 
@@ -168,7 +168,9 @@ export interface PolarEvent {
     modified_at?: string | null;
     created_at?: string;
     status?: string;
-    product_id?: string;
+    product_id?: string | null;
+    /** On orders, whose own product_id can be null. */
+    subscription?: { product_id?: string | null } | null;
     current_period_end?: string | null;
     cancel_at_period_end?: boolean;
     customer_id?: string;
