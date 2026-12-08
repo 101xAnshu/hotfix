@@ -167,7 +167,7 @@ export function BillingView() {
             <Skeleton className="h-48" />
           ) : billing.isError ? (
             <p className="t-13 text-warning">{errorMessage(billing.error)}</p>
-          ) : !b?.enabled && b?.hasAccess ? (
+          ) : !b?.enabled && b?.hasAccess && !b?.status ? (
             <SettingsCard
               title="No billing here"
               description="This Hotfix instance doesn't charge for anything. Everything is included."
@@ -179,7 +179,7 @@ export function BillingView() {
           ) : !b?.enabled ? (
             <SettingsCard
               title="Billing is unavailable right now"
-              description={`Hosted Hotfix costs $${b?.prices.monthly ?? HOSTED_PRICES.monthly} a month per workspace. Subscriptions can't be bought at the moment, so this workspace has no access yet.${CONTACT ? ` Questions? Write to ${CONTACT}.` : ""}`}
+              description={`${b?.hasAccess ? "Your subscription and this workspace keep working; billing just can't be managed here at the moment." : `Hosted Hotfix costs $${b?.prices.monthly ?? HOSTED_PRICES.monthly} a month per workspace. Subscriptions can't be bought at the moment, so this workspace has no access yet.`}${CONTACT ? ` Questions? Write to ${CONTACT}.` : ""}`}
             >
               <Leave />
             </SettingsCard>
