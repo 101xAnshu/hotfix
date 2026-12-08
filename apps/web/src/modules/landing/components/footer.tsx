@@ -5,6 +5,8 @@ import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
 import { Beams } from "./beams";
 import { Container } from "./ui";
 
+const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
+
 const COLS = [
   {
     title: "Product",
@@ -13,6 +15,7 @@ const COLS = [
       ["Detection", "#detection"],
       ["Proof", "#proof"],
       ["Recovery", "#recovery"],
+      ...(HOSTED ? [["Pricing", "/pricing"]] : []),
       ["FAQ", "#faq"],
     ],
   },
@@ -30,6 +33,7 @@ const COLS = [
       ["Docs", DOCS_URL],
       ["Quick start", `${DOCS_URL}/quick-start`],
       ["Report an issue", `${GITHUB_URL}/issues`],
+      ...(HOSTED && CONTACT ? [["Contact", `mailto:${CONTACT}`]] : []),
     ],
   },
   {
@@ -41,7 +45,7 @@ const COLS = [
         ? [
             ["Terms", "/terms"],
             ["Privacy", "/privacy"],
-            ["Refunds", "/refunds"],
+            ["Refunds and cancellation", "/refunds"],
           ]
         : []),
     ],

@@ -36,7 +36,7 @@ const FAQS = [
   HOSTED
     ? {
         q: "What does it cost?",
-        a: `Here, $${HOSTED_PRICES.monthly} a month or $${HOSTED_PRICES.yearly} a year per workspace. You bring your own model and E2B keys, so those providers bill you for tokens and sandbox time. Repeated errors are grouped, so a noisy bug is diagnosed once. Running Hotfix on your own server is free: it's Apache 2.0 licensed.`,
+        a: `Here, $${HOSTED_PRICES.monthly} a month per workspace, billed monthly. You bring your own model and E2B keys, so those providers bill you for tokens and sandbox time. Repeated errors are grouped, so a noisy bug is diagnosed once. Cancel any time and keep access until the end of the month you paid for. Running Hotfix on your own server is free: it's Apache 2.0 licensed.`,
       }
     : {
         q: "What does it cost to run?",

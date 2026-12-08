@@ -4,15 +4,18 @@ import { ListIcon, XIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/common/logo";
+import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
 import { BUTTON, Container } from "./ui";
 
+// Hosted builds add Pricing; Detection makes room for it (the footer still links it).
 const LINKS = [
   { href: "#how-it-works", label: "How it works" },
-  { href: "#detection", label: "Detection" },
+  ...(HOSTED ? [] : [{ href: "#detection", label: "Detection" }]),
   { href: "#proof", label: "Proof" },
   { href: "#integrations", label: "Integrations" },
+  ...(HOSTED ? [{ href: "/pricing", label: "Pricing" }] : []),
   { href: "#faq", label: "FAQ" },
   { href: DOCS_URL, label: "Docs" },
 ];
@@ -87,7 +90,7 @@ export function Nav({ base = "" }: { base?: string }) {
     return () => document.removeEventListener("click", onClick);
   }, []);
   const link =
-    "text-[14px] text-[var(--l-dim)] transition-colors duration-150 hover:text-[var(--l-text)]";
+    "text-[14px] whitespace-nowrap text-[var(--l-dim)] transition-colors duration-150 hover:text-[var(--l-text)]";
 
   return (
     <header

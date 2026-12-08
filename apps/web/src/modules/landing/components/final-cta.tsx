@@ -25,7 +25,7 @@ export function FinalCta() {
         </h2>
         <p className="mx-auto mt-4 max-w-[30ch] text-[15px] leading-6 text-balance text-[var(--l-dim)] md:max-w-none md:text-[16px] md:leading-[26px]">
           {HOSTED
-            ? `$${HOSTED_PRICES.monthly} a month here with your own keys, or free on your own server`
+            ? `$${HOSTED_PRICES.monthly} a month per workspace here with your own keys, or free on your own server`
             : "Apache 2.0 licensed. Runs on your server with your model key"}
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">

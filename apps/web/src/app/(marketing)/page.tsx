@@ -1,3 +1,4 @@
+import { HOSTED } from "@/lib/hosted";
 import { Catch } from "@/modules/landing/components/catch";
 import { Faq } from "@/modules/landing/components/faq";
 import { FinalCta } from "@/modules/landing/components/final-cta";
@@ -6,6 +7,7 @@ import { Hero } from "@/modules/landing/components/hero";
 import { Integrations } from "@/modules/landing/components/integrations";
 import { Nav } from "@/modules/landing/components/nav";
 import { Pipeline } from "@/modules/landing/components/pipeline";
+import { Pricing } from "@/modules/landing/components/pricing";
 import { Proof } from "@/modules/landing/components/proof";
 import { Recovery } from "@/modules/landing/components/recovery";
 
@@ -21,6 +23,7 @@ export default function LandingPage() {
         <Proof />
         <Recovery />
         <Integrations />
+        {HOSTED && <Pricing />}
         <Faq />
         <FinalCta />
       </main>
