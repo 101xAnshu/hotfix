@@ -1,6 +1,6 @@
 "use client";
 
-import type { BillingDTO } from "@hotfix/shared";
+import { type BillingDTO, HOSTED_LIMITS, HOSTED_PRICES } from "@hotfix/shared";
 import { ArrowRightIcon, CheckIcon, CreditCardIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -11,13 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
-import { cn } from "@/lib/utils";
 import { DOCS_URL } from "@/modules/marketing/constants";
 import { SettingsCard } from "@/modules/settings/components/settings-card";
 import { useBilling, useCheckout, usePortal } from "../hooks/use-billing";
 
 const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
-/** How long to wait for Dodo's webhook after checkout before offering the plans again. */
+/** How long to wait for Polar's webhook after checkout before offering the plan again. */
 const CONFIRM_MS = 90_000;
 
 /** True for the first CONFIRM_MS after `start` turns true. */
@@ -35,64 +34,40 @@ const date = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 
 const STATUS_TEXT: Record<string, string> = {
-  on_hold: "The last payment failed. Update your card to keep access.",
-  past_due: "The last payment failed. Update your card to keep access.",
+  past_due: "The last payment failed, so access is paused. Update your card to restore it.",
+  unpaid: "The last payment failed, so the subscription ended.",
   paused: "Paused.",
-  cancelled: "Cancelled.",
-  failed: "The first payment didn't go through.",
-  expired: "Ended.",
+  canceled: "Ended.",
+  incomplete: "The first payment hasn't gone through yet.",
+  incomplete_expired: "The first payment didn't go through.",
 };
 
 const INCLUDED = [
-  "Diagnoses, reproductions and fix PRs on up to 10 projects",
+  `Diagnoses, reproductions and fix PRs on up to ${HOSTED_LIMITS.projects} projects`,
   "Telegram, Slack, Discord, PagerDuty and webhook alerts",
   "Your own model and E2B keys, billed to you by those providers",
+  "Cancel any time and keep access until the end of the month you paid for",
 ];
 
 function Plans({ billing }: { billing: BillingDTO }) {
   const checkout = useCheckout();
-  const { monthly, yearly } = billing.prices;
-  const saving = Math.round((1 - yearly / (monthly * 12)) * 100);
-  const plans = [
-    { key: "monthly", price: monthly, per: "month", note: "Cancel any time" },
-    { key: "yearly", price: yearly, per: "year", note: `Save ${saving}% over monthly` },
-  ] as const;
   return (
     <SettingsCard
-      title="Choose a plan"
+      title="Subscribe"
       description="One subscription covers your workspace. Your keys stay yours: model tokens and sandbox time are billed by those providers."
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        {plans.map((p) => (
-          <div
-            key={p.key}
-            className={cn(
-              "grid gap-3 rounded-lg p-4 shadow-[0_0_0_1px_rgb(255_255_255/0.08)]",
-              p.key === "yearly" && "shadow-[0_0_0_1px_var(--color-mint)]",
-            )}
-          >
-            <div>
-              <div className="text-sm text-muted-foreground capitalize">{p.key}</div>
-              <div className="mt-1 text-2xl font-semibold tabular-nums">
-                ${p.price}
-                <span className="text-sm font-normal text-muted-foreground"> / {p.per}</span>
-              </div>
-              <div className="t-12 mt-1 text-faint">{p.note}</div>
-            </div>
-            <Button
-              disabled={!billing.isOwner || checkout.isPending}
-              variant={p.key === "yearly" ? "default" : "outline"}
-              onClick={() => checkout.mutate({ plan: p.key })}
-            >
-              {checkout.isPending && checkout.variables?.plan === p.key ? (
-                <Spinner />
-              ) : (
-                <CreditCardIcon />
-              )}{" "}
-              Subscribe {p.key}
-            </Button>
+      <div className="grid gap-3 rounded-lg p-4 shadow-[0_0_0_1px_var(--color-mint)] sm:max-w-sm">
+        <div>
+          <div className="text-sm text-muted-foreground">Monthly</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">
+            ${billing.prices.monthly}
+            <span className="text-sm font-normal text-muted-foreground"> / month</span>
           </div>
-        ))}
+          <div className="t-12 mt-1 text-faint">Plus any tax shown at checkout</div>
+        </div>
+        <Button disabled={!billing.isOwner || checkout.isPending} onClick={() => checkout.mutate()}>
+          {checkout.isPending ? <Spinner /> : <CreditCardIcon />} Subscribe
+        </Button>
       </div>
       <ul className="t-13 mt-5 grid gap-1.5 text-muted-foreground">
         {INCLUDED.map((line) => (
@@ -109,18 +84,24 @@ function Plans({ billing }: { billing: BillingDTO }) {
           <AlertDescription>{errorMessage(checkout.error)}</AlertDescription>
         </Alert>
       )}
-      <p className="t-13 mt-5 text-muted-foreground">
-        Rather not pay?{" "}
-        <a href={DOCS_URL} className="text-mint hover:underline">
-          Run Hotfix on your own server
-        </a>{" "}
-        for free. It's open source. To leave instead,{" "}
-        <Link href="/settings?tab=account" className="text-mint hover:underline">
-          sign out or delete your account
-        </Link>
-        .
-      </p>
+      <Leave />
     </SettingsCard>
+  );
+}
+
+function Leave() {
+  return (
+    <p className="t-13 mt-5 text-muted-foreground">
+      Rather not pay?{" "}
+      <a href={DOCS_URL} className="text-mint hover:underline">
+        Run Hotfix on your own server
+      </a>{" "}
+      for free. It's open source. To leave instead,{" "}
+      <Link href="/settings?tab=account" className="text-mint hover:underline">
+        sign out or delete your account
+      </Link>
+      .
+    </p>
   );
 }
 
@@ -128,16 +109,18 @@ function Current({ billing }: { billing: BillingDTO }) {
   const portal = usePortal();
   const end = billing.currentPeriodEnd ? date(billing.currentPeriodEnd) : null;
   const line =
-    billing.status === "active" && !billing.cancelAtPeriodEnd
-      ? end && `Renews on ${end}.`
-      : end && `Access until ${end}.`;
+    billing.status !== "active"
+      ? null
+      : billing.cancelAtPeriodEnd
+        ? end && `Cancelled. Access until ${end}.`
+        : end && `Renews on ${end}.`;
   return (
     <SettingsCard
-      title={`Hotfix ${billing.plan ?? ""}`.trim()}
+      title="Hotfix monthly"
       description={[STATUS_TEXT[billing.status ?? ""], line].filter(Boolean).join(" ")}
       badge={billing.hasAccess ? "Active" : "Inactive"}
       ok={billing.hasAccess}
-      warn={billing.status === "on_hold" || billing.status === "past_due"}
+      warn={billing.status === "past_due"}
     >
       <div className="flex flex-wrap gap-3">
         {billing.canManage && billing.isOwner && (
@@ -154,7 +137,7 @@ function Current({ billing }: { billing: BillingDTO }) {
         )}
       </div>
       <p className="t-13 mt-4 text-muted-foreground">
-        Change plans, update your card, download invoices or cancel in Manage billing.
+        Update your card, download invoices or cancel in Manage billing.
       </p>
     </SettingsCard>
   );
@@ -178,7 +161,7 @@ export function BillingView() {
             <Skeleton className="h-48" />
           ) : billing.isError ? (
             <p className="t-13 text-warning">{errorMessage(billing.error)}</p>
-          ) : !b?.enabled ? (
+          ) : !b?.enabled && b?.hasAccess ? (
             <SettingsCard
               title="No billing here"
               description="This Hotfix instance doesn't charge for anything. Everything is included."
@@ -186,6 +169,13 @@ export function BillingView() {
               <Button asChild variant="outline">
                 <Link href="/overview">Back to Hotfix</Link>
               </Button>
+            </SettingsCard>
+          ) : !b?.enabled ? (
+            <SettingsCard
+              title="Checkout isn't open yet"
+              description={`Hosted Hotfix costs $${b?.prices.monthly ?? HOSTED_PRICES.monthly} a month per workspace. We're finishing payment setup, so subscriptions can't be bought yet and workspaces here have no access until they can.${CONTACT ? ` Questions? Write to ${CONTACT}.` : ""}`}
+            >
+              <Leave />
             </SettingsCard>
           ) : (
             <>

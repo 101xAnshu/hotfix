@@ -43,12 +43,15 @@ export interface AuthConfigDTO {
 
 /** Hosted billing state for the signed-in user's workspace. */
 export interface BillingDTO {
-  /** False on self-hosted instances: everything is available, nothing to pay. */
+  /**
+   * Subscriptions can be bought. False on self-hosted instances (everything is available,
+   * nothing to pay), and on a hosted instance whose billing isn't set up yet (no access).
+   */
   enabled: boolean;
   hasAccess: boolean;
-  /** Dodo's subscription status, null before the first subscription. */
+  /** Polar's subscription status, null before the first subscription. */
   status: string | null;
-  plan: "monthly" | "yearly" | null;
+  plan: "monthly" | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
   /** A billing account exists, so the customer portal can open. */
@@ -58,7 +61,7 @@ export interface BillingDTO {
   deleteAfter: string | null;
   /** The retention period passed and the workspace's data was deleted. */
   dataDeleted: boolean;
-  prices: { monthly: number; yearly: number };
+  prices: { monthly: number };
 }
 
 export interface GithubRepoDTO {

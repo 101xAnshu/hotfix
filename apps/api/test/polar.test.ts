@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { verifyWebhook } from "../src/modules/billing/dodo";
+import { verifyWebhook } from "../src/modules/billing/polar";
 
 const key = Buffer.from("test-signing-key-test-signing-key");
 const secret = `whsec_${key.toString("base64")}`;

@@ -102,16 +102,15 @@ describe("parseEnv", () => {
     expect(parseTrustProxy("loopback, 10.0.0.0/8")).toBe("loopback, 10.0.0.0/8");
   });
 
-  test("Dodo variables come as a set, and only with hosted mode", () => {
-    const dodo = {
-      DODO_API_KEY: "dodo_test_x",
-      DODO_WEBHOOK_SECRET: "whsec_x",
-      DODO_PRODUCT_MONTHLY: "pdt_m",
-      DODO_PRODUCT_YEARLY: "pdt_y",
+  test("Polar variables come as a set, and only with hosted mode", () => {
+    const polar = {
+      POLAR_ACCESS_TOKEN: "polar_oat_x",
+      POLAR_WEBHOOK_SECRET: "whsec_x",
+      POLAR_PRODUCT_ID: "prod_m",
     };
-    expect(issues({ ...hosted, ...dodo })).toEqual([]);
-    expect(issues({ ...hosted, ...dodo, DODO_PRODUCT_YEARLY: "" }).join()).toContain("DODO_*");
-    expect(issues({ ...base, ...dodo }).join()).toContain("HOSTED=true");
+    expect(issues({ ...hosted, ...polar })).toEqual([]);
+    expect(issues({ ...hosted, ...polar, POLAR_PRODUCT_ID: "" }).join()).toContain("POLAR_*");
+    expect(issues({ ...base, ...polar }).join()).toContain("HOSTED=true");
   });
 
   test("the same gaps are fine when not hosted", () => {

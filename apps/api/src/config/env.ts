@@ -67,23 +67,18 @@ const schema = z.object({
   GITHUB_CLIENT_SECRET: z.string().optional(),
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
   /**
-   * Hosted billing with Dodo Payments: set all four (and HOSTED=true) to require a subscription.
-   * The products are the monthly and yearly subscription products made in Dodo's dashboard.
+   * Hosted billing with Polar: set all three (and HOSTED=true) to sell subscriptions. The
+   * product is the monthly subscription product made in Polar's dashboard. Without them a
+   * hosted instance stays locked: people can sign in, but no workspace has access.
    */
-  DODO_API_KEY: z.string().optional(),
-  DODO_WEBHOOK_SECRET: z.string().optional(),
-  DODO_PRODUCT_MONTHLY: z.string().optional(),
-  DODO_PRODUCT_YEARLY: z.string().optional(),
-  /** "test" uses test.dodopayments.com with dodo_test_ keys; "live" takes real payments. */
-  DODO_ENVIRONMENT: z.enum(["test", "live"]).default("test"),
+  POLAR_ACCESS_TOKEN: z.string().optional(),
+  POLAR_WEBHOOK_SECRET: z.string().optional(),
+  POLAR_PRODUCT_ID: z.string().optional(),
+  /** "sandbox" uses sandbox-api.polar.sh with test cards; "production" takes real payments. */
+  POLAR_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
 });
 
-const DODO_VARS = [
-  "DODO_API_KEY",
-  "DODO_WEBHOOK_SECRET",
-  "DODO_PRODUCT_MONTHLY",
-  "DODO_PRODUCT_YEARLY",
-] as const;
+const POLAR_VARS = ["POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET", "POLAR_PRODUCT_ID"] as const;
 
 export type Env = z.infer<typeof schema>;
 
@@ -149,14 +144,14 @@ export function parseEnv(raw: Record<string, string | undefined>): ParsedEnv {
       ok: false,
       issues: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
     };
-  const dodoSet = DODO_VARS.filter((k) => parsed.data[k]);
-  if (dodoSet.length > 0 && dodoSet.length < DODO_VARS.length)
+  const polarSet = POLAR_VARS.filter((k) => parsed.data[k]);
+  if (polarSet.length > 0 && polarSet.length < POLAR_VARS.length)
     return {
       ok: false,
-      issues: [`DODO_*: set all of ${DODO_VARS.join(", ")}, or none`],
+      issues: [`POLAR_*: set all of ${POLAR_VARS.join(", ")}, or none`],
     };
-  if (dodoSet.length > 0 && !parsed.data.HOSTED)
-    return { ok: false, issues: ["DODO_*: billing only runs with HOSTED=true"] };
+  if (polarSet.length > 0 && !parsed.data.HOSTED)
+    return { ok: false, issues: ["POLAR_*: billing only runs with HOSTED=true"] };
   if (parsed.data.HOSTED) {
     const problems = hostedProblems(parsed.data);
     if (problems.length) return { ok: false, issues: problems.map((p) => `HOSTED=true, ${p}`) };
@@ -179,8 +174,8 @@ export const env = load();
 export const isProd = env.NODE_ENV === "production";
 /** Running as the shared hosted instance (see HOSTED). A function so tests can flip env.HOSTED. */
 export const isHosted = (): boolean => env.HOSTED;
-/** Workspaces need a paid subscription (hosted, with the DODO_* variables set). */
-export const billingEnabled = (): boolean => env.HOSTED && !!env.DODO_API_KEY;
+/** Subscriptions can be bought (hosted, with the POLAR_* variables set). */
+export const billingEnabled = (): boolean => env.HOSTED && !!env.POLAR_ACCESS_TOKEN;
 
 /** TRUST_PROXY parsed for Express: false / true / hop count / list of addresses. */
 export const trustProxy = parseTrustProxy(env.TRUST_PROXY);

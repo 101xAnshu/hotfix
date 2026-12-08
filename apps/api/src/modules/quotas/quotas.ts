@@ -2,26 +2,12 @@ import { type Prisma, prisma } from "@hotfix/db";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-import type { ChannelType } from "@hotfix/shared";
+import { type ChannelType, HOSTED_LIMITS } from "@hotfix/shared";
 import { isHosted } from "../../config/env";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 
-/**
- * Fair-use limits on the hosted instance, where many workspaces share small machines. Self-hosted
- * instances have no limits. The counts can be passed by a request or two that race; that's fine.
- */
-export const HOSTED_LIMITS = {
-  projects: 10,
-  channels: 10,
-  telegramChannels: 2,
-  /** New incidents per workspace per UTC day. Events for existing incidents always count. */
-  incidentsPerDay: 300,
-  /** New releases per workspace per UTC day. */
-  releasesPerDay: 100,
-  /** Telegram bots polled at once, across all workspaces. */
-  telegramPollers: 50,
-} as const;
+export { HOSTED_LIMITS };
 
 const limitReached = (message: string) => new HttpError(403, "limit_reached", message);
 

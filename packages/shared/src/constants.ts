@@ -53,8 +53,25 @@ export const LLM_PROVIDER_LABELS: Record<LlmProvider, string> = {
 };
 
 export const CHANNEL_TYPES = ["telegram", "slack", "discord", "webhook", "pagerduty"] as const;
-/** Hosted plan prices in US dollars, for display. Dodo's products are the source of truth. */
-export const HOSTED_PRICES = { monthly: 19, yearly: 149 } as const;
+/** The hosted plan's price in US dollars, for display. Polar's product is the source of truth. */
+export const HOSTED_PRICES = { monthly: 29 } as const;
+
+/**
+ * Fair-use limits on the hosted instance, where many workspaces share one small machine.
+ * Self-hosted instances have no limits. The counts can be passed by a request or two that
+ * race; that's fine. Shown on the pricing page and in the terms.
+ */
+export const HOSTED_LIMITS = {
+  projects: 5,
+  channels: 5,
+  telegramChannels: 1,
+  /** New incidents per workspace per UTC day. Events for existing incidents always count. */
+  incidentsPerDay: 50,
+  /** New releases per workspace per UTC day. */
+  releasesPerDay: 30,
+  /** Telegram bots polled at once, across all workspaces. */
+  telegramPollers: 50,
+} as const;
 
 export type ChannelType = (typeof CHANNEL_TYPES)[number];
 

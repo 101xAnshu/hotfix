@@ -1,5 +1,5 @@
 import { prisma } from "@hotfix/db";
-import { billingEnabled } from "../../config/env";
+import { billingEnabled, isHosted } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { clearWorkspaceData, forgetUnusedTelegramBots } from "../workspaces/workspace-data";
 import { hasAccess, RETENTION_DAYS, workspaceHasAccess } from "./billing.service";
@@ -47,7 +47,7 @@ export async function jobWorkspaceId(payload: unknown): Promise<string | null> {
 
 /** False when the job is for a workspace whose subscription has ended. */
 export async function jobAllowed(payload: unknown): Promise<boolean> {
-  if (!billingEnabled()) return true;
+  if (!isHosted()) return true;
   const workspaceId = await jobWorkspaceId(payload);
   return !workspaceId || (await workspaceHasAccess(workspaceId));
 }

@@ -7,8 +7,8 @@ import { VERSION } from "./lib/version";
 const app = createApp();
 const server = app.listen(env.API_PORT, () => {
   if (env.HOSTED) logger.info("hosted mode: shared-instance checks and limits are on");
-  if (env.HOSTED && !env.DODO_API_KEY)
-    logger.warn("hosted mode without DODO_* billing variables: every workspace has full access");
+  if (env.HOSTED && !env.POLAR_ACCESS_TOKEN)
+    logger.warn("hosted mode without POLAR_* billing variables: no workspace has access yet");
   if (isProd && !trustProxy) {
     logger.warn(
       "Hotfix sign-in rate limits are shared per path. Set TRUST_PROXY=1 behind an HTTPS reverse proxy that overwrites X-Forwarded-For.",

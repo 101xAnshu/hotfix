@@ -18,17 +18,16 @@ const go = ({ url }: { url: string }) => {
   window.location.href = url;
 };
 
-/** Opens Dodo's checkout in this tab. */
+/** Opens Polar's checkout in this tab. */
 export function useCheckout() {
   return useMutation({
-    mutationFn: (body: { plan: "monthly" | "yearly" }) =>
-      api.post<{ url: string }>("/billing/checkout", body),
+    mutationFn: () => api.post<{ url: string }>("/billing/checkout"),
     onSuccess: go,
     meta: { silent: true },
   });
 }
 
-/** Opens Dodo's customer portal: plan changes, card, invoices, cancelling. */
+/** Opens Polar's customer portal: card, invoices, cancelling. */
 export function usePortal() {
   return useMutation({
     mutationFn: () => api.post<{ url: string }>("/billing/portal"),
