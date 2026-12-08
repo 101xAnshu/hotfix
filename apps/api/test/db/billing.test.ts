@@ -7,6 +7,8 @@ import {
   billingState,
   forgetAccess,
   hasAccess,
+  portalLink,
+  startCheckout,
   workspaceHasAccess,
 } from "../../src/modules/billing/billing.service";
 import { jobAllowed, sweepLapsedWorkspaces } from "../../src/modules/billing/gate";
@@ -336,6 +338,113 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
     expect(w.dataClearedAt).not.toBeNull();
   });
 
+  test("subscription.created arriving after the activation doesn't undo it", async () => {
+    const w = await workspace();
+    await applyWebhook(
+      "m1",
+      event("subscription.active", { status: "active", created_at: at(0) }, 2, w.id),
+    );
+    // Created first, delivered last: no modified_at yet, and a later delivery timestamp.
+    const created = event(
+      "subscription.created",
+      { status: "incomplete", modified_at: null, created_at: at(0) },
+      0,
+      w.id,
+    );
+    created.timestamp = at(5);
+    expect(await applyWebhook("m2", created)).toBe("ignored");
+    expect(await workspaceHasAccess(w.id)).toBe(true);
+  });
+
+  test("signing up again with the same email: the checkout metadata wins", async () => {
+    const w = await workspace();
+    // Polar kept the customer from a deleted workspace, with its old external id.
+    const result = await applyWebhook(
+      "m1",
+      event(
+        "subscription.active",
+        { status: "active", metadata: { workspace_id: w.id } },
+        0,
+        "deleted-workspace",
+      ),
+    );
+    expect(result).toBe("applied");
+    expect(await workspaceHasAccess(w.id)).toBe(true);
+  });
+
+  test("a second subscription replaces the current one only when it's new and running", async () => {
+    const w = await workspace();
+    await applyWebhook("m1", event("subscription.active", { status: "active" }, 1, w.id));
+    // An old duplicate on the same customer, scheduled to end, can't take over.
+    expect(
+      await applyWebhook(
+        "m2",
+        event(
+          "subscription.canceled",
+          { id: "sub_2", status: "active", cancel_at_period_end: true },
+          2,
+          w.id,
+        ),
+      ),
+    ).toBe("ignored");
+    // A fresh one from this workspace's checkout can.
+    expect(
+      await applyWebhook(
+        "m3",
+        event(
+          "subscription.active",
+          { id: "sub_3", status: "active", metadata: { workspace_id: w.id } },
+          3,
+          w.id,
+        ),
+      ),
+    ).toBe("applied");
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.subscriptionId).toBe("sub_3");
+  });
+
+  test("a failed renewal doesn't start the deletion clock until Polar gives up", async () => {
+    const w = await workspace();
+    const u = await owner(w.id);
+    await applyWebhook(
+      "m1",
+      event("subscription.active", { status: "active", current_period_end: future }, 1, w.id),
+    );
+    await applyWebhook(
+      "m2",
+      event("subscription.updated", { status: "past_due", current_period_end: future }, 2, w.id),
+    );
+    let saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.lapsedAt).toBeNull();
+    expect((await billingState(w.id, u.id)).deleteAfter).toBeNull();
+    await sweepLapsedWorkspaces();
+    saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.lapsedAt).toBeNull();
+
+    await applyWebhook(
+      "m3",
+      event("subscription.revoked", { status: "canceled", current_period_end: future }, 3, w.id),
+    );
+    saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.lapsedAt).not.toBeNull();
+  });
+
+  test("the sweep marks an active subscription with no renewal well past its period", async () => {
+    const w = await workspace();
+    const ended = new Date(Date.now() - 10 * DAY);
+    await prisma.workspace.update({
+      where: { id: w.id },
+      data: {
+        subscriptionStatus: "active",
+        subscribedAt: new Date(Date.now() - 40 * DAY),
+        currentPeriodEnd: ended,
+      },
+    });
+    await sweepLapsedWorkspaces();
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(saved.lapsedAt?.getTime()).toBe(ended.getTime());
+  });
+
   test("a first payment that never completes doesn't start the deletion clock", async () => {
     const w = await workspace();
     await applyWebhook(
@@ -346,6 +455,102 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
     expect(saved.subscriptionStatus).toBe("incomplete_expired");
     expect(saved.lapsedAt).toBeNull();
     expect(saved.subscribedAt).toBeNull();
+  });
+});
+
+/** Replaces fetch with a fake Polar. `answer` picks the reply for each request. */
+function fakePolar(answer: (method: string, path: string) => [number, unknown]) {
+  const calls: { method: string; path: string; body: unknown }[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const method = init.method ?? "GET";
+    const path = new URL(url).pathname;
+    calls.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+    const [status, body] = answer(method, path);
+    return new Response(JSON.stringify(body), { status });
+  }) as unknown as typeof fetch;
+  return calls;
+}
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("billing with Polar calls", () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(async () => {
+    await resetDb();
+    enableBilling();
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    disableBilling();
+  });
+
+  test("checkout is offered only before a subscription or after it ended", async () => {
+    const w = await workspace();
+    const u = await owner(w.id);
+    fakePolar(() => [201, { url: "https://polar.test/checkout" }]);
+    expect(await startCheckout(w.id, u.id)).toBe("https://polar.test/checkout");
+    expect((await billingState(w.id, u.id)).canSubscribe).toBe(true);
+    for (const status of ["active", "past_due", "paused", "incomplete", "trialing"]) {
+      await prisma.workspace.update({ where: { id: w.id }, data: { subscriptionStatus: status } });
+      await expect(startCheckout(w.id, u.id)).rejects.toThrow(/already has a subscription/);
+      expect((await billingState(w.id, u.id)).canSubscribe).toBe(false);
+    }
+    for (const status of ["canceled", "incomplete_expired", "unpaid"]) {
+      await prisma.workspace.update({ where: { id: w.id }, data: { subscriptionStatus: status } });
+      expect(await startCheckout(w.id, u.id)).toBe("https://polar.test/checkout");
+    }
+  });
+
+  test("the portal opens for the stored Polar customer, not the workspace id", async () => {
+    const w = await workspace();
+    const u = await owner(w.id);
+    await prisma.workspace.update({ where: { id: w.id }, data: { billingCustomerId: "cus_7" } });
+    const calls = fakePolar(() => [201, { customer_portal_url: "https://polar.test/portal" }]);
+    expect(await portalLink(w.id, u.id)).toBe("https://polar.test/portal");
+    expect(calls[0]!.body).toMatchObject({ customer_id: "cus_7" });
+  });
+
+  test("a full refund revokes the subscription it paid for; a partial one doesn't", async () => {
+    const calls = fakePolar(() => [200, {}]);
+    const refund = (id: string, status: string) =>
+      applyWebhook(id, {
+        type: "order.refunded",
+        timestamp: at(0),
+        data: { id: "ord_1", status, subscription_id: "sub_1" },
+      });
+    expect(await refund("m1", "partially_refunded")).toBe("ignored");
+    expect(calls).toHaveLength(0);
+    expect(await refund("m2", "refunded")).toBe("revoked");
+    expect(calls).toEqual([{ method: "DELETE", path: "/v1/subscriptions/sub_1", body: undefined }]);
+    expect(await prisma.billingEvent.count()).toBe(2);
+  });
+
+  test("an opened dispute revokes the subscription of the disputed order", async () => {
+    const calls = fakePolar((method) =>
+      method === "GET" ? [200, { subscription_id: "sub_1" }] : [200, {}],
+    );
+    const result = await applyWebhook("m1", {
+      type: "dispute.created",
+      timestamp: at(0),
+      data: { id: "dsp_1", status: "needs_response", order_id: "ord_1" },
+    });
+    expect(result).toBe("revoked");
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      "GET /v1/orders/ord_1",
+      "DELETE /v1/subscriptions/sub_1",
+    ]);
+  });
+
+  test("a refund for a subscription already revoked is fine; Polar down is retried", async () => {
+    fakePolar(() => [403, { error: "AlreadyCanceledSubscription", detail: "x" }]);
+    const refunded: PolarEvent = {
+      type: "order.refunded",
+      timestamp: at(0),
+      data: { id: "ord_1", status: "refunded", subscription_id: "sub_1" },
+    };
+    expect(await applyWebhook("m1", refunded)).toBe("revoked");
+    fakePolar(() => [503, {}]);
+    await expect(applyWebhook("m2", refunded)).rejects.toThrow();
+    // Not recorded, so Polar's retry gets another go.
+    expect(await prisma.billingEvent.findUnique({ where: { id: "m2" } })).toBeNull();
   });
 });
 
@@ -399,6 +604,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("deleting a paid account", () =>
     calls = answer(401);
     await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
     expect(calls()).toBe(1);
+    expect(await prisma.user.count()).toBe(1);
+  }, 15_000);
+
+  test("Polar says it's already revoked (403): the account is deleted", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    const calls = fakePolar(() => [403, { error: "AlreadyCanceledSubscription", detail: "x" }]);
+    await deleteAccount(u.id);
+    expect(calls).toHaveLength(1);
+    expect(await prisma.user.count()).toBe(0);
+  });
+
+  test("other refusals stop the deletion; a locked subscription (409) is retried", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    let calls = fakePolar(() => [403, { error: "NotPermitted", detail: "x" }]);
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(calls).toHaveLength(1);
+    calls = fakePolar(() => [409, { error: "SubscriptionLocked", detail: "x" }]);
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(calls).toHaveLength(3);
     expect(await prisma.user.count()).toBe(1);
   }, 15_000);
 

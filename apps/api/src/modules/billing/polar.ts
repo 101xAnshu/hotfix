@@ -37,8 +37,16 @@ async function polar<T>(method: string, path: string, body?: object): Promise<T 
     const text = await res.text().catch(() => "");
     // Logged for the operator; people see a plain message.
     logger.warn("polar request rejected", { path, status: res.status, body: text.slice(0, 500) });
+    let upstreamError: string | undefined;
+    try {
+      const parsed = JSON.parse(text) as { error?: unknown };
+      if (typeof parsed?.error === "string") upstreamError = parsed.error;
+    } catch {
+      // Not JSON; the status alone has to do.
+    }
     throw new HttpError(502, "billing_unavailable", "The payment provider refused the request", {
       upstreamStatus: res.status,
+      upstreamError,
     });
   }
   if (res.status === 204) return null;
@@ -53,8 +61,9 @@ export function planFor(productId: string | undefined): Plan | null {
 }
 
 /**
- * A checkout for the workspace. The workspace id is the Polar customer's external id, so every
- * event about the subscription names the workspace it belongs to.
+ * A checkout for the workspace. The workspace id goes in the metadata, which Polar copies to the
+ * subscription, so every event about it names the workspace. It's also sent as the customer's
+ * external id, but Polar keeps a customer's first external id, so the metadata comes first.
  */
 export async function createCheckout(input: {
   workspaceId: string;
@@ -78,9 +87,9 @@ export async function createCheckout(input: {
   return session.url;
 }
 
-export async function createPortalLink(workspaceId: string, returnUrl: string): Promise<string> {
+export async function createPortalLink(customerId: string, returnUrl: string): Promise<string> {
   const session = await polar<{ customer_portal_url?: string }>("POST", "/v1/customer-sessions/", {
-    external_customer_id: workspaceId,
+    customer_id: customerId,
     return_url: returnUrl,
   });
   if (!session?.customer_portal_url)
@@ -91,6 +100,15 @@ export async function createPortalLink(workspaceId: string, returnUrl: string): 
 /** Ends the subscription now (revoke), not at the end of the period. */
 export async function revokeSubscription(subscriptionId: string): Promise<void> {
   await polar("DELETE", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
+}
+
+/** The subscription an order paid for, if any. */
+export async function orderSubscriptionId(orderId: string): Promise<string | null> {
+  const order = await polar<{ subscription_id?: string | null }>(
+    "GET",
+    `/v1/orders/${encodeURIComponent(orderId)}`,
+  );
+  return order?.subscription_id ?? null;
 }
 
 /**
@@ -118,19 +136,27 @@ export function verifyWebhook(
     .some((part) => part.startsWith("v1,") && safeEqual(part.slice(3), expected));
 }
 
-/** The parts of a Polar subscription webhook Hotfix reads (API version 2026-10). */
+/**
+ * The parts of a Polar webhook Hotfix reads (API version 2026-10): subscription events, and the
+ * order.refunded and dispute.created events that end a subscription.
+ */
 export interface PolarEvent {
   type: string;
   timestamp: string;
   data: {
     id?: string;
-    /** When the subscription last changed; orders events better than the delivery time. */
+    /** When the object last changed; null until its first change. */
     modified_at?: string | null;
+    created_at?: string;
     status?: string;
     product_id?: string;
     current_period_end?: string | null;
     cancel_at_period_end?: boolean;
     customer_id?: string;
+    /** On orders. */
+    subscription_id?: string | null;
+    /** On disputes. */
+    order_id?: string;
     customer?: { id?: string; external_id?: string | null; email?: string };
     metadata?: Record<string, unknown>;
   };

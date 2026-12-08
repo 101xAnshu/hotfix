@@ -2,7 +2,7 @@ import { prisma } from "@hotfix/db";
 import { billingEnabled, isHosted } from "../../config/env";
 import { logger } from "../../lib/logger";
 import { clearWorkspaceData, forgetUnusedTelegramBots } from "../workspaces/workspace-data";
-import { hasAccess, RETENTION_DAYS, workspaceHasAccess } from "./billing.service";
+import { hasLapsed, RETENTION_DAYS, workspaceHasAccess } from "./billing.service";
 
 /**
  * Where the paywall applies besides the API: background work for a workspace without a
@@ -55,7 +55,8 @@ export async function jobAllowed(payload: unknown): Promise<boolean> {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Hourly. Marks paid workspaces whose period ran out without a webhook saying so, and deletes
+ * Hourly. Marks paid workspaces whose period ran out without a webhook saying so (an "active"
+ * subscription well past its period end), and deletes
  * the data of workspaces lapsed for more than RETENTION_DAYS: projects (with their incidents,
  * events and fixes), channels, queued jobs and saved keys. The workspace and its members stay,
  * so subscribing again starts fresh. Each workspace is locked and checked again before anything
@@ -68,7 +69,7 @@ export async function sweepLapsedWorkspaces(now = new Date()): Promise<void> {
     select: { id: true, subscriptionStatus: true, currentPeriodEnd: true },
   });
   for (const w of unmarked)
-    if (!hasAccess(w, now))
+    if (hasLapsed(w, now))
       // Only if nothing changed since it was read (a webhook may have renewed it).
       await prisma.workspace.updateMany({
         where: {
@@ -92,7 +93,7 @@ export async function sweepLapsedWorkspaces(now = new Date()): Promise<void> {
       async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${id} FOR UPDATE`;
         const w = await tx.workspace.findUnique({ where: { id } });
-        if (!w || w.dataClearedAt || !w.lapsedAt || w.lapsedAt >= cutoff || hasAccess(w, now))
+        if (!w || w.dataClearedAt || !w.lapsedAt || w.lapsedAt >= cutoff || !hasLapsed(w, now))
           return null;
         const result = await clearWorkspaceData(id, tx);
         await tx.workspace.update({ where: { id }, data: { dataClearedAt: now } });

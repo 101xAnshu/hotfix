@@ -56,6 +56,8 @@ export interface BillingDTO {
   cancelAtPeriodEnd: boolean;
   /** A billing account exists, so the customer portal can open. */
   canManage: boolean;
+  /** No subscription yet, or the last one ended, so checkout is offered. */
+  canSubscribe: boolean;
   isOwner: boolean;
   /** When a lapsed workspace's data is deleted, unless it subscribes again. */
   deleteAfter: string | null;
