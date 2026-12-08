@@ -7,4 +7,7 @@ UPDATE "Workspace" SET "subscriptionId" = NULL, "subscriptionStatus" = NULL,
   "subscriptionEventAt" = NULL, "billingCustomerId" = NULL,
   "subscribedAt" = NULL, "lapsedAt" = NULL, "dataClearedAt" = NULL
 WHERE "subscriptionId" IS NOT NULL OR "billingCustomerId" IS NOT NULL
-  OR "subscriptionStatus" IS NOT NULL OR "subscribedAt" IS NOT NULL;
+  OR "subscriptionStatus" IS NOT NULL OR "subscriptionPlan" IS NOT NULL
+  OR "currentPeriodEnd" IS NOT NULL OR "cancelAtPeriodEnd" = true
+  OR "subscriptionEventAt" IS NOT NULL OR "subscribedAt" IS NOT NULL
+  OR "lapsedAt" IS NOT NULL OR "dataClearedAt" IS NOT NULL;
