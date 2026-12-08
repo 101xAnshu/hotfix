@@ -104,6 +104,7 @@ export const PRIVACY: LegalDoc = {
         "What your apps send: error messages, stack traces, request metrics and release names. From these Hotfix creates incidents, diagnoses, patches and regression tests, and keeps the short pieces of your code they cite.",
         "Your subscription status from Polar. We never see or store your card details.",
         "Server logs with IP addresses, kept for a short time to run and secure the service.",
+        "Basic usage analytics on usehotfix.com: pages visited, button clicks on the site, and product milestones such as sign-up, subscription changes, project setup and fix PR outcomes. Once you sign in, these events are tied to your internal account id so we can see whether Hotfix works for you. We don't send your code, stack traces, incident text, keys or email address to analytics.",
       ],
     },
     {
@@ -116,24 +117,25 @@ export const PRIVACY: LegalDoc = {
       heading: "Who else processes data",
       body: [
         "Render hosts the service and its database. GitHub signs you in and holds your repositories. Polar handles payment and tax as the merchant of record. The model provider, E2B and the chat or paging tools you configure receive what Hotfix sends them on your behalf, under your own accounts with them.",
+        "PostHog (EU cloud) processes usage analytics on our behalf, with IP address capture turned off.",
       ],
     },
     {
       heading: "Cookies",
       body: [
-        "One session cookie keeps you signed in. There are no advertising or tracking cookies.",
+        "One session cookie keeps you signed in. There are no advertising or tracking cookies. Analytics runs in page memory without cookies or local storage; if you opt out of browser analytics, we save that choice in your browser's local storage so it sticks.",
       ],
     },
     {
       heading: "How long we keep it",
       body: [
-        "Older events of an incident are trimmed as new ones arrive. A workspace's data is deleted 30 days after its subscription ends, unless it subscribes again. Deleting your account in Settings removes your profile and any workspace only you belong to, right away. Payment records are kept by Polar as the law requires.",
+        "Older events of an incident are trimmed as new ones arrive. A workspace's data is deleted 30 days after its subscription ends, unless it subscribes again. Deleting your account in Settings removes your profile and any workspace only you belong to, right away. Payment records are kept by Polar as the law requires. Analytics events in PostHog are kept for up to 1 year, and you can ask us to delete events tied to your account id at any time.",
       ],
     },
     {
       heading: "Your choices",
       body: [
-        `You can see and change your data in the app, and delete your account in Settings. For a copy of your data or any other request, write to ${CONTACT}.`,
+        `You can opt out of browser analytics below or in Settings. You can also see and change your data in the app, and delete your account in Settings. For a copy of your data, deletion of analytics records, or any other request, write to ${CONTACT}.`,
       ],
     },
   ],
