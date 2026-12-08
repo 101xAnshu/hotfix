@@ -6,7 +6,7 @@ import { Container } from "@/modules/landing/components/ui";
 import type { LegalDoc } from "./content";
 
 /** Terms, privacy and refunds. Only the hosted instance has them; self-hosters write their own. */
-export function LegalPage({ doc }: { doc: LegalDoc }) {
+export function LegalPage({ doc, after }: { doc: LegalDoc; after?: React.ReactNode }) {
   if (!HOSTED) notFound();
   return (
     <div className="landing min-h-screen">
@@ -28,6 +28,7 @@ export function LegalPage({ doc }: { doc: LegalDoc }) {
               ))}
             </section>
           ))}
+          {after && <div className="mt-6">{after}</div>}
         </Container>
       </main>
       <Footer base="/" bare />

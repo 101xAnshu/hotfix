@@ -93,7 +93,7 @@ function Leave() {
   return (
     <p className="t-13 mt-5 text-muted-foreground">
       Rather not pay?{" "}
-      <a href={DOCS_URL} className="text-mint hover:underline">
+      <a href={DOCS_URL} data-cta="self_host_docs:billing" className="text-mint hover:underline">
         Run Hotfix on your own server
       </a>{" "}
       for free. It's open source. To leave instead,{" "}

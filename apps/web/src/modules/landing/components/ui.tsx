@@ -59,16 +59,20 @@ export function ButtonLink({
   variant = "primary",
   children,
   className,
+  cta,
 }: {
   href: string;
   variant?: keyof typeof BUTTON;
   children: React.ReactNode;
   className?: string;
+  /** "target:location" for the hosted cta_clicked event, e.g. "login:hero". */
+  cta?: string;
 }) {
   const external = href.startsWith("http");
   return (
     <Link
       href={href}
+      data-cta={cta}
       target={external ? "_blank" : undefined}
       rel={external ? "noreferrer" : undefined}
       className={cn(BUTTON[variant], className)}

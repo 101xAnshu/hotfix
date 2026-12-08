@@ -122,7 +122,11 @@ export function Nav({ base = "" }: { base?: string }) {
           <Link href="/login" className={cn(link, "hidden px-2 min-[960px]:block")}>
             Sign in
           </Link>
-          <Link href="/login" className={cn(BUTTON.primary, "h-8 px-3 text-[13px]")}>
+          <Link
+            href="/login"
+            data-cta="login:nav"
+            className={cn(BUTTON.primary, "h-8 px-3 text-[13px]")}
+          >
             Get started
           </Link>
           <button

@@ -22,8 +22,15 @@ export function Hero() {
             you to merge
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <ButtonLink href="/login">Get started</ButtonLink>
-            <ButtonLink href={GITHUB_URL} variant="secondary" className="bg-black/40 backdrop-blur">
+            <ButtonLink href="/login" cta="login:hero">
+              Get started
+            </ButtonLink>
+            <ButtonLink
+              href={GITHUB_URL}
+              variant="secondary"
+              className="bg-black/40 backdrop-blur"
+              cta="github:hero"
+            >
               <GithubLogoIcon className="size-4" /> Star on GitHub
             </ButtonLink>
           </div>

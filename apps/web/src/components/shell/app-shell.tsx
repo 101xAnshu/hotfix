@@ -6,6 +6,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment } from "react";
+import { AnalyticsIdentity } from "@/components/analytics";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -103,6 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
   return (
     <SidebarProvider>
+      <AnalyticsIdentity />
       <AppSidebar />
       <SidebarInset className="min-w-0">
         <header className="sticky top-0 z-20 flex h-[52px] shrink-0 items-center gap-2 border-b border-border/70 bg-background/85 px-3 backdrop-blur-xl">

@@ -29,8 +29,10 @@ export function FinalCta() {
             : "Apache 2.0 licensed. Runs on your server with your model key"}
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
-          <ButtonLink href="/login">Get started</ButtonLink>
-          <ButtonLink href={DOCS_URL} variant="secondary">
+          <ButtonLink href="/login" cta="login:final">
+            Get started
+          </ButtonLink>
+          <ButtonLink href={DOCS_URL} variant="secondary" cta="self_host_docs:final">
             {HOSTED ? "Self-host it" : "Read the docs"}
           </ButtonLink>
         </div>

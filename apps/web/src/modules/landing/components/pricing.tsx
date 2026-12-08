@@ -98,7 +98,7 @@ export function Pricing({ page = false }: { page?: boolean }) {
             note="Per workspace, plus any tax shown at checkout. No free trial."
             items={HOSTED_PLAN}
             cta={
-              <ButtonLink href="/login" className="w-full">
+              <ButtonLink href="/login" className="w-full" cta="login:pricing">
                 Get started
               </ButtonLink>
             }
@@ -109,7 +109,12 @@ export function Pricing({ page = false }: { page?: boolean }) {
             note="You pay for your own server, model tokens and sandbox time."
             items={SELF_HOSTED}
             cta={
-              <ButtonLink href={DOCS_URL} variant="secondary" className="w-full">
+              <ButtonLink
+                href={DOCS_URL}
+                variant="secondary"
+                className="w-full"
+                cta="self_host_docs:pricing"
+              >
                 Read the self-hosting docs
               </ButtonLink>
             }

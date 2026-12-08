@@ -4,6 +4,7 @@ import { SignOutIcon, TrashIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { AnalyticsOptOut } from "@/components/analytics";
 import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -52,6 +53,9 @@ function AccountSettings() {
           </>
         )}
       </dl>
+      <div className="mt-6 max-w-lg">
+        <AnalyticsOptOut />
+      </div>
       <Button variant="outline" className="mt-6" onClick={() => logout.mutate()}>
         <SignOutIcon /> Sign out
       </Button>

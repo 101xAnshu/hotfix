@@ -14,11 +14,15 @@ COPY packages/tsconfig ./packages/tsconfig
 COPY apps/web ./apps/web
 # /api/* is proxied to the API. Rewrites are resolved at build time for standalone output.
 ARG API_INTERNAL_URL=http://api:4000
-# "true" only when building the shared hosted instance; changes copy, not behaviour.
+# "true" only when building the shared hosted instance: hosted copy, legal pages and pricing.
 ARG NEXT_PUBLIC_HOSTED=false
 # Hosted builds only: the support address the terms, privacy and refund pages give.
 ARG NEXT_PUBLIC_CONTACT_EMAIL=
-ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_HOSTED=$NEXT_PUBLIC_HOSTED NEXT_PUBLIC_CONTACT_EMAIL=$NEXT_PUBLIC_CONTACT_EMAIL NEXT_TELEMETRY_DISABLED=1
+# Hosted builds only: product analytics. Ignored unless NEXT_PUBLIC_HOSTED=true; leave empty
+# when self-hosting and nothing is sent anywhere.
+ARG NEXT_PUBLIC_POSTHOG_KEY=
+ARG NEXT_PUBLIC_POSTHOG_HOST=
+ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_PUBLIC_HOSTED=$NEXT_PUBLIC_HOSTED NEXT_PUBLIC_CONTACT_EMAIL=$NEXT_PUBLIC_CONTACT_EMAIL NEXT_PUBLIC_POSTHOG_KEY=$NEXT_PUBLIC_POSTHOG_KEY NEXT_PUBLIC_POSTHOG_HOST=$NEXT_PUBLIC_POSTHOG_HOST NEXT_TELEMETRY_DISABLED=1
 # public/ may be empty, and git does not keep empty folders.
 RUN mkdir -p apps/web/public && cd apps/web && bun run build
 

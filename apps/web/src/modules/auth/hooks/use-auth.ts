@@ -2,6 +2,7 @@
 
 import type { AuthConfigDTO, UserDTO } from "@hotfix/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { resetAnalytics } from "@/lib/analytics";
 import { api } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { qk } from "@/lib/query-keys";
@@ -70,6 +71,7 @@ export function useDeleteAccount() {
     mutationFn: () => api.delete<void>("/auth/me", { confirm: "delete" }),
     onSuccess: () => {
       qc.clear();
+      resetAnalytics();
       window.location.href = "/";
     },
   });
@@ -81,6 +83,7 @@ export function useLogout() {
     mutationFn: () => authClient.signOut(),
     onSettled: () => {
       qc.clear();
+      resetAnalytics();
       window.location.href = "/login";
     },
   });
