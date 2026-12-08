@@ -50,10 +50,11 @@ export const canSubscribe = (status: string | null) => !status || ENDED.has(stat
 
 /**
  * A paid workspace that lost access for good, which starts the retention clock. Not while Polar
- * is still retrying a failed renewal (past_due): that either recovers or ends as canceled.
+ * is still retrying a failed renewal (past_due), which either recovers or ends as canceled, and
+ * not while the subscription is paused, since it resumes by itself.
  */
 export const hasLapsed = (w: BillingFields, now = new Date()) =>
-  !hasAccess(w, now) && w.subscriptionStatus !== "past_due";
+  !hasAccess(w, now) && w.subscriptionStatus !== "past_due" && w.subscriptionStatus !== "paused";
 
 // Ingest, the worker and the poller ask on every event; the answer changes rarely.
 const cache = new Map<string, { access: boolean; until: number }>();
@@ -185,14 +186,15 @@ async function workspaceFor(d: PolarEvent["data"]): Promise<string | null> {
  * AlreadyCanceledSubscription, or 404 for one it doesn't know). Throws when it might still bill:
  * Polar unreachable, a locked subscription (409, mid-update), a bad API key.
  */
-async function revokeIfLive(subscriptionId: string): Promise<void> {
+async function revokeIfLive(subscriptionId: string, timeoutMs?: number): Promise<void> {
   try {
-    await revokeSubscription(subscriptionId);
+    await revokeSubscription(subscriptionId, timeoutMs);
   } catch (err) {
     const { upstreamStatus, upstreamError } =
       ((err as HttpError).details as { upstreamStatus?: number; upstreamError?: string }) ?? {};
+    // Matched on Polar's error code too: a removed API version also answers 404.
     if (
-      upstreamStatus === 404 ||
+      (upstreamStatus === 404 && upstreamError === "ResourceNotFound") ||
       (upstreamStatus === 403 && upstreamError === "AlreadyCanceledSubscription")
     )
       return;
@@ -208,16 +210,22 @@ async function revokeIfLive(subscriptionId: string): Promise<void> {
  * Polar then sends subscription.revoked, which ends the access. Throws (so Polar retries the
  * delivery) when the revoke can't be confirmed.
  */
+/** Polar waits 10 seconds for a webhook answer; a dispute makes two calls. */
+const WEBHOOK_CALL_MS = 4_000;
+
+/** Events about another product in the same Polar organization are none of Hotfix's business. */
+const isOurProduct = (d: PolarEvent["data"]) => !d.product_id || !!planFor(d.product_id);
+
 async function endRefundedSubscription(event: PolarEvent): Promise<boolean> {
   const d = event.data ?? {};
   let subscriptionId: string | null = null;
   if (event.type === "order.refunded" && d.status === "refunded")
-    subscriptionId = d.subscription_id ?? null;
+    subscriptionId = isOurProduct(d) ? (d.subscription_id ?? null) : null;
   else if (event.type === "dispute.created" && d.order_id)
-    subscriptionId = await orderSubscriptionId(d.order_id);
+    subscriptionId = await orderSubscriptionId(d.order_id, WEBHOOK_CALL_MS);
   else return false;
   if (!subscriptionId) return false;
-  await revokeIfLive(subscriptionId);
+  await revokeIfLive(subscriptionId, WEBHOOK_CALL_MS);
   logger.info("revoked a refunded or disputed subscription", {
     type: event.type,
     subscriptionId,
@@ -243,6 +251,11 @@ export async function applyWebhook(
   event: PolarEvent,
 ): Promise<"applied" | "duplicate" | "ignored" | "revoked"> {
   const d = event.data ?? {};
+  const seen = await prisma.billingEvent.findUnique({
+    where: { id: webhookId },
+    select: { id: true },
+  });
+  if (seen) return "duplicate";
   // Before the delivery is recorded, so a failed revoke is retried. Revoking twice is harmless.
   if (await endRefundedSubscription(event)) {
     await prisma.billingEvent.createMany({
@@ -251,7 +264,8 @@ export async function applyWebhook(
     });
     return "revoked";
   }
-  const isSubscription = event.type.startsWith("subscription.") && !!d.id && !!d.status;
+  const isSubscription =
+    event.type.startsWith("subscription.") && !!d.id && !!d.status && isOurProduct(d);
   const match = isSubscription ? await workspaceFor(d) : null;
   if (isSubscription && !match)
     logger.warn("billing event for an unknown workspace", {
@@ -275,11 +289,16 @@ export async function applyWebhook(
     if (w.subscriptionEventAt && at < w.subscriptionEventAt) return "ignored" as const;
     const now = new Date();
     const paidNow = hasAccess(w, now);
-    // Another subscription replaces the stored one only once that one has ended, or when it's
-    // a new, running one bought through this workspace's own checkout. Late events about an old
-    // or duplicate subscription change nothing.
+    // Another subscription replaces the stored one once that one has ended, or when it's a new,
+    // running one from this workspace's own checkout and the stored one is unpaid or set to end.
+    // Late events about an old subscription change nothing. Neither does a second checkout
+    // while one is running (two tabs): refunding that duplicate's order revokes it and leaves
+    // the stored one alone.
     const fresh =
-      d.status === "active" && !d.cancel_at_period_end && d.metadata?.workspace_id === w.id;
+      (!paidNow || w.cancelAtPeriodEnd) &&
+      d.status === "active" &&
+      !d.cancel_at_period_end &&
+      d.metadata?.workspace_id === w.id;
     if (
       w.subscriptionId &&
       d.id !== w.subscriptionId &&
@@ -321,8 +340,15 @@ export async function cancelForDeletedWorkspace(
   w: Pick<Workspace, "id" | "subscriptionId" | "subscriptionStatus">,
   pause = (ms: number) => Bun.sleep(ms),
 ) {
-  if (!billingEnabled() || !w.subscriptionId) return;
+  if (!isHosted() || !w.subscriptionId) return;
   if (ENDED.has(w.subscriptionStatus ?? "")) return;
+  // A subscription that may still bill, and no way to reach Polar: keep the account.
+  if (!billingEnabled())
+    throw new HttpError(
+      502,
+      "billing_unavailable",
+      "Couldn't cancel your subscription with the payment provider, so nothing was deleted. Try again later.",
+    );
   for (let attempt = 1; ; attempt++) {
     try {
       // Already revoked or unknown to Polar counts as done: nothing is left to charge.

@@ -387,20 +387,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing", () => {
         ),
       ),
     ).toBe("ignored");
-    // A fresh one from this workspace's checkout can.
+    // A second checkout while the first is running (two tabs) doesn't take over either, so
+    // refunding the duplicate's order leaves the first one in place.
+    const fresh = event(
+      "subscription.active",
+      { id: "sub_3", status: "active", metadata: { workspace_id: w.id } },
+      3,
+      w.id,
+    );
+    expect(await applyWebhook("m3", fresh)).toBe("ignored");
     expect(
       await applyWebhook(
-        "m3",
-        event(
-          "subscription.active",
-          { id: "sub_3", status: "active", metadata: { workspace_id: w.id } },
-          3,
-          w.id,
-        ),
+        "m4",
+        event("subscription.revoked", { id: "sub_3", status: "canceled" }, 4, w.id),
       ),
-    ).toBe("applied");
+    ).toBe("ignored");
+    expect(await workspaceHasAccess(w.id)).toBe(true);
+    // Once the stored one is set to end, a fresh one from this workspace's checkout replaces it.
+    await applyWebhook(
+      "m5",
+      event("subscription.canceled", { status: "active", cancel_at_period_end: true }, 5, w.id),
+    );
+    expect(await applyWebhook("m6", { ...fresh, timestamp: at(6) })).toBe("ignored");
+    const resubscribed = event(
+      "subscription.active",
+      { id: "sub_4", status: "active", metadata: { workspace_id: w.id } },
+      6,
+      w.id,
+    );
+    expect(await applyWebhook("m7", resubscribed)).toBe("applied");
     const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
-    expect(saved.subscriptionId).toBe("sub_3");
+    expect(saved.subscriptionId).toBe("sub_4");
+  });
+
+  test("subscriptions to another product in the Polar organization are ignored", async () => {
+    const w = await workspace();
+    expect(
+      await applyWebhook(
+        "m1",
+        event("subscription.active", { status: "active", product_id: "prod_other" }, 0, w.id),
+      ),
+    ).toBe("ignored");
+    expect(await workspaceHasAccess(w.id)).toBe(false);
+  });
+
+  test("a paused subscription doesn't start the deletion clock", async () => {
+    const w = await workspace();
+    await applyWebhook("m1", event("subscription.active", { status: "active" }, 1, w.id));
+    await applyWebhook("m2", event("subscription.updated", { status: "paused" }, 2, w.id));
+    const saved = await prisma.workspace.findUniqueOrThrow({ where: { id: w.id } });
+    expect(hasAccess(saved)).toBe(false);
+    expect(saved.lapsedAt).toBeNull();
   });
 
   test("a failed renewal doesn't start the deletion clock until Polar gives up", async () => {
@@ -523,6 +560,40 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("billing with Polar calls", () =
     expect(await prisma.billingEvent.count()).toBe(2);
   });
 
+  test("a refund of another product's order revokes nothing", async () => {
+    const calls = fakePolar(() => [200, {}]);
+    const result = await applyWebhook("m1", {
+      type: "order.refunded",
+      timestamp: at(0),
+      data: { id: "ord_1", status: "refunded", subscription_id: "sub_1", product_id: "prod_other" },
+    });
+    expect(result).toBe("ignored");
+    expect(calls).toHaveLength(0);
+    // A dispute names only the order; the order says which product it was for.
+    const disputeCalls = fakePolar(() => [
+      200,
+      { subscription_id: "sub_1", product_id: "prod_other" },
+    ]);
+    await applyWebhook("m2", {
+      type: "dispute.created",
+      timestamp: at(0),
+      data: { id: "dsp_1", status: "needs_response", order_id: "ord_1" },
+    });
+    expect(disputeCalls.map((c) => c.method)).toEqual(["GET"]);
+  });
+
+  test("a redelivered refund isn't sent to Polar again", async () => {
+    const calls = fakePolar(() => [200, {}]);
+    const refunded: PolarEvent = {
+      type: "order.refunded",
+      timestamp: at(0),
+      data: { id: "ord_1", status: "refunded", subscription_id: "sub_1" },
+    };
+    expect(await applyWebhook("m1", refunded)).toBe("revoked");
+    expect(await applyWebhook("m1", refunded)).toBe("duplicate");
+    expect(calls).toHaveLength(1);
+  });
+
   test("an opened dispute revokes the subscription of the disputed order", async () => {
     const calls = fakePolar((method) =>
       method === "GET" ? [200, { subscription_id: "sub_1" }] : [200, {}],
@@ -631,9 +702,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("deleting a paid account", () =>
   test("Polar says the subscription is gone (404): the account is deleted", async () => {
     const { deleteAccount } = await import("../../src/modules/auth/auth.service");
     const u = await paidUser();
-    const calls = answer(404);
+    const calls = fakePolar(() => [404, { error: "ResourceNotFound", detail: "x" }]);
     await deleteAccount(u.id);
-    expect(calls()).toBe(1);
+    expect(calls).toHaveLength(1);
     expect(await prisma.user.count()).toBe(0);
+  });
+
+  test("a 404 that isn't about the subscription (a retired API version) stops it", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    answer(404);
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(await prisma.user.count()).toBe(1);
+  });
+
+  test("hosted with Polar switched off: a paid account isn't deleted", async () => {
+    const { deleteAccount } = await import("../../src/modules/auth/auth.service");
+    const u = await paidUser();
+    disableBilling();
+    env.HOSTED = true;
+    await expect(deleteAccount(u.id)).rejects.toThrow(/nothing was deleted/);
+    expect(await prisma.user.count()).toBe(1);
   });
 });

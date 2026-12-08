@@ -16,7 +16,12 @@ const BASE = {
 /** Pinned so payloads keep their shape. The webhook endpoint must use the same version. */
 const API_VERSION = "2026-10";
 
-async function polar<T>(method: string, path: string, body?: object): Promise<T | null> {
+async function polar<T>(
+  method: string,
+  path: string,
+  body?: object,
+  timeoutMs = 15_000,
+): Promise<T | null> {
   let res: Response;
   try {
     res = await fetch(`${BASE[env.POLAR_ENVIRONMENT]}${path}`, {
@@ -27,7 +32,7 @@ async function polar<T>(method: string, path: string, body?: object): Promise<T 
         ...(body ? { "content-type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     logger.warn("polar request failed", { path, err });
@@ -97,17 +102,31 @@ export async function createPortalLink(customerId: string, returnUrl: string): P
   return session.customer_portal_url;
 }
 
-/** Ends the subscription now (revoke), not at the end of the period. */
-export async function revokeSubscription(subscriptionId: string): Promise<void> {
-  await polar("DELETE", `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`);
+/**
+ * Ends the subscription now (revoke), not at the end of the period. Calls made while answering
+ * a webhook pass a short timeout: Polar gives up on a delivery after 10 seconds.
+ */
+export async function revokeSubscription(subscriptionId: string, timeoutMs?: number) {
+  await polar(
+    "DELETE",
+    `/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+    undefined,
+    timeoutMs,
+  );
 }
 
-/** The subscription an order paid for, if any. */
-export async function orderSubscriptionId(orderId: string): Promise<string | null> {
-  const order = await polar<{ subscription_id?: string | null }>(
+/** The Hotfix subscription an order paid for, or null (none, or another product's). */
+export async function orderSubscriptionId(
+  orderId: string,
+  timeoutMs?: number,
+): Promise<string | null> {
+  const order = await polar<{ subscription_id?: string | null; product_id?: string | null }>(
     "GET",
     `/v1/orders/${encodeURIComponent(orderId)}`,
+    undefined,
+    timeoutMs,
   );
+  if (order?.product_id && !planFor(order.product_id)) return null;
   return order?.subscription_id ?? null;
 }
 
