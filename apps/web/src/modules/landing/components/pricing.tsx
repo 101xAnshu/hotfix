@@ -7,7 +7,7 @@ import { ButtonLink, Container, SectionHead } from "./ui";
 
 const HOSTED_PLAN = [
   `Diagnoses, reproductions and fix PRs on up to ${HOSTED_LIMITS.projects} projects`,
-  `Up to ${HOSTED_LIMITS.channels} alert channels: Telegram, Slack, Discord, PagerDuty, webhooks`,
+  `Up to ${HOSTED_LIMITS.channels} alert channels on Slack, Discord, PagerDuty, webhooks and Telegram, with at most ${HOSTED_LIMITS.telegramChannels} on Telegram`,
   `${HOSTED_LIMITS.incidentsPerDay} new incidents and ${HOSTED_LIMITS.releasesPerDay} releases a day; repeats of known errors always count`,
   "Your own model and E2B keys, billed to you by those providers",
   "Access starts as soon as the payment goes through",

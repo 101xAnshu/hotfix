@@ -157,7 +157,7 @@ export const REFUNDS: LegalDoc = {
         "Hotfix is a digital service you can use as soon as you pay, and its open-source version is free to try on your own server first. So payments, the first one and renewals alike, aren't refundable once access starts, and we don't refund unused days of a month. The exceptions are below.",
         `If you were charged twice or charged by mistake, write to ${CONTACT} within 7 days and we'll refund the charge in full.`,
         "Nothing in this policy limits rights you have under consumer law that can't be waived.",
-        "A refunded or disputed payment ends the subscription and the workspace's access right away.",
+        "A payment refunded in full, or disputed with your bank, ends the subscription and the workspace's access right away.",
       ],
     },
     {

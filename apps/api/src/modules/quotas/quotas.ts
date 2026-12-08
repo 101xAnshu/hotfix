@@ -36,7 +36,7 @@ export async function assertCanAddChannel(workspaceId: string, type: ChannelType
     );
   if (telegram >= HOSTED_LIMITS.telegramChannels)
     throw limitReached(
-      `The hosted plan allows ${HOSTED_LIMITS.telegramChannels} Telegram channels per workspace. Delete one first.`,
+      `The hosted plan allows ${HOSTED_LIMITS.telegramChannels} Telegram ${HOSTED_LIMITS.telegramChannels === 1 ? "channel" : "channels"} per workspace. Delete one first.`,
     );
 }
 
