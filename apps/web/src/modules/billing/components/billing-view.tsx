@@ -108,19 +108,23 @@ function Leave() {
 function Current({ billing }: { billing: BillingDTO }) {
   const portal = usePortal();
   const end = billing.currentPeriodEnd ? date(billing.currentPeriodEnd) : null;
+  // "active" without access: the period ended and no renewal has come through.
+  const stale = billing.status === "active" && !billing.hasAccess;
   const line =
     billing.status !== "active"
       ? null
-      : billing.cancelAtPeriodEnd
-        ? end && `Cancelled. Access until ${end}.`
-        : end && `Renews on ${end}.`;
+      : stale
+        ? `The renewal hasn't come through yet, so access is paused. Check Manage billing${CONTACT ? ` or write to ${CONTACT}` : ""}.`
+        : billing.cancelAtPeriodEnd
+          ? end && `Cancelled. Access until ${end}.`
+          : end && `Renews on ${end}.`;
   return (
     <SettingsCard
       title="Hotfix monthly"
       description={[STATUS_TEXT[billing.status ?? ""], line].filter(Boolean).join(" ")}
       badge={billing.hasAccess ? "Active" : "Inactive"}
       ok={billing.hasAccess}
-      warn={billing.status === "past_due"}
+      warn={billing.status === "past_due" || stale}
     >
       <div className="flex flex-wrap gap-3">
         {billing.canManage && billing.isOwner && (
@@ -172,8 +176,8 @@ export function BillingView() {
             </SettingsCard>
           ) : !b?.enabled ? (
             <SettingsCard
-              title="Checkout isn't open yet"
-              description={`Hosted Hotfix costs $${b?.prices.monthly ?? HOSTED_PRICES.monthly} a month per workspace. We're finishing payment setup, so subscriptions can't be bought yet and workspaces here have no access until they can.${CONTACT ? ` Questions? Write to ${CONTACT}.` : ""}`}
+              title="Billing is unavailable right now"
+              description={`Hosted Hotfix costs $${b?.prices.monthly ?? HOSTED_PRICES.monthly} a month per workspace. Subscriptions can't be bought at the moment, so this workspace has no access yet.${CONTACT ? ` Questions? Write to ${CONTACT}.` : ""}`}
             >
               <Leave />
             </SettingsCard>
@@ -196,7 +200,7 @@ export function BillingView() {
                   </AlertDescription>
                 </Alert>
               )}
-              {b.deleteAfter && (
+              {b.deleteAfter && b.status !== "past_due" && (
                 <Alert variant="destructive">
                   <AlertDescription>
                     Your subscription ended. This workspace's projects, incidents and keys are
@@ -213,7 +217,7 @@ export function BillingView() {
                 </Alert>
               )}
               {b.status && <Current billing={b} />}
-              {!b.hasAccess && !confirming && <Plans billing={b} />}
+              {!b.hasAccess && b.canSubscribe && !confirming && <Plans billing={b} />}
             </>
           )}
         </div>
