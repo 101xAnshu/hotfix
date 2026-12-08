@@ -193,7 +193,7 @@ postgres      everything Hotfix stores
 | Patches                                                                                                                                       | Your repo, as a branch and a PR, through the GitHub App                     |
 | Incident summaries and buttons                                                                                                                | The chat apps you connected                                                 |
 | The repo at production's and the PR's commit, plus the regression test                                                                        | Your sandbox (E2B, or a local Docker container), only if you configured one |
-| Anything else                                                                                                                                 | Nowhere. There's no telemetry and no Hotfix cloud.                          |
+| Anything else                                                                                                                                 | Nowhere. There's no telemetry, and it never contacts us.                    |
 
 Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256-GCM) with your `ENCRYPTION_KEY`.
 

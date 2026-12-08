@@ -34,7 +34,7 @@ export function Security() {
           </tr>
           <tr>
             <td>Anything else</td>
-            <td>Nowhere. There's no telemetry and no Hotfix cloud.</td>
+            <td>Nowhere. There's no telemetry, and a self-hosted Hotfix never contacts us.</td>
           </tr>
         </tbody>
       </Table>
