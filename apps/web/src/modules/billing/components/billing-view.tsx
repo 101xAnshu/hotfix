@@ -140,9 +140,11 @@ function Current({ billing }: { billing: BillingDTO }) {
           </Button>
         )}
       </div>
-      <p className="t-13 mt-4 text-muted-foreground">
-        Update your card, download invoices or cancel in Manage billing.
-      </p>
+      {billing.canManage && billing.isOwner && (
+        <p className="t-13 mt-4 text-muted-foreground">
+          Update your card, download invoices or cancel in Manage billing.
+        </p>
+      )}
     </SettingsCard>
   );
 }
@@ -200,11 +202,12 @@ export function BillingView() {
                   </AlertDescription>
                 </Alert>
               )}
-              {b.deleteAfter && b.status !== "past_due" && (
+              {b.deleteAfter && (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    Your subscription ended. This workspace's projects, incidents and keys are
-                    deleted on {date(b.deleteAfter)} unless you subscribe again.
+                    {b.canSubscribe
+                      ? `Your subscription ended. This workspace's projects, incidents and keys are deleted on ${date(b.deleteAfter)} unless you subscribe again.`
+                      : `This workspace's projects, incidents and keys are deleted on ${date(b.deleteAfter)} unless the renewal goes through. Check Manage billing${CONTACT ? ` or write to ${CONTACT}` : ""}.`}
                   </AlertDescription>
                 </Alert>
               )}
