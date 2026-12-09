@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -13,13 +14,17 @@ import {
 import { useMe } from "@/modules/auth/hooks/use-auth";
 
 /**
- * Starts hosted-only analytics once per page load, and records clicks on elements marked
+ * Starts hosted-only analytics, and records clicks on elements marked
  * data-cta="target:location" (the sign-up, self-host and GitHub buttons). Renders nothing.
  */
 export function AnalyticsStart() {
+  const pathname = usePathname();
+  // Again on each route change: analytics waits until the visitor leaves an action link.
+  useEffect(() => {
+    if (ANALYTICS_ENABLED && pathname) startAnalytics();
+  }, [pathname]);
   useEffect(() => {
     if (!ANALYTICS_ENABLED) return;
-    startAnalytics();
     const onClick = (e: MouseEvent) => {
       const el = (e.target as Element | null)?.closest?.("[data-cta]");
       const [target, location] = (el?.getAttribute("data-cta") ?? "").split(":");

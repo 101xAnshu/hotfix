@@ -11,7 +11,8 @@ import { safeRoute } from "@/lib/report-issue";
  *
  * What it records: page views (route words only, see `scrub`) and the few named events passed to
  * `track`. No autocapture, replay, heatmaps, surveys or flags. State lives in page memory, so
- * there are no analytics cookies or storage; only an opt-out choice is saved, in localStorage.
+ * there are no analytics cookies or storage; only the opt-out switch's setting is saved, in
+ * localStorage.
  */
 // Spelled out instead of using HOSTED so the bundler sees a constant and drops posthog-js
 // and the key from self-hosted builds.
@@ -26,20 +27,59 @@ export const ANALYTICS_ENABLED = HOSTED && KEY.length > 0;
 let client: Promise<PostHog | null> | null = null;
 
 /** Rewrites URLs to route words, so IDs and the signed tokens in /a/<token> never leave. */
-function scrubUrl(value: unknown): unknown {
+function scrubUrl(value: unknown, origin: string): unknown {
   if (typeof value !== "string" || !value) return value;
+  // PostHog's markers such as "$direct" (no referrer) aren't URLs.
+  if (!/^(https?:\/\/|\/)/i.test(value)) return value;
   try {
-    const url = new URL(value, window.location.origin);
-    if (url.origin !== window.location.origin) return url.origin;
+    const url = new URL(value, origin);
+    if (url.origin !== origin) return url.origin;
     return `${url.origin}${safeRoute(url.pathname)}`;
   } catch {
     return undefined;
   }
 }
 
+/** One-click action links carry a signed token in the path. */
+function onActionLink() {
+  return window.location.pathname.startsWith("/a/");
+}
+
+// posthog-js copies the page URL and referrer into several properties: the current ones, the
+// session's entry ones, and the first-seen ones it sets on the person. Every key that holds a
+// URL or path is rewritten, wherever it sits on the event.
+const URL_KEY = /(url|pathname|referrer)$/i;
+
+function scrubAll(props: Record<string, unknown> | undefined, origin: string) {
+  if (!props) return;
+  for (const key of Object.keys(props)) {
+    if (!URL_KEY.test(key)) continue;
+    props[key] = /pathname$/i.test(key)
+      ? safeRoute(String(props[key]))
+      : scrubUrl(props[key], origin);
+  }
+}
+
+type Scrubbable = {
+  properties?: Record<string, unknown>;
+  $set?: Record<string, unknown>;
+  $set_once?: Record<string, unknown>;
+};
+
+/** Rewrites every URL, path and referrer on an outgoing event, in place. */
+export function scrubEvent<T extends Scrubbable>(event: T, origin: string): T {
+  scrubAll(event.properties, origin);
+  scrubAll(event.$set, origin);
+  scrubAll(event.$set_once, origin);
+  return event;
+}
+
 function load(): Promise<PostHog | null> {
   if (process.env.NEXT_PUBLIC_HOSTED !== "true") return Promise.resolve(null);
   if (!ANALYTICS_ENABLED || typeof window === "undefined") return Promise.resolve(null);
+  // Never start on an action link: posthog-js would remember its URL as the session's entry
+  // page. Starting later, from another page, is fine.
+  if (!client && onActionLink()) return Promise.resolve(null);
   client ??= import("posthog-js")
     .then(({ default: posthog }) => {
       posthog.init(KEY, {
@@ -65,16 +105,12 @@ function load(): Promise<PostHog | null> {
         disable_external_dependency_loading: true,
         advanced_disable_flags: true,
         save_referrer: false,
+        save_campaign_params: false,
         disable_capture_url_hashes: true,
         before_send: (event) => {
           if (!event) return null;
-          // One-click action links carry a signed token in the path; keep them out entirely.
-          if (window.location.pathname.startsWith("/a/")) return null;
-          const p = event.properties;
-          for (const key of ["$current_url", "$pathname", "$referrer", "$prev_pageview_pathname"])
-            if (key in p)
-              p[key] = key.endsWith("pathname") ? safeRoute(String(p[key])) : scrubUrl(p[key]);
-          return event;
+          if (onActionLink()) return null;
+          return scrubEvent(event, window.location.origin);
         },
       });
       return posthog;
@@ -100,19 +136,25 @@ export function identify(userId: string) {
   });
 }
 
-/** On sign-out and account deletion. */
+/** On sign-out and account deletion. Keeps an opt-out, which `reset` would otherwise clear. */
 export function resetAnalytics() {
-  void load().then((ph) => ph?.reset());
+  void load().then((ph) => {
+    if (!ph) return;
+    const optedOut = ph.has_opted_out_capturing();
+    ph.reset();
+    if (optedOut) ph.opt_out_capturing();
+  });
 }
 
-export async function analyticsOptedOut(): Promise<boolean> {
+/** Null when analytics isn't running in this browser, so there's nothing to switch. */
+export async function analyticsOptedOut(): Promise<boolean | null> {
   const ph = await load();
-  return ph ? ph.has_opted_out_capturing() : false;
+  return ph ? ph.has_opted_out_capturing() : null;
 }
 
 export async function setAnalyticsOptOut(optOut: boolean) {
   const ph = await load();
   if (!ph) return;
   if (optOut) ph.opt_out_capturing();
-  else ph.opt_in_capturing();
+  else ph.opt_in_capturing({ captureEventName: null });
 }
