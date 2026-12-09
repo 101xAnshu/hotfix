@@ -2,7 +2,7 @@ import { HOSTED_LIMITS, HOSTED_PRICES } from "@hotfix/shared";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { DOCS_URL } from "@/modules/marketing/constants";
+import { SELF_HOST_URL } from "@/modules/marketing/constants";
 import { ButtonLink, Container, SectionHead } from "./ui";
 
 const HOSTED_PLAN = [
@@ -110,7 +110,7 @@ export function Pricing({ page = false }: { page?: boolean }) {
             items={SELF_HOSTED}
             cta={
               <ButtonLink
-                href={DOCS_URL}
+                href={SELF_HOST_URL}
                 variant="secondary"
                 className="w-full"
                 cta="self_host_docs:pricing"

@@ -1,6 +1,6 @@
 import { HOSTED_PRICES } from "@hotfix/shared";
 import { HOSTED } from "@/lib/hosted";
-import { DOCS_URL } from "@/modules/marketing/constants";
+import { DOCS_URL, SELF_HOST_URL } from "@/modules/marketing/constants";
 import { ButtonLink, Container } from "./ui";
 
 export function FinalCta() {
@@ -32,7 +32,11 @@ export function FinalCta() {
           <ButtonLink href="/login" cta="login:final">
             Get started
           </ButtonLink>
-          <ButtonLink href={DOCS_URL} variant="secondary" cta="self_host_docs:final">
+          <ButtonLink
+            href={HOSTED ? SELF_HOST_URL : DOCS_URL}
+            variant="secondary"
+            cta="self_host_docs:final"
+          >
             {HOSTED ? "Self-host it" : "Read the docs"}
           </ButtonLink>
         </div>

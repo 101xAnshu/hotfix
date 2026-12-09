@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api-client";
-import { DOCS_URL } from "@/modules/marketing/constants";
+import { SELF_HOST_URL } from "@/modules/marketing/constants";
 import { SettingsCard } from "@/modules/settings/components/settings-card";
 import { useBilling, useCheckout, usePortal } from "../hooks/use-billing";
 
@@ -93,7 +93,11 @@ function Leave() {
   return (
     <p className="t-13 mt-5 text-muted-foreground">
       Rather not pay?{" "}
-      <a href={DOCS_URL} data-cta="self_host_docs:billing" className="text-mint hover:underline">
+      <a
+        href={SELF_HOST_URL}
+        data-cta="self_host_docs:billing"
+        className="text-mint hover:underline"
+      >
         Run Hotfix on your own server
       </a>{" "}
       for free. It's open source. To leave instead,{" "}

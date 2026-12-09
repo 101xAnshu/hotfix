@@ -1,5 +1,7 @@
 export const GITHUB_URL = "https://github.com/101xAnshu/hotfix";
 export const DOCS_URL = "/docs";
+/** Where "self-host it" buttons go: the steps, not the docs overview. */
+export const SELF_HOST_URL = "/docs/quick-start";
 export const INSTALL_CMD = "npx hotfix-cli run -- npm run dev";
 
 export const SOURCES = ["Vercel", "Sentry", "CLI", "Docker", "HTTP"] as const;
