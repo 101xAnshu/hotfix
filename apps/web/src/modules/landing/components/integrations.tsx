@@ -79,7 +79,7 @@ const FACTS = HOSTED
       ["Your model key", "Claude, GPT, OpenRouter or a local Ollama model."],
       [
         "Code goes only where you send it",
-        "Your model, and your sandbox when it runs the tests. Nothing is sent to us. Apache 2.0 licensed.",
+        "Your model, and your sandbox when it runs the tests. We only get an anonymous daily count, which one setting turns off. Apache 2.0 licensed.",
       ],
     ];
 

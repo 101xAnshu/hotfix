@@ -24,10 +24,11 @@ export function AnalyticsStart() {
   useEffect(() => {
     if (ANALYTICS_ENABLED && pathname) startAnalytics();
   }, [pathname]);
-  // A new account lands on onboarding with where it came from in the address (see attribution.ts).
+  // A new account lands on billing (hosted) or onboarding with where it came from in the address
+  // (see attribution.ts and useGithubSignIn).
   // After hydration, which rewrites the address once.
   useEffect(() => {
-    if (!ANALYTICS_ENABLED || pathname !== "/onboarding") return;
+    if (!ANALYTICS_ENABLED || (pathname !== "/billing" && pathname !== "/onboarding")) return;
     const timer = setTimeout(() => void reportAttribution(), 0);
     return () => clearTimeout(timer);
   }, [pathname]);

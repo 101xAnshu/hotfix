@@ -7,7 +7,7 @@ import { api } from "@/lib/api-client";
  * Where a new account came from, for the hosted instance: the utm_source, utm_medium and
  * utm_campaign of the page the visitor first opened, and the referring site's domain. Held in
  * page memory only. Sign-in carries it through GitHub in the new-account return address, and
- * the onboarding page hands it to the server once. Nothing else from the URL is kept.
+ * the page a new account lands on (billing when hosted) hands it to the server once. Nothing else from the URL is kept.
  */
 export type Attribution = {
   source?: string;
@@ -72,7 +72,7 @@ export function takeAttribution(url: URL): Attribution | null {
   return Object.keys(found).length ? found : null;
 }
 
-/** On the onboarding page: sends the attribution once, unless this browser opted out. */
+/** Where a new account lands: sends the attribution once, unless this browser opted out. */
 export async function reportAttribution() {
   const url = new URL(window.location.href);
   const found = takeAttribution(url);

@@ -129,7 +129,7 @@ export const PRIVACY: LegalDoc = {
     {
       heading: "How long we keep it",
       body: [
-        "Older events of an incident are trimmed as new ones arrive. A workspace's data is deleted 30 days after its subscription ends, unless it subscribes again. Deleting your account in Settings removes your profile and any workspace only you belong to, right away. Payment records are kept by Polar as the law requires. Analytics events in PostHog are kept for up to 1 year, and you can ask us to delete events tied to your account id at any time.",
+        "Older events of an incident are trimmed as new ones arrive. A workspace's data is deleted 30 days after its subscription ends, unless it subscribes again. Deleting your account in Settings removes your profile and any workspace only you belong to, right away. Payment records are kept by Polar as the law requires. Analytics events in PostHog are kept for up to 1 year, and you can ask us to delete events tied to your account id at any time. We also keep daily and weekly product totals, such as how many workspaces signed up or paid that day, for as long as the service runs. They are plain counts with no account, workspace or other id, so nothing in them can be traced back to you.",
       ],
     },
     {

@@ -251,6 +251,16 @@ export function Deploy() {
 
       <H2 id="run-it-behind-https">Run it behind HTTPS</H2>
       <p>
+        The quickest way on a fresh server: point a DNS A record at it, open ports 80 and 443, set{" "}
+        <code>DOMAIN</code>, <code>APP_URL</code> and <code>TRUST_PROXY=1</code> in{" "}
+        <code>.env</code>, and start with the server file. It adds Caddy for HTTPS and keeps every
+        other port closed:
+      </p>
+      <Code>{`
+docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
+`}</Code>
+      <p>To use a reverse proxy you already run instead:</p>
+      <p>
         The <code>web</code> container listens on port 3000 and forwards <code>/api/*</code> to the
         API, so a reverse proxy only needs to reach that one port. With Caddy:
       </p>
@@ -296,6 +306,10 @@ TRUST_PROXY=1
       <Code>{`
 docker compose exec postgres pg_dump -U hotfix hotfix > hotfix.sql
 `}</Code>
+      <p>
+        For daily backups, run <code>deploy/backup.sh</code> from cron; the script explains its
+        options.
+      </p>
 
       <H2 id="upgrade">Upgrade</H2>
       <Code>{`

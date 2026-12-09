@@ -6,6 +6,7 @@ import { analyticsOptedOut, resetAnalytics } from "@/lib/analytics";
 import { api } from "@/lib/api-client";
 import { withAttribution } from "@/lib/attribution";
 import { authClient } from "@/lib/auth-client";
+import { HOSTED } from "@/lib/hosted";
 import { qk } from "@/lib/query-keys";
 
 export function useMe() {
@@ -27,7 +28,13 @@ export function safeNext(next: string | null): string {
   return next?.startsWith("/") && !next.startsWith("//") ? next : "/overview";
 }
 
-/** Redirects to GitHub; Better Auth brings the user back to `next` (or onboarding if new). */
+/**
+ * Where a new account lands. The hosted instance wants a subscription before anything else (the
+ * rest of the app answers 402), so it starts at billing; a self-hosted one goes to onboarding.
+ */
+const NEW_ACCOUNT_PAGE = HOSTED ? "/billing" : "/onboarding";
+
+/** Redirects to GitHub; Better Auth brings the user back to `next` (or NEW_ACCOUNT_PAGE if new). */
 export function useGithubSignIn(next: string | null) {
   return useMutation({
     mutationFn: async () => {
@@ -36,7 +43,9 @@ export function useGithubSignIn(next: string | null) {
         callbackURL: safeNext(next),
         // An opted-out browser carries nothing about where it came from.
         newUserCallbackURL:
-          (await analyticsOptedOut()) === true ? "/onboarding" : withAttribution("/onboarding"),
+          (await analyticsOptedOut()) === true
+            ? NEW_ACCOUNT_PAGE
+            : withAttribution(NEW_ACCOUNT_PAGE),
         errorCallbackURL: "/login",
       });
       if (error) throw new Error(error.message ?? "Couldn't start GitHub sign-in");
