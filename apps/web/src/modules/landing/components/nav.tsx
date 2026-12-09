@@ -8,7 +8,7 @@ import { LogoMark } from "@/components/common/logo";
 import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
-import { SectionLinks } from "./section-links";
+import { SectionLinks, scrollToTop } from "./section-links";
 import { BUTTON, Container } from "./ui";
 
 // Hosted builds add Pricing; Detection makes room for it (the footer still links it).
@@ -23,7 +23,7 @@ const LINKS = [
 ];
 
 /** Home. On the home page itself, back to the top: smoothly, or at once under reduced motion. */
-export function Brand({ className }: { className?: string }) {
+export function Brand({ className, onHome }: { className?: string; onHome?: () => void }) {
   const home = usePathname() === "/";
   return (
     <Link
@@ -33,8 +33,8 @@ export function Brand({ className }: { className?: string }) {
       onClick={(e) => {
         if (!home || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        window.scrollTo({ top: 0, behavior: reduce ? "instant" : "smooth" });
+        onHome?.();
+        scrollToTop();
       }}
     >
       <LogoMark className="size-5" />
@@ -68,7 +68,7 @@ export function Nav({ base = "" }: { base?: string }) {
     >
       <SectionLinks />
       <Container className="relative flex h-16 items-center gap-10">
-        <Brand />
+        <Brand onHome={() => setOpen(false)} />
         <nav
           aria-label="Main"
           className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-7 min-[960px]:flex"

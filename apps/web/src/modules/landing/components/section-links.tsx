@@ -57,6 +57,19 @@ function goTo(el: HTMLElement, smooth: boolean) {
     if (spot) spotlight(spot);
     return;
   }
+  smoothScroll(top, () => spot && spotlight(spot));
+}
+
+/** Back to the top of the home page, from the logo. */
+export function scrollToTop() {
+  // Keyboard focus starts over from the top too, not from a section jumped to earlier.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    window.scrollTo({ top: 0, behavior: "instant" });
+  else smoothScroll(0);
+}
+
+function smoothScroll(top: number, after?: () => void) {
   // Sticky columns follow the reader's own scrolling, not a jump between sections: hold them in
   // place until this scroll ends.
   const held = [...document.querySelectorAll<HTMLElement>(".l-sticky")];
@@ -68,7 +81,7 @@ function goTo(el: HTMLElement, smooth: boolean) {
     for (const s of held) s.style.position = "";
     window.removeEventListener("scrollend", done);
     clearTimeout(timer);
-    if (spot) spotlight(spot);
+    after?.();
   };
   const timer = setTimeout(done, 1500);
   window.addEventListener("scrollend", done);
