@@ -2,6 +2,7 @@
 
 import { ListIcon, XIcon } from "@phosphor-icons/react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/common/logo";
 import { HOSTED } from "@/lib/hosted";
@@ -21,9 +22,21 @@ const LINKS = [
   { href: DOCS_URL, label: "Docs" },
 ];
 
+/** Home. On the home page itself, back to the top: smoothly, or at once under reduced motion. */
 export function Brand({ className }: { className?: string }) {
+  const home = usePathname() === "/";
   return (
-    <Link href="/" aria-label="Hotfix home" className={cn("flex items-center gap-2", className)}>
+    <Link
+      href="/"
+      aria-label="Hotfix home"
+      className={cn("flex items-center gap-2", className)}
+      onClick={(e) => {
+        if (!home || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduce ? "instant" : "smooth" });
+      }}
+    >
       <LogoMark className="size-5" />
       <span className="text-[15px] font-medium tracking-[-0.02em]">Hotfix</span>
     </Link>
