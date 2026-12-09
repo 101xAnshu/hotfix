@@ -251,10 +251,10 @@ export function Deploy() {
 
       <H2 id="run-it-behind-https">Run it behind HTTPS</H2>
       <p>
-        The quickest way on a fresh server: point a DNS A record at it, open ports 80 and 443, set{" "}
-        <code>DOMAIN</code>, <code>APP_URL</code> and <code>TRUST_PROXY=1</code> in{" "}
-        <code>.env</code>, and start with the server file. It adds Caddy for HTTPS and keeps every
-        other port closed:
+        The quickest way on a fresh server with Docker Compose 2.24.4 or newer: point a DNS A record
+        at it, open ports 80 and 443, set <code>DOMAIN</code>, <code>APP_URL</code>,{" "}
+        <code>TRUST_PROXY=1</code> and a <code>POSTGRES_PASSWORD</code> in <code>.env</code>, and
+        start with the server file. It adds Caddy for HTTPS and keeps every other port closed:
       </p>
       <Code>{`
 docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
@@ -315,6 +315,12 @@ docker compose exec postgres pg_dump -U hotfix hotfix > hotfix.sql
       <Code>{`
 git pull
 docker compose up -d --build
+`}</Code>
+      <p>
+        Started with the server file? Pass it again, or the upgrade drops Caddy and opens port 3000:
+      </p>
+      <Code>{`
+docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build
 `}</Code>
       <p>The API runs any new database migrations as it starts.</p>
 
