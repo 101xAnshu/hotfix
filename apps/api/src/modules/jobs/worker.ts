@@ -23,6 +23,7 @@ import { VERSION } from "../../lib/version";
 import { jobAllowed, sweepLapsedWorkspaces } from "../billing/gate";
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
 import { releaseStuckStages } from "../incidents/stage-sweep";
+import { recordDailyTotals } from "../metrics/daily-totals";
 import { DETECT_EVERY_MS, runDetector } from "../metrics/detector";
 import { startTelegramPoller } from "../notifications/telegram.poller";
 import { pruneUsageCounters } from "../quotas/quotas";
@@ -145,8 +146,15 @@ export function startWorker(): () => Promise<void> {
     telemetryHeartbeat().catch((err) =>
       logger.debug("telemetry heartbeat not sent", { err: errorText(err) }),
     );
-  const firstHeartbeat = setTimeout(heartbeat, 60_000);
-  const telemetry = setInterval(heartbeat, 60 * 60_000);
+  // Hosted platform totals (metrics/daily-totals.ts): a no-op when self-hosted.
+  const totals = () =>
+    recordDailyTotals().catch((err) => logger.warn("daily totals failed", { err }));
+  const hourly = () => {
+    heartbeat();
+    totals();
+  };
+  const firstHeartbeat = setTimeout(hourly, 60_000);
+  const telemetry = setInterval(hourly, 60 * 60_000);
 
   const stopPoller = startTelegramPoller();
   if (env.SANDBOX_RUNNER === "docker")

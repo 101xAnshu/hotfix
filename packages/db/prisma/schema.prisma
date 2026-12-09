@@ -191,6 +191,46 @@ model Instance {
   createdAt       DateTime  @default(now())
 }
 
+/// Hosted instance only: one row of platform totals per UTC day, with no ids, so the numbers
+/// outlive workspace deletion and analytics retention. Written by the worker (daily-totals.ts).
+model DailyTotal {
+  day              DateTime @id @db.Date
+  /// Totals at the time of the rollup, just after the day ended.
+  users            Int
+  workspaces       Int
+  paidWorkspaces   Int
+  mrrCents         Int
+  /// Workspaces with a real incident or a merged fix in the 7 days up to the day's end.
+  activeWorkspaces Int
+  /// Counts within the day. Sample incidents and their fixes are left out.
+  signups          Int
+  newWorkspaces    Int
+  firstPayments    Int
+  incidents        Int
+  fixesOpened      Int
+  fixesMerged      Int
+  fixesVerified    Int
+  fixesRecurred    Int
+  createdAt        DateTime @default(now())
+}
+
+/// Hosted instance only: each Monday, how the workspaces that started (kind "signup") or first
+/// paid (kind "paid") in a given week are doing now. No ids.
+model WeeklyCohort {
+  kind       String
+  cohortWeek DateTime @db.Date
+  weekOf     DateTime @db.Date
+  /// Cohort workspaces that still exist.
+  workspaces Int
+  /// Of those, how many have access (a paid subscription) now.
+  paid       Int
+  /// Of those, how many had a real incident or a merged fix in the last 7 days.
+  active     Int
+  createdAt  DateTime @default(now())
+
+  @@id([kind, cohortWeek, weekOf])
+}
+
 model Workspace {
   id          String                @id @default(cuid())
   name        String
