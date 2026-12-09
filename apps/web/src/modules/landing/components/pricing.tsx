@@ -1,9 +1,8 @@
 import { HOSTED_LIMITS, HOSTED_PRICES } from "@hotfix/shared";
-import { CheckIcon } from "@phosphor-icons/react/dist/ssr";
-import Link from "next/link";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/utils";
 import { SELF_HOST_URL } from "@/modules/marketing/constants";
-import { ButtonLink, Container, SectionHead } from "./ui";
+import { ButtonLink, Container } from "./ui";
 
 const HOSTED_PLAN = [
   `Diagnoses, reproductions and fix PRs on up to ${HOSTED_LIMITS.projects} projects`,
@@ -19,22 +18,22 @@ const SELF_HOSTED = [
   "Runs on your server with Docker Compose",
   "No limits on projects, channels or incidents",
   "Your model key, or a local model with Ollama",
-  "Nothing is sent to us",
+  "Only an anonymous daily count, which you can turn off",
 ];
 
 function Plan({
   name,
+  blurb,
   price,
-  per,
-  note,
+  terms,
   items,
   cta,
   featured,
 }: {
   name: string;
+  blurb: string;
   price: string;
-  per?: string;
-  note: string;
+  terms: string;
   items: string[];
   cta: React.ReactNode;
   featured?: boolean;
@@ -42,71 +41,82 @@ function Plan({
   return (
     <div
       className={cn(
-        "flex flex-col rounded-xl border bg-[var(--l-surface)] p-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.04)]",
-        featured ? "border-[#3eeba3]/45" : "border-[var(--l-line)]",
+        "flex flex-col rounded-xl p-6 md:p-7",
+        featured
+          ? "border border-[#3eeba3]/50 bg-[var(--l-surface)] shadow-[inset_0_1px_0_rgb(255_255_255/0.04),0_0_0_4px_rgb(62_235_163/0.04)]"
+          : "border border-transparent max-md:border-[var(--l-line)]",
       )}
     >
-      <p className="text-[14px] text-[var(--l-dim)]">{name}</p>
-      <p className="mt-2 text-[40px] leading-none font-[450] tracking-[-0.03em] tabular-nums">
-        {price}
-        {per && <span className="text-[15px] tracking-normal text-[var(--l-dim)]"> / {per}</span>}
+      <h2 className="text-[18px] font-medium tracking-[-0.01em]">{name}</h2>
+      <p className="mt-1.5 text-[14px] text-[var(--l-dim)]">{blurb}</p>
+      <p className="mt-7 flex items-baseline gap-2">
+        <span className="text-[48px] leading-none font-[450] tracking-[-0.04em] tabular-nums">
+          {price}
+        </span>
+        <span className="font-mono text-[13px] text-[var(--l-dim)]">/month</span>
       </p>
-      <p className="mt-2 text-[13px] text-[var(--l-dim)]">{note}</p>
-      <ul className="mt-6 flex flex-1 flex-col gap-2.5">
+      <p className="mt-3 font-mono text-[12px] text-[var(--l-dim)]">{terms}</p>
+      <ul className="mt-8 flex flex-1 flex-col gap-3">
         {items.map((item) => (
-          <li key={item} className="flex items-start gap-2.5 text-[14px] leading-6">
-            <CheckIcon className="mt-1 size-4 shrink-0 text-[#3eeba3]" />
+          <li key={item} className="flex items-start gap-3 text-[14px] leading-6">
+            <ArrowRightIcon
+              weight="bold"
+              className={cn(
+                "mt-1.5 size-3 shrink-0",
+                featured ? "text-[#3eeba3]" : "text-[var(--l-dim)]",
+              )}
+            />
             <span className="text-[#cfcfcf]">{item}</span>
           </li>
         ))}
       </ul>
-      <div className="mt-8">{cta}</div>
+      <div className="mt-9">{cta}</div>
     </div>
   );
 }
 
-/**
- * Prices, on the landing page and at /pricing. Hosted builds only: a self-hosted instance has
- * nothing to sell.
- */
-const INTRO =
-  "One plan for the hosted service, billed monthly per workspace. Or run it yourself for free.";
-
-/** `page`: the /pricing page, where this is the page's own heading. */
-export function Pricing({ page = false }: { page?: boolean }) {
+/** The /pricing page. Hosted builds only: a self-hosted instance has nothing to sell. */
+export function Pricing() {
   return (
-    <section id="pricing" className={cn("py-24 max-sm:py-20", !page && "l-rule")}>
+    <section className="pt-20 pb-24 max-sm:pt-14 max-sm:pb-20">
       <Container>
-        {page ? (
-          <div className="mx-auto flex flex-col items-center text-center">
-            <h1 className="text-[36px] leading-[1.1] font-[450] tracking-[-0.03em] md:text-[48px]">
-              Pricing
-            </h1>
-            <p className="mt-3 max-w-[524px] text-[15px] leading-6 text-pretty text-[var(--l-dim)]">
-              {INTRO}
-            </p>
+        <div className="max-w-[720px]">
+          <h1 className="text-[40px] leading-[1.05] font-[450] tracking-[-0.035em] text-balance md:text-[60px]">
+            One flat price, <span className="text-[var(--l-dim)]">not a bill per fix.</span>
+          </h1>
+          <p className="mt-5 max-w-[560px] text-[15px] leading-6 text-pretty text-[var(--l-dim)] md:text-[16px] md:leading-[26px]">
+            ${HOSTED_PRICES.monthly} a month per workspace for the hosted service, with your own
+            model and sandbox keys. Or run the same software on your own server for free.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <ButtonLink href="/login" cta="login:pricing_hero">
+              Get started <ArrowRightIcon weight="bold" className="size-3.5" />
+            </ButtonLink>
+            <ButtonLink href={SELF_HOST_URL} variant="secondary" cta="self_host_docs:pricing_hero">
+              Self-host it <ArrowRightIcon weight="bold" className="size-3.5" />
+            </ButtonLink>
           </div>
-        ) : (
-          <SectionHead center title="Pricing" body={INTRO} />
-        )}
-        <div className="mx-auto mt-12 grid max-w-[880px] gap-4 md:grid-cols-2">
+        </div>
+
+        <div className="mt-16 grid gap-6 md:grid-cols-2 md:gap-8">
           <Plan
             featured
-            name="Hosted at usehotfix.com"
+            name="Hotfix Cloud"
+            blurb="Hosted at usehotfix.com, for teams that don't want to run a server."
             price={`$${HOSTED_PRICES.monthly}`}
-            per="month"
-            note="Per workspace, plus any tax shown at checkout. No free trial."
+            terms="Per workspace, plus tax at checkout. No free trial."
             items={HOSTED_PLAN}
             cta={
               <ButtonLink href="/login" className="w-full" cta="login:pricing">
-                Get started
+                Get started <ArrowRightIcon weight="bold" className="size-3.5" />
               </ButtonLink>
             }
           />
           <Plan
             name="Self-hosted"
-            price="Free"
-            note="You pay for your own server, model tokens and sandbox time."
+            blurb="On your own server, for teams that want everything in-house."
+            price="$0"
+            terms="Free forever. You pay for your server, tokens and sandbox."
             items={SELF_HOSTED}
             cta={
               <ButtonLink
@@ -115,23 +125,11 @@ export function Pricing({ page = false }: { page?: boolean }) {
                 className="w-full"
                 cta="self_host_docs:pricing"
               >
-                Read the self-hosting docs
+                Read the quick start <ArrowRightIcon weight="bold" className="size-3.5" />
               </ButtonLink>
             }
           />
         </div>
-        <p className="mx-auto mt-8 max-w-[640px] text-center text-[13px] leading-6 text-pretty text-[var(--l-dim)]">
-          Payments are handled by Polar, the merchant of record, which also collects sales tax.
-          Subscriptions renew every month until you cancel under Billing. See the{" "}
-          <Link href="/refunds" className="text-[var(--l-text)] underline underline-offset-4">
-            refund and cancellation policy
-          </Link>{" "}
-          and{" "}
-          <Link href="/terms" className="text-[var(--l-text)] underline underline-offset-4">
-            terms
-          </Link>
-          .
-        </p>
       </Container>
     </section>
   );

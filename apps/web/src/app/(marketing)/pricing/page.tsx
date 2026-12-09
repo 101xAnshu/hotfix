@@ -14,7 +14,7 @@ export default function Page() {
     <div className="landing min-h-screen">
       <Nav base="/" />
       <main>
-        <Pricing page />
+        <Pricing />
       </main>
       <Footer base="/" bare />
     </div>
