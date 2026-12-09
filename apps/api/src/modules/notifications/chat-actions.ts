@@ -1,4 +1,5 @@
 import { prisma } from "@hotfix/db";
+import { captureForWorkspace } from "../../lib/analytics";
 import { assertSubscribed } from "../billing/billing.service";
 import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
 import { setIncidentStatus } from "../incidents/incidents.service";
@@ -21,16 +22,31 @@ export async function runChatAction(
   op: ChatOp,
   id: string,
   actor: string,
+  channel: "telegram" | "slack",
 ): Promise<string> {
   await assertSubscribed(workspaceId);
+  const reply = await runOp(workspaceId, op, id, actor, channel);
+  captureForWorkspace(workspaceId, "notification_acted", { channel, action: ACTION[op] });
+  return reply;
+}
+
+const ACTION = { m: "merge", d: "dismiss", p: "open_pr", r: "resolve" } as const;
+
+async function runOp(
+  workspaceId: string,
+  op: ChatOp,
+  id: string,
+  actor: string,
+  channel: "telegram" | "slack",
+): Promise<string> {
   if (op === "m" || op === "d") {
     const fix = await prisma.fix.findFirst({ where: { id, incident: { workspaceId } } });
     if (!fix) throw new Error("Fix not found");
     if (op === "m") {
-      await mergeFix(fix.id, actor);
+      await mergeFix(fix.id, actor, { via: channel });
       return "✅ Merged";
     }
-    await dismissFix(fix.id, actor);
+    await dismissFix(fix.id, actor, channel);
     return "🙈 Dismissed";
   }
   if (op === "p") {

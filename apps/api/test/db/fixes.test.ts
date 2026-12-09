@@ -150,7 +150,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
 
   test("syncing an open pull request never merges it when CI has since passed", async () => {
     const { id } = await fix();
-    await service.mergeFix(id, "owner", true);
+    await service.mergeFix(id, "owner", { syncOnly: true });
     expect(gh.mergePullRequest).not.toHaveBeenCalled();
     expect(await current(id)).toMatchObject({ status: "pr_open", ...cleared });
     expect(await jobs()).toEqual([]);

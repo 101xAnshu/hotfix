@@ -9,7 +9,7 @@ import {
 } from "@hotfix/shared";
 import { applyEdits, diffStats, PatchError, protectedPathReason } from "@hotfix/shared/patch";
 import { appUrl } from "../../config/env";
-import { captureForWorkspace } from "../../lib/analytics";
+import { captureFixMerged, captureForWorkspace, type Via } from "../../lib/analytics";
 import { badRequest, HttpError, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
@@ -499,7 +499,11 @@ async function incidentIsOpen(incidentId: string) {
 }
 
 /** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
-export async function mergeFix(fixId: string, actor: string, syncOnly = false): Promise<void> {
+export async function mergeFix(
+  fixId: string,
+  actor: string,
+  { syncOnly = false, via = "dashboard" }: { syncOnly?: boolean; via?: Via } = {},
+): Promise<void> {
   const fix = await loadFix(fixId);
   const { incident } = fix;
   const { project } = incident;
@@ -579,8 +583,8 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
       throw badRequest(`Couldn't merge PR #${fix.prNumber}: ${reason}`);
     }
 
+    const mergedAt = mergedOnGithubAt ?? new Date();
     await prisma.$transaction(async (tx) => {
-      const mergedAt = mergedOnGithubAt ?? new Date();
       const { count } = await tx.fix.updateMany({
         where: claim,
         data: { status: "merged", mergedAt, mergeSha, ...clearClaim },
@@ -600,9 +604,11 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
       if (mergeSha) await scheduleDeployChecks(fix.id, project.id, mergedAt, tx);
     });
     finalized = true;
-    captureForWorkspace(incident.workspaceId, "fix_pr_merged", {
-      via: mergedOnGithubAt ? "github" : "hotfix",
-    });
+    captureFixMerged(
+      incident.workspaceId,
+      { id: fix.id, mergedAt, incidentSeenAt: incident.firstSeenAt },
+      mergedOnGithubAt ? "github" : via,
+    );
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
   }
@@ -637,10 +643,10 @@ export async function mergeFixForIncident(
 ) {
   const fix = await latestFix(workspaceId, incidentId, ["pr_open"]);
   if (!fix) throw badRequest("There is no open pull request to merge");
-  await mergeFix(fix.id, actor, syncOnly);
+  await mergeFix(fix.id, actor, { syncOnly, via: "dashboard" });
 }
 
-export async function dismissFix(fixId: string, actor: string) {
+export async function dismissFix(fixId: string, actor: string, via: Via = "dashboard") {
   const fix = await loadFix(fixId);
   const { incident } = fix;
   if (fix.status === "dismissed" || fix.status === "closed") return;
@@ -688,6 +694,10 @@ export async function dismissFix(fixId: string, actor: string) {
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
   }
+  captureForWorkspace(incident.workspaceId, "fix_dismissed", {
+    via,
+    had_pr: fix.status === "pr_open",
+  });
   await removeFixActions(incident.id, [fixId]);
   await logActivity(incident.id, "incident.ignored", "Patch dismissed", { actor });
 }
@@ -709,5 +719,5 @@ export async function dismissFixForIncident(
       })
     : await latestFix(workspaceId, incidentId, ["ready", "pr_open", "failed"]);
   if (!fix) throw badRequest("There is no patch to dismiss");
-  await dismissFix(fix.id, actor);
+  await dismissFix(fix.id, actor, "dashboard");
 }

@@ -73,7 +73,7 @@ export function startTelegramPoller(): () => void {
     try {
       const action = parseChatAction(query.data ?? "");
       if (!action) throw new Error("Unknown action");
-      reply = await runChatAction(channel.workspaceId, action.op, action.id, actor);
+      reply = await runChatAction(channel.workspaceId, action.op, action.id, actor, "telegram");
       if (query.message && op !== "p") {
         // Remove the action buttons from the tapped message; keep link buttons.
         await telegramApi(botToken, "editMessageReplyMarkup", {

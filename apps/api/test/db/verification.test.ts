@@ -145,7 +145,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
       mergeCommitSha: "merge111",
       mergedAt,
     }));
-    await fixes.mergeFix(f.id, "owner", true);
+    await fixes.mergeFix(f.id, "owner", { syncOnly: true });
     expect(await fixOf(f.id)).toMatchObject({ status: "merged", mergedAt });
     expect(await jobs()).toContainEqual({
       type: "check_fix_deploy",

@@ -36,7 +36,7 @@ registerJobHandler("open_pull_request", {
 });
 
 registerJobHandler("merge_pull_request", {
-  run: ({ fixId, actor }) => mergeFix(fixId, actor ?? "Hotfix"),
+  run: ({ fixId, actor }) => mergeFix(fixId, actor ?? "Hotfix", { via: "hotfix" }),
 });
 
 registerJobHandler("watch_ci", {

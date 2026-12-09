@@ -56,7 +56,7 @@ export async function syncPullRequest(fixId: string): Promise<void> {
   if (pr.merged) {
     try {
       // Sync only: the PR is merged, so mergeFix records it without calling GitHub's merge.
-      await mergeFix(fix.id, "GitHub", true);
+      await mergeFix(fix.id, "GitHub", { syncOnly: true, via: "github" });
     } catch (err) {
       // Someone else is acting on this fix, or GitHub didn't answer: the next pass tries again.
       if (!(err instanceof HttpError)) throw err;

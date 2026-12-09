@@ -91,16 +91,25 @@ export function captureForSubscription(
     .catch(() => {});
 }
 
+/** Where a person (or Hotfix itself) acted on a fix. */
+export type Via = "dashboard" | "telegram" | "slack" | "action_link" | "github" | "hotfix";
+
 /**
- * `first_incident` for a workspace's first real incident. The Connect page's sample errors don't
- * count, so a workspace that tried the sample still reports when production first breaks.
+ * `incident_created` for every new incident, and `first_incident` for a workspace's first real
+ * one. The Connect page's sample errors don't count as first, so a workspace that tried the
+ * sample still reports when production first breaks. `kind` is "error" or a metric kind;
+ * `source` is where the error came from (vercel, sentry, cli, http, docker, metrics).
  */
-export function captureFirstIncident(
+export function captureNewIncident(
   workspaceId: string,
   incident: { id: string; fingerprint: string },
+  kind: string,
   source: string,
 ) {
-  if (!enabled() || incident.fingerprint.startsWith("sample:")) return;
+  if (!enabled()) return;
+  const sample = incident.fingerprint.startsWith("sample:");
+  captureForWorkspace(workspaceId, "incident_created", { kind, source, is_sample: sample });
+  if (sample) return;
   void prisma.incident
     .count({
       where: {
@@ -110,8 +119,39 @@ export function captureFirstIncident(
       },
     })
     .then((others) => {
-      if (others === 0) captureForWorkspace(workspaceId, "first_incident", { source });
+      if (others === 0) captureForWorkspace(workspaceId, "first_incident", { source: kind });
     })
+    .catch(() => {});
+}
+
+/**
+ * `fix_pr_merged`, with how it was merged, how long after the incident began, and whether it is
+ * the workspace's first merged fix (sample incidents don't count as first).
+ */
+export function captureFixMerged(
+  workspaceId: string,
+  fix: { id: string; mergedAt: Date; incidentSeenAt: Date },
+  via: Via,
+) {
+  if (!enabled()) return;
+  void prisma.fix
+    .count({
+      where: {
+        id: { not: fix.id },
+        status: "merged",
+        incident: { workspaceId, NOT: { fingerprint: { startsWith: "sample:" } } },
+      },
+    })
+    .then((others) =>
+      captureForWorkspace(workspaceId, "fix_pr_merged", {
+        via,
+        first_merge: others === 0,
+        seconds_from_incident: Math.max(
+          0,
+          Math.round((fix.mergedAt.getTime() - fix.incidentSeenAt.getTime()) / 1000),
+        ),
+      }),
+    )
     .catch(() => {});
 }
 

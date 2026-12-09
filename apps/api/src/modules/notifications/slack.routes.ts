@@ -87,7 +87,7 @@ slackRouter.post("/interactions", async (req, res) => {
   const actor = `@${payload.user.username ?? payload.user.name ?? userId}`;
   let reply: string;
   try {
-    reply = await runChatAction(match.workspaceId, action.op, action.id, actor);
+    reply = await runChatAction(match.workspaceId, action.op, action.id, actor, "slack");
   } catch (err) {
     await respond({
       response_type: "ephemeral",

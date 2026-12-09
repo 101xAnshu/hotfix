@@ -1,5 +1,6 @@
 import { type Fix, type Prisma, prisma } from "@hotfix/db";
 import { env } from "../../config/env";
+import { captureForIncident } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { githubForProject } from "../github/github.app";
@@ -69,6 +70,11 @@ export async function markFixRecurred(
   });
   if (!count) return false;
   const fix = await db.fix.findUnique({ where: { id: fixId } });
+  // Sent before the transaction commits; a rollback here is rare enough not to matter for counts.
+  captureForIncident(incidentId, "fix_outcome_recorded", {
+    outcome: "recurred",
+    minutes_after: minutes,
+  });
   await logActivity(
     incidentId,
     "fix.recurred",
@@ -329,6 +335,10 @@ registerJobHandler("verify_fix", {
       return fix;
     });
     if (!fix) return;
+    captureForIncident(fix.incidentId, "fix_outcome_recorded", {
+      outcome: "verified",
+      measured: check.measured,
+    });
     await logActivity(
       fix.incidentId,
       "fix.verified",

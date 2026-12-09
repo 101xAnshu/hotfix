@@ -1,6 +1,7 @@
 import { type Fix, prisma } from "@hotfix/db";
 import type { ActionLinkDTO } from "@hotfix/shared";
 import { appUrl } from "../../config/env";
+import { captureForWorkspace } from "../../lib/analytics";
 import { signToken, verifyToken } from "../../lib/crypto";
 import { badRequest, HttpError, notFound } from "../../lib/errors";
 import { assertSubscribed } from "../billing/billing.service";
@@ -129,11 +130,11 @@ export async function executeAction(token: string, actor = "Action link"): Promi
   switch (p.a) {
     case "merge":
       if (!p.f) throw badRequest("Missing fix");
-      await mergeFix(p.f, actor);
+      await mergeFix(p.f, actor, { via: "action_link" });
       break;
     case "dismiss":
       if (!p.f) throw badRequest("Missing fix");
-      await dismissFix(p.f, actor);
+      await dismissFix(p.f, actor, "action_link");
       break;
     case "open_pr":
       await requestOpenPullRequest(p.w, p.i, actor, action.fix!.id);
@@ -142,5 +143,6 @@ export async function executeAction(token: string, actor = "Action link"): Promi
       await setIncidentStatus(p.w, p.i, "resolved", actor);
       break;
   }
+  captureForWorkspace(p.w, "notification_acted", { channel: "action_link", action: p.a });
   return describeAction(token);
 }

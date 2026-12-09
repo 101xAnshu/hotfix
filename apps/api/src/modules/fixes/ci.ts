@@ -1,6 +1,7 @@
 import { type Prisma, prisma } from "@hotfix/db";
 import type { FileEdit, FixDTO } from "@hotfix/shared";
 import { applyEdits, suspiciousAdditions, toUnifiedDiff } from "@hotfix/shared/patch";
+import { captureForWorkspace } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { validateEdits } from "../analysis/analysis.service";
@@ -152,6 +153,10 @@ async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summar
     return { current: settled.waiting && settled.newestOpenFixId === fix.id };
   });
   if (!outcome) return;
+  captureForWorkspace(fix.incident.workspaceId, "fix_ci_completed", {
+    state,
+    current: outcome.current,
+  });
   await refreshPullRequestBody(fix.id);
   const pr = `PR #${fix.prNumber}`;
   if (!outcome.current) {

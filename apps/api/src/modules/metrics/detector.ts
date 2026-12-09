@@ -7,7 +7,7 @@ import {
   type SlowFinding,
   type SpikeFinding,
 } from "@hotfix/shared/logs";
-import { captureFirstIncident } from "../../lib/analytics";
+import { captureNewIncident } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { workspaceHasAccess } from "../billing/billing.service";
@@ -230,7 +230,7 @@ async function upsertSignalIncident(
       });
     });
     if (!created) return; // hosted daily limit for new incidents
-    captureFirstIncident(project.workspaceId, created, kind);
+    captureNewIncident(project.workspaceId, created, kind, "metrics");
     incident = created;
     isNew = true;
   }

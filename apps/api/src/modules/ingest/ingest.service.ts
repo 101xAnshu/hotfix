@@ -14,7 +14,7 @@ import {
   topFrame,
 } from "@hotfix/shared/logs";
 import { appUrl } from "../../config/env";
-import { captureFirstIncident } from "../../lib/analytics";
+import { captureNewIncident } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { ignoreRegex, MAX_REGEX_PATTERNS } from "../../lib/safe-regex";
 import { logActivity } from "../activity/activity.service";
@@ -236,7 +236,8 @@ async function upsertIncident(
     throw err;
   }
   if (created) {
-    if (created.isNew) captureFirstIncident(project.workspaceId, created.incident, "error");
+    if (created.isNew)
+      captureNewIncident(project.workspaceId, created.incident, "error", event.source);
     return created;
   }
   // Out of slots. Waiting on the counter's row lock means a request that took the last slot

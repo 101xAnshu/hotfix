@@ -1,6 +1,7 @@
 import { type Prisma, prisma } from "@hotfix/db";
 import type { FileEdit, Reproduction, ReproductionRun } from "@hotfix/shared";
 import { applyEdits, PatchError } from "@hotfix/shared/patch";
+import { captureForWorkspace } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { shaOf } from "../deploys/deploys.service";
@@ -458,6 +459,11 @@ export async function reproduceFix(fixId: string): Promise<void> {
     return true;
   });
   if (!stored) logger.info("fix changed during reproduction", { fixId });
+  else
+    captureForWorkspace(incident.workspaceId, "fix_reproduction_completed", {
+      status: reproduction.status,
+      verified,
+    });
 }
 
 /**
