@@ -139,21 +139,38 @@ export async function setIncidentStatus(
   status: IncidentStatus,
   actor: string,
 ): Promise<IncidentDetailDTO> {
+  await changeIncidentStatus(workspaceId, id, status, actor);
+  return getIncidentDetail(workspaceId, id);
+}
+
+/**
+ * True when this call changed the status. One step, so two clicks at once change it, log it and
+ * notify about it only once.
+ */
+async function changeIncidentStatus(
+  workspaceId: string,
+  id: string,
+  status: IncidentStatus,
+  actor: string,
+): Promise<boolean> {
   const incident = await prisma.incident.findFirst({ where: { id, workspaceId } });
   if (!incident) throw notFound("Incident");
-  if (incident.status !== status) {
-    await prisma.$transaction(async (tx) => {
-      // Lock first: taking the full lock after the update would upgrade the row lock and can
-      // deadlock with a job adding an activity to this incident.
-      if (status === "open") await lockIncident(tx, id);
-      await tx.incident.update({
-        where: { id },
-        data: { status, resolvedAt: status === "resolved" ? new Date() : null },
-      });
-      // PRs can close or fail CI while an incident is resolved; on reopen, its stage catches up
-      // with the PRs it has now.
-      if (status === "open") await settleWaitingStage(tx, id, ["pr_open", "needs_human"]);
+  if (incident.status === status) return false;
+  const changed = await prisma.$transaction(async (tx) => {
+    // Lock first: taking the full lock after the update would upgrade the row lock and can
+    // deadlock with a job adding an activity to this incident.
+    if (status === "open") await lockIncident(tx, id);
+    const { count } = await tx.incident.updateMany({
+      where: { id, status: { not: status } },
+      data: { status, resolvedAt: status === "resolved" ? new Date() : null },
     });
+    if (!count) return false;
+    // PRs can close or fail CI while an incident is resolved; on reopen, its stage catches up
+    // with the PRs it has now.
+    if (status === "open") await settleWaitingStage(tx, id, ["pr_open", "needs_human"]);
+    return true;
+  });
+  if (changed) {
     const verb = { open: "reopened", resolved: "resolved", ignored: "ignored" }[status];
     await logActivity(id, `incident.${verb}` as "incident.resolved", `Marked as ${status}`, {
       actor,
@@ -161,7 +178,7 @@ export async function setIncidentStatus(
     // Closes the matching PagerDuty incident (chat apps skip "resolved").
     if (status !== "open") await enqueue("notify", { incidentId: id, kind: "resolved" });
   }
-  return getIncidentDetail(workspaceId, id);
+  return changed;
 }
 
 export async function requestReanalysis(workspaceId: string, id: string, actor: string) {
@@ -202,10 +219,5 @@ export async function resolveFromNotification(
   id: string,
   actor: string,
 ): Promise<boolean> {
-  const before = await prisma.incident.findFirst({
-    where: { id, workspaceId },
-    select: { status: true },
-  });
-  await setIncidentStatus(workspaceId, id, "resolved", actor);
-  return before?.status !== "resolved";
+  return changeIncidentStatus(workspaceId, id, "resolved", actor);
 }

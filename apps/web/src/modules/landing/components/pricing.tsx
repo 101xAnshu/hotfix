@@ -60,6 +60,7 @@ function Plan({
         {items.map((item) => (
           <li key={item} className="flex items-start gap-3 text-[14px] leading-6">
             <ArrowRightIcon
+              aria-hidden
               weight="bold"
               className={cn(
                 "mt-1.5 size-3 shrink-0",
@@ -90,10 +91,10 @@ export function Pricing() {
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <ButtonLink href="/login" cta="login:pricing_hero">
-              Get started <ArrowRightIcon weight="bold" className="size-3.5" />
+              Get started <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
             </ButtonLink>
             <ButtonLink href={SELF_HOST_URL} variant="secondary" cta="self_host_docs:pricing_hero">
-              Self-host it <ArrowRightIcon weight="bold" className="size-3.5" />
+              Self-host it <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
             </ButtonLink>
           </div>
         </div>
@@ -108,7 +109,7 @@ export function Pricing() {
             items={HOSTED_PLAN}
             cta={
               <ButtonLink href="/login" className="w-full" cta="login:pricing">
-                Get started <ArrowRightIcon weight="bold" className="size-3.5" />
+                Get started <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
               </ButtonLink>
             }
           />
@@ -125,7 +126,8 @@ export function Pricing() {
                 className="w-full"
                 cta="self_host_docs:pricing"
               >
-                Read the quick start <ArrowRightIcon weight="bold" className="size-3.5" />
+                Read the quick start{" "}
+                <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
               </ButtonLink>
             }
           />
