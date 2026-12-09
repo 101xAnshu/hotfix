@@ -229,6 +229,7 @@ model WeeklyCohort {
   createdAt  DateTime @default(now())
 
   @@id([kind, cohortWeek, weekOf])
+  @@index([weekOf])
 }
 
 model Workspace {

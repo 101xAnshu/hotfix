@@ -26,23 +26,21 @@ export function utcWeek(at: Date): Date {
 
 /** Workspaces with a real incident or a merged fix in [from, to). */
 async function activeWorkspaceIds(from: Date, to: Date): Promise<Set<string>> {
-  const [incidents, merged] = await Promise.all([
-    prisma.incident.findMany({
-      where: { createdAt: { gte: from, lt: to }, ...REAL },
-      select: { workspaceId: true },
-      distinct: ["workspaceId"],
-    }),
-    prisma.fix.findMany({
-      where: { mergedAt: { gte: from, lt: to }, incident: REAL },
-      select: { incident: { select: { workspaceId: true } } },
-    }),
-  ]);
-  return new Set([
-    ...incidents.map((i) => i.workspaceId),
-    ...merged.map((f) => f.incident.workspaceId),
-  ]);
+  const rows = await prisma.incident.findMany({
+    where: {
+      ...REAL,
+      OR: [
+        { createdAt: { gte: from, lt: to } },
+        { fixes: { some: { mergedAt: { gte: from, lt: to } } } },
+      ],
+    },
+    select: { workspaceId: true },
+    distinct: ["workspaceId"],
+  });
+  return new Set(rows.map((r) => r.workspaceId));
 }
 
+/** Hosted only: hasAccess treats every workspace as paid when self-hosted. */
 async function paidWorkspaceIds(now: Date): Promise<Set<string>> {
   const rows = await prisma.workspace.findMany({
     where: { subscriptionStatus: "active" },
@@ -55,33 +53,25 @@ async function paidWorkspaceIds(now: Date): Promise<Set<string>> {
 export async function dailyTotals(day: Date, now = new Date()) {
   const end = new Date(day.getTime() + DAY);
   const within = { gte: day, lt: end };
-  const [
-    users,
-    workspaces,
-    paid,
-    active,
-    signups,
-    newWorkspaces,
-    firstPayments,
-    incidents,
-    fixesOpened,
-    fixesMerged,
-    fixesVerified,
-    fixesRecurred,
-  ] = await Promise.all([
-    prisma.user.count(),
-    prisma.workspace.count(),
-    paidWorkspaceIds(now),
-    activeWorkspaceIds(new Date(end.getTime() - 7 * DAY), end),
-    prisma.user.count({ where: { createdAt: within } }),
-    prisma.workspace.count({ where: { createdAt: within } }),
-    prisma.workspace.count({ where: { subscribedAt: within } }),
-    prisma.incident.count({ where: { createdAt: within, ...REAL } }),
-    prisma.activity.count({ where: { type: "pr.opened", createdAt: within, incident: REAL } }),
-    prisma.fix.count({ where: { mergedAt: within, incident: REAL } }),
-    prisma.fix.count({ where: { outcome: "verified", outcomeAt: within, incident: REAL } }),
-    prisma.fix.count({ where: { outcome: "recurred", outcomeAt: within, incident: REAL } }),
-  ]);
+  // One query at a time: the pool is shared with live traffic, and this runs once a day.
+  const users = await prisma.user.count();
+  const workspaces = await prisma.workspace.count();
+  const paid = await paidWorkspaceIds(now);
+  const active = await activeWorkspaceIds(new Date(end.getTime() - 7 * DAY), end);
+  const signups = await prisma.user.count({ where: { createdAt: within } });
+  const newWorkspaces = await prisma.workspace.count({ where: { createdAt: within } });
+  const firstPayments = await prisma.workspace.count({ where: { subscribedAt: within } });
+  const incidents = await prisma.incident.count({ where: { createdAt: within, ...REAL } });
+  const fixesOpened = await prisma.activity.count({
+    where: { type: "pr.opened", createdAt: within, incident: REAL },
+  });
+  const fixesMerged = await prisma.fix.count({ where: { mergedAt: within, incident: REAL } });
+  const fixesVerified = await prisma.fix.count({
+    where: { outcome: "verified", outcomeAt: within, incident: REAL },
+  });
+  const fixesRecurred = await prisma.fix.count({
+    where: { outcome: "recurred", outcomeAt: within, incident: REAL },
+  });
   return {
     day,
     users,
@@ -104,11 +94,12 @@ export async function dailyTotals(day: Date, now = new Date()) {
 /** Each cohort week's workspaces, by when they started or first paid, as of `now`. */
 export async function weeklyCohorts(now = new Date()) {
   const weekOf = utcWeek(now);
-  const [all, paid, active] = await Promise.all([
-    prisma.workspace.findMany({ select: { id: true, createdAt: true, subscribedAt: true } }),
-    paidWorkspaceIds(now),
-    activeWorkspaceIds(new Date(weekOf.getTime() - 7 * DAY), weekOf),
-  ]);
+  // Every workspace row, as plain dates: small for years at this scale, and once a week.
+  const all = await prisma.workspace.findMany({
+    select: { id: true, createdAt: true, subscribedAt: true },
+  });
+  const paid = await paidWorkspaceIds(now);
+  const active = await activeWorkspaceIds(new Date(weekOf.getTime() - 7 * DAY), weekOf);
   const rows = new Map<
     string,
     {
