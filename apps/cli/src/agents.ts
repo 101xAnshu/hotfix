@@ -54,7 +54,8 @@ function agentArgs(agent: AgentName, prompt: string | null): string[] {
         "Read,Grep,Glob,Edit,Write",
       ];
     case "codex":
-      return ["exec", "--full-auto", prompt ?? "-"];
+      // Edits limited to the workspace, no approval prompts.
+      return ["exec", "--sandbox", "workspace-write", prompt ?? "-"];
   }
 }
 
@@ -67,7 +68,11 @@ export function runAgentFix(agent: AgentName, prompt: string): Promise<number> {
       stdio: [windows ? "pipe" : "ignore", "pipe", "pipe"],
       shell: windows,
     });
-    if (windows) child.stdin?.end(prompt);
+    if (windows) {
+      // The agent may exit before reading stdin; the exit code reports that, not a crash here.
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(prompt);
+    }
     const prefix = c.dim(`${agent} ▸ `);
     const write = (chunk: Buffer) => {
       for (const line of chunk.toString().split(/\r?\n/)) {

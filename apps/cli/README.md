@@ -25,7 +25,7 @@ Use it often? `npm i -g hotfix-cli` and the commands below work as plain `hotfix
 
 ## Options
 
-- `--fix-with claude|codex`: hand each new crash to Claude Code (`claude -p`, edits only) or Codex (`codex exec --full-auto`). Uses your own install and subscription. Fixes run one at a time.
+- `--fix-with claude|codex`: hand each new crash to Claude Code (`claude -p`, edits only) or Codex (`codex exec --sandbox workspace-write`). Uses your own install and subscription. Fixes run one at a time.
 - `--no-report`: detect locally without sending anything.
 - `--env <name>`: environment label (default `development`).
 - `--release <sha>`: the commit the process runs. Defaults to `HOTFIX_RELEASE`, your platform's commit variable, or the git HEAD of a clean checkout (for `pipe`, only `--release` or `HOTFIX_RELEASE`).

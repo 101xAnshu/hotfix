@@ -20,7 +20,7 @@ export async function run(args: ParsedArgs) {
     env: str(args.flags, "env"),
     release: str(args.flags, "release"),
   });
-  const badUrl = cfg.url ? urlProblem(cfg.url) : null;
+  const badUrl = args.flags.report !== false && cfg.url ? urlProblem(cfg.url) : null;
   if (badUrl) fail(badUrl);
   const report = args.flags.report !== false && !!cfg.url && !!cfg.key;
   const fixWith = str(args.flags, "fix-with");

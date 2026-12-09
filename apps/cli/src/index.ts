@@ -12,12 +12,12 @@ const HELP = `
 ${c.mint("hotfix")}: catch crashes, report them, let your coding agent fix them
 
 ${c.bold("Usage")}
-  hotfix init [--url <hotfix-url>] [--key <ingest-key>] [--env <name>]   save config to .hotfixrc
-  hotfix run [options] -- <command>                       wrap a command (dev server, worker, tests)
-  <logs> | hotfix pipe [--service <name>] [--quiet]       report errors from any log stream
-  hotfix test                                             send a sample error
-  hotfix fix [HF-012|latest] [--agent claude|codex]       hand an incident to your coding agent
-  hotfix fix HF-012 --print                               print the brief (paste into Cursor etc.)
+  hotfix init [--url <url>] [--key <key>] [--env <name>]   save config to .hotfixrc
+  hotfix run [options] -- <command>                        wrap a command (dev server, worker, tests)
+  <logs> | hotfix pipe [--service <name>] [--quiet]        report errors from any log stream
+  hotfix test                                              send a sample error
+  hotfix fix [HF-012|latest] [--agent claude|codex]        hand an incident to your coding agent
+  hotfix fix HF-012 --print                                print the brief (paste into Cursor etc.)
 
 ${c.bold("Options")}
   --fix-with claude|codex   hand each new crash to Claude Code or Codex (uses your own subscription)
