@@ -30,6 +30,10 @@ x-api-env: &api-env
   # "docker" also needs docker-compose.sandbox.yml, which gives the worker the Docker socket.
   SANDBOX_RUNNER: ${SANDBOX_RUNNER:-e2b}
   SANDBOX_DOCKER_IMAGE: ${SANDBOX_DOCKER_IMAGE:-node:22-bookworm}
+  # Anonymous usage stats (see .env.example). Set either to 1 to turn them off.
+  HOTFIX_TELEMETRY_DISABLED: ${HOTFIX_TELEMETRY_DISABLED:-}
+  DO_NOT_TRACK: ${DO_NOT_TRACK:-}
+  HOTFIX_TELEMETRY_DEBUG: ${HOTFIX_TELEMETRY_DEBUG:-}
 
 services:
   postgres:

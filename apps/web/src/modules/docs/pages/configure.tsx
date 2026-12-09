@@ -525,6 +525,15 @@ const ENV: [string, string, React.ReactNode][] = [
   ],
   ["WORKER_CONCURRENCY", "2", "Jobs at once per worker, 1 to 16."],
   [
+    "HOTFIX_TELEMETRY_DISABLED",
+    "",
+    <>
+      <code>1</code> turns off the{" "}
+      <A href="/docs/security#telemetry">anonymous daily usage stats</A>.{" "}
+      <code>DO_NOT_TRACK=1</code> works too.
+    </>,
+  ],
+  [
     "FIX_GRACE_MINUTES",
     "10",
     "Errors without a release this soon after the fix went live don't count.",

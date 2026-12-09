@@ -33,11 +33,47 @@ export function Security() {
             </td>
           </tr>
           <tr>
+            <td>Version, platform and weekly counts, under a random install id</td>
+            <td>
+              Hotfix, once a day. <A href="#telemetry">See below</A> for exactly what, and how to
+              turn it off.
+            </td>
+          </tr>
+          <tr>
             <td>Anything else</td>
-            <td>Nowhere. There's no telemetry, and a self-hosted Hotfix never contacts us.</td>
+            <td>Nowhere</td>
           </tr>
         </tbody>
       </Table>
+
+      <H2 id="telemetry">Anonymous usage stats</H2>
+      <p>
+        A self-hosted Hotfix sends one small report a day so we know how many installs run and
+        whether fixes get merged. It goes to PostHog's EU cloud under a random id made at install,
+        with IP addresses discarded. It holds:
+      </p>
+      <ul>
+        <li>
+          The Hotfix version, the OS and CPU type, the Bun version, whether it runs in Docker, and
+          which sandbox runner is set.
+        </li>
+        <li>How many users, workspaces and projects there are.</li>
+        <li>
+          How many incidents were opened, and fixes opened, merged and confirmed, in the last 7
+          days. Sample errors aren't counted.
+        </li>
+      </ul>
+      <p>
+        It never includes code, errors, stack traces, repository or project names, emails, keys or
+        addresses. The worker also sends one note when it starts, with the version and platform
+        only.
+      </p>
+      <p>
+        To turn it off, set <code>HOTFIX_TELEMETRY_DISABLED=1</code> for the API and worker.{" "}
+        <code>DO_NOT_TRACK=1</code> works too. To see what would be sent, set{" "}
+        <code>HOTFIX_TELEMETRY_DEBUG=1</code>: the worker logs each report instead of sending it.
+        Development and test runs never send anything.
+      </p>
 
       <H2 id="github">GitHub access</H2>
       <p>

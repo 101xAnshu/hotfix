@@ -193,7 +193,8 @@ postgres      everything Hotfix stores
 | Patches                                                                                                                                       | Your repo, as a branch and a PR, through the GitHub App                     |
 | Incident summaries and buttons                                                                                                                | The chat apps you connected                                                 |
 | The repo at production's and the PR's commit, plus the regression test                                                                        | Your sandbox (E2B, or a local Docker container), only if you configured one |
-| Anything else                                                                                                                                 | Nowhere. There's no telemetry, and it never contacts us.                    |
+| Version, platform and weekly counts, under a random install id                                                                                | Hotfix, once a day. Turn off with `HOTFIX_TELEMETRY_DISABLED=1`             |
+| Anything else                                                                                                                                 | Nowhere                                                                     |
 
 Model keys, GitHub App credentials and chat tokens are stored encrypted (AES-256-GCM) with your `ENCRYPTION_KEY`.
 
@@ -232,6 +233,7 @@ Most settings live in the app. These are for the server:
 | `SANDBOX_DOCKER_IMAGE`      | `node:22-bookworm`      | Image for the Docker sandbox. It needs `sh` and `tar`, plus whatever your install and test commands use        |
 | `API_INTERNAL_URL`          | `http://localhost:4000` | Where the web app sends `/api/*`. Set at build time.                                                           |
 | `LOG_LEVEL`                 | `info`                  | `debug`, `info`, `warn` or `error`                                                                             |
+| `HOTFIX_TELEMETRY_DISABLED` |                         | `1` turns off the anonymous daily usage stats. `DO_NOT_TRACK=1` works too                                      |
 
 ## Run from source
 
