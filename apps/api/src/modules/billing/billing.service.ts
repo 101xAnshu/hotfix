@@ -1,7 +1,7 @@
 import { prisma, type Workspace } from "@hotfix/db";
 import { type BillingDTO, HOSTED_PRICES } from "@hotfix/shared";
 import { appUrl, billingEnabled, isHosted } from "../../config/env";
-import { capture, captureForWorkspace } from "../../lib/analytics";
+import { capture, captureForSubscription, captureForWorkspace } from "../../lib/analytics";
 import { conflict, forbidden, HttpError, notFound } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import {
@@ -135,17 +135,18 @@ export async function startCheckout(workspaceId: string, userId: string): Promis
     throw conflict(
       "This workspace already has a subscription. Use Manage billing to update your card or resume it.",
     );
-  capture(userId, "checkout_started", {
-    workspace_id: workspaceId,
-    resubscribe: !!w.subscribedAt,
-  });
-  return createCheckout({
+  const url = await createCheckout({
     workspaceId,
     email: user.email,
     name: user.name || user.email,
     successUrl: `${appUrl}/billing?checkout=done`,
     returnUrl: `${appUrl}/billing`,
   });
+  capture(userId, "checkout_started", {
+    workspace_id: workspaceId,
+    resubscribe: !!w.subscribedAt,
+  });
+  return url;
 }
 
 export async function portalLink(workspaceId: string, userId: string): Promise<string> {
@@ -213,7 +214,8 @@ async function revokeIfLive(subscriptionId: string, timeoutMs?: number): Promise
  * goodwill credit doesn't cut anyone off. For a duplicate charge, refund the duplicate's order
  * in full: that revokes the duplicate subscription and leaves the other one alone.
  * Polar then sends subscription.revoked, which ends the access. Throws (so Polar retries the
- * delivery) when the revoke can't be confirmed.
+ * delivery) when the revoke can't be confirmed. Returns the revoked subscription's id, or null
+ * when the event isn't a refund or dispute that ends one.
  */
 /** Polar waits 10 seconds for a webhook answer; a dispute makes two calls. */
 const WEBHOOK_CALL_MS = 4_000;
@@ -222,31 +224,26 @@ const WEBHOOK_CALL_MS = 4_000;
 const isOurProduct = (d: PolarEvent["data"]) =>
   !!planFor(d.product_id ?? d.subscription?.product_id);
 
-async function endRefundedSubscription(event: PolarEvent): Promise<boolean> {
+async function endRefundedSubscription(event: PolarEvent): Promise<string | null> {
   const d = event.data ?? {};
   let subscriptionId: string | null = null;
   if (event.type === "order.refunded" && d.status === "refunded")
     subscriptionId = isOurProduct(d) ? (d.subscription_id ?? null) : null;
   else if (event.type === "dispute.created" && d.order_id)
     subscriptionId = await orderSubscriptionId(d.order_id, WEBHOOK_CALL_MS);
-  else return false;
-  if (!subscriptionId) return false;
+  else return null;
+  if (!subscriptionId) return null;
   await revokeIfLive(subscriptionId, WEBHOOK_CALL_MS);
   logger.info("revoked a refunded or disputed subscription", {
     type: event.type,
     subscriptionId,
   });
-  const w = await prisma.workspace.findUnique({ where: { subscriptionId }, select: { id: true } });
-  if (w)
-    captureForWorkspace(w.id, "subscription_refunded", {
-      reason: event.type === "dispute.created" ? "dispute" : "refund",
-    });
-  return true;
+  return subscriptionId;
 }
 
 /** The subscription change worth an analytics event, if any. */
 function subscriptionMilestone(
-  before: Pick<Workspace, "subscriptionStatus" | "cancelAtPeriodEnd">,
+  before: Pick<Workspace, "subscriptionStatus" | "cancelAtPeriodEnd" | "subscribedAt">,
   status: string | null,
   cancelAtPeriodEnd: boolean,
 ): string | null {
@@ -257,7 +254,9 @@ function subscriptionMilestone(
   if (status === "active" && !cancelAtPeriodEnd && before.cancelAtPeriodEnd)
     return "subscription_uncanceled";
   if (status === "past_due" && was !== "past_due") return "subscription_past_due";
-  if (status && ENDED.has(status) && was && !ENDED.has(was)) return "subscription_ended";
+  // Only a subscription that once had access can end; a first checkout that never paid can't.
+  if (status && ENDED.has(status) && was && !ENDED.has(was) && before.subscribedAt)
+    return "subscription_ended";
   return null;
 }
 
@@ -285,11 +284,17 @@ export async function applyWebhook(
   });
   if (seen) return "duplicate";
   // Before the delivery is recorded, so a failed revoke is retried. Revoking twice is harmless.
-  if (await endRefundedSubscription(event)) {
-    await prisma.billingEvent.createMany({
+  const revoked = await endRefundedSubscription(event);
+  if (revoked) {
+    const { count } = await prisma.billingEvent.createMany({
       data: [{ id: webhookId, type: event.type }],
       skipDuplicates: true,
     });
+    // Only the delivery that recorded it counts, so retries and duplicates don't.
+    if (count > 0)
+      captureForSubscription(revoked, "subscription_refunded", {
+        reason: event.type === "dispute.created" ? "dispute" : "refund",
+      });
     return "revoked";
   }
   const isSubscription =
@@ -375,7 +380,11 @@ export async function applyWebhook(
   });
   if (match) forgetAccess(match);
   if (match && result === "applied" && milestone)
-    captureForWorkspace(match, milestone, { first_payment: firstPayment });
+    captureForWorkspace(
+      match,
+      milestone,
+      milestone === "subscription_activated" ? { first_payment: firstPayment } : {},
+    );
   return result;
 }
 

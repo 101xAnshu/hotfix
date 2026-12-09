@@ -601,7 +601,7 @@ export async function mergeFix(fixId: string, actor: string, syncOnly = false): 
     });
     finalized = true;
     captureForWorkspace(incident.workspaceId, "fix_pr_merged", {
-      via: syncOnly ? "github" : "hotfix",
+      via: mergedOnGithubAt ? "github" : "hotfix",
     });
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });

@@ -166,7 +166,6 @@ async function failAnalysis(
     data: { stage: "failed" },
   });
   await logActivity(incidentId, "analysis.failed", message);
-  captureForIncident(incidentId, "diagnosis_completed", { outcome: "failed" });
 }
 
 /** Whether the incident is still open: a person may resolve or ignore it while Hotfix works. */
@@ -212,6 +211,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
       "No AI provider configured. Add your API key in Settings → AI provider.",
       started,
     );
+    captureForIncident(incidentId, "diagnosis_completed", { outcome: "no_provider" });
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "idle" } });
     await enqueue("notify", { incidentId, kind: "new" });
     return;
@@ -256,6 +256,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     llm = createLlmClient(secrets.llm);
   } catch (err) {
     await failAnalysis(analysis.id, incidentId, (err as Error).message, started);
+    captureForIncident(incidentId, "diagnosis_completed", { outcome: "failed" });
     return;
   }
 
@@ -376,6 +377,7 @@ export async function runAnalysis(incidentId: string): Promise<void> {
     const message = err instanceof LlmError || err instanceof Error ? err.message : String(err);
     await failAnalysis(analysis.id, incidentId, message, started);
     if (err instanceof LlmError && err.retryable) throw err; // let the job retry
+    captureForIncident(incidentId, "diagnosis_completed", { outcome: "failed" });
     if (await isOpen(incidentId)) await enqueue("notify", { incidentId, kind: "failed" });
     return;
   }

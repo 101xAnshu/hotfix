@@ -78,6 +78,43 @@ export function captureForIncident(incidentId: string, event: string, properties
     .catch(() => {});
 }
 
+/** An event about the workspace that holds a Polar subscription, if any does. */
+export function captureForSubscription(
+  subscriptionId: string,
+  event: string,
+  properties: Props = {},
+) {
+  if (!enabled()) return;
+  void prisma.workspace
+    .findUnique({ where: { subscriptionId }, select: { id: true } })
+    .then((w) => w && captureForWorkspace(w.id, event, properties))
+    .catch(() => {});
+}
+
+/**
+ * `first_incident` for a workspace's first real incident. The Connect page's sample errors don't
+ * count, so a workspace that tried the sample still reports when production first breaks.
+ */
+export function captureFirstIncident(
+  workspaceId: string,
+  incident: { id: string; fingerprint: string },
+  source: string,
+) {
+  if (!enabled() || incident.fingerprint.startsWith("sample:")) return;
+  void prisma.incident
+    .count({
+      where: {
+        workspaceId,
+        id: { not: incident.id },
+        NOT: { fingerprint: { startsWith: "sample:" } },
+      },
+    })
+    .then((others) => {
+      if (others === 0) captureForWorkspace(workspaceId, "first_incident", { source });
+    })
+    .catch(() => {});
+}
+
 /** Sends what's queued. Called on shutdown so a deploy doesn't drop events. */
 export async function shutdownAnalytics(): Promise<void> {
   if (!client) return;

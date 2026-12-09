@@ -31,7 +31,7 @@ settingsRouter.delete("/llm", async (req, res) => {
 settingsRouter.put("/sandbox", async (req, res) => {
   const { e2bApiKey } = parseBody(sandboxSettingsSchema, req);
   const sandbox = await settings.updateSandboxSettings(workspaceId(req), e2bApiKey);
-  captureForWorkspace(workspaceId(req), "sandbox_configured");
+  if (sandbox.hasApiKey) captureForWorkspace(workspaceId(req), "sandbox_configured");
   res.json({ sandbox });
 });
 
