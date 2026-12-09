@@ -71,6 +71,8 @@ services:
 
   worker:
     image: hotfix-api
+    # Built by the api service; never try to pull it from a registry.
+    pull_policy: never
     restart: unless-stopped
     command: ["worker"]
     environment: *api-env
