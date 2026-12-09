@@ -78,3 +78,34 @@ export async function deleteAccount(userId: string): Promise<void> {
   logger.info("account deleted", { userId, workspaces: memberships.length });
   capture(userId, "account_deleted", { paid: solo.some((m) => !!m.workspace.subscribedAt) });
 }
+
+/** A campaign tag or domain cut to a short, plain word: lowercase letters, digits, . _ - */
+export function cleanTag(value: string | undefined): string | null {
+  const tag = value
+    ?.toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return tag || null;
+}
+
+/**
+ * Where a new account came from: the utm_source, utm_medium and utm_campaign of the page the
+ * visitor landed on, and the referring site's domain. Recorded once, only in the first half hour
+ * after sign-up, so an old account can't rewrite where it came from.
+ */
+export async function recordAttribution(
+  userId: string,
+  input: { source?: string; medium?: string; campaign?: string; referrer?: string },
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
+  if (!user || Date.now() - user.createdAt.getTime() > 30 * 60_000) return;
+  const props = {
+    utm_source: cleanTag(input.source),
+    utm_medium: cleanTag(input.medium),
+    utm_campaign: cleanTag(input.campaign),
+    referring_domain: cleanTag(input.referrer),
+  };
+  if (Object.values(props).every((v) => v === null)) return;
+  capture(userId, "signup_attributed", props);
+}

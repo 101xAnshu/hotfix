@@ -16,6 +16,14 @@ authRouter.get("/me", requireAuth, async (req, res) => {
   res.json({ user: await auth.getMe(req.auth!.userId) });
 });
 
+/** Where a new account came from (hosted analytics). Ignored for accounts older than 30 min. */
+authRouter.post("/attribution", requireAuth, async (req, res) => {
+  const tag = z.string().max(200).optional();
+  const body = parseBody(z.object({ source: tag, medium: tag, campaign: tag, referrer: tag }), req);
+  await auth.recordAttribution(req.auth!.userId, body);
+  res.status(204).end();
+});
+
 /** Deletes the signed-in account. The body must say "delete", so a stray request can't. */
 authRouter.delete("/me", requireAuth, async (req, res) => {
   parseBody(z.object({ confirm: z.literal("delete", "Type delete to confirm") }), req);

@@ -4,6 +4,7 @@ import type { AuthConfigDTO, UserDTO } from "@hotfix/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { resetAnalytics } from "@/lib/analytics";
 import { api } from "@/lib/api-client";
+import { withAttribution } from "@/lib/attribution";
 import { authClient } from "@/lib/auth-client";
 import { qk } from "@/lib/query-keys";
 
@@ -33,7 +34,7 @@ export function useGithubSignIn(next: string | null) {
       const { error } = await authClient.signIn.social({
         provider: "github",
         callbackURL: safeNext(next),
-        newUserCallbackURL: "/onboarding",
+        newUserCallbackURL: withAttribution("/onboarding"),
         errorCallbackURL: "/login",
       });
       if (error) throw new Error(error.message ?? "Couldn't start GitHub sign-in");

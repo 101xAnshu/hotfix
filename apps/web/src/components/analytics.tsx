@@ -11,6 +11,7 @@ import {
   startAnalytics,
   track,
 } from "@/lib/analytics";
+import { noteLanding, reportAttribution } from "@/lib/attribution";
 import { useMe } from "@/modules/auth/hooks/use-auth";
 
 /**
@@ -23,8 +24,16 @@ export function AnalyticsStart() {
   useEffect(() => {
     if (ANALYTICS_ENABLED && pathname) startAnalytics();
   }, [pathname]);
+  // A new account lands on onboarding with where it came from in the address (see attribution.ts).
+  // After hydration, which rewrites the address once.
+  useEffect(() => {
+    if (pathname !== "/onboarding") return;
+    const timer = setTimeout(() => void reportAttribution(), 0);
+    return () => clearTimeout(timer);
+  }, [pathname]);
   useEffect(() => {
     if (!ANALYTICS_ENABLED) return;
+    noteLanding();
     const onClick = (e: MouseEvent) => {
       const el = (e.target as Element | null)?.closest?.("[data-cta]");
       const [target, location] = (el?.getAttribute("data-cta") ?? "").split(":");
