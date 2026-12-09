@@ -176,6 +176,11 @@ html:has(.docs) {
 .landing [id] {
   scroll-margin-top: 64px;
 }
+
+/* Sections focused after a jump from a nav link (so Tab continues from there) don't get a ring. */
+.landing [tabindex="-1"]:focus {
+  outline: none;
+}
 .landing .mono {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;

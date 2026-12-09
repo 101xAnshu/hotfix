@@ -24,8 +24,8 @@ function spotlight(card: HTMLElement) {
  * one of them may have an element with the same id. */
 function section(id: string): HTMLElement | null {
   if (!id) return null;
-  const el = document.getElementById(id);
-  return el && el.getClientRects().length > 0 ? el : null;
+  const all = document.querySelectorAll<HTMLElement>(`[id="${CSS.escape(id)}"]`);
+  return [...all].find((el) => el.getClientRects().length > 0) ?? null;
 }
 
 /** The id in the address's hash, or "" when there's none or it's malformed (say /#100%). */
@@ -102,8 +102,13 @@ export function SectionLinks() {
 
   // A section asked for on a page that was left before the home page arrived (Back, another
   // link) is forgotten, so a later visit to the home page starts where it should.
+  // Also on leaving, for pages without these links (sign-in): the home page, if it's where this
+  // led, has read it by then.
   useEffect(() => {
     if (pathname !== "/") pending = null;
+    return () => {
+      pending = null;
+    };
   }, [pathname]);
 
   // The router writes the address once more as it starts, so the hash goes after that. A hash
@@ -151,7 +156,9 @@ export function SectionLinks() {
         const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         // After this frame: a link in the phone menu closes it first, and the page moves up by
         // the menu's height, so measuring now would overshoot.
-        requestAnimationFrame(() => goTo(el, smooth));
+        requestAnimationFrame(() => {
+          if (el.isConnected && el.getClientRects().length > 0) goTo(el, smooth);
+        });
         return;
       }
       e.preventDefault();
