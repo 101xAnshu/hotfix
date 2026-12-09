@@ -30,13 +30,17 @@ export function telemetryMode(): "off" | "debug" | "on" {
 }
 
 async function installId(): Promise<string> {
-  const row = await prisma.instance.upsert({
+  // Several workers may start on a fresh database at once: create the row if no one has yet.
+  await prisma.instance.createMany({ data: [{}], skipDuplicates: true });
+  const row = await prisma.instance.findUniqueOrThrow({
     where: { id: "default" },
-    create: {},
-    update: {},
     select: { telemetryId: true },
   });
   return row.telemetryId;
+}
+
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 type Props = Record<string, string | number | boolean>;
@@ -112,10 +116,12 @@ export function telemetryStarted(): void {
   const mode = telemetryMode();
   if (mode === "off") return;
   logger.info(
-    `Anonymous usage stats are on: version, platform and counts, nothing that names you or your code. Turn off with HOTFIX_TELEMETRY_DISABLED=1. Details: ${TELEMETRY_DOCS}`,
+    mode === "debug"
+      ? `Anonymous usage stats in debug mode: logged here, not sent. Details: ${TELEMETRY_DOCS}`
+      : `Anonymous usage stats are on: version, platform and counts, nothing that names you or your code. Turn off with HOTFIX_TELEMETRY_DISABLED=1. Details: ${TELEMETRY_DOCS}`,
   );
   send("instance_started", platform()).catch((err) =>
-    logger.debug("telemetry not sent", { err: (err as Error).message }),
+    logger.debug("telemetry not sent", { err: errorText(err) }),
   );
 }
 

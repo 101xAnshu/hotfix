@@ -155,7 +155,8 @@ export function parseEnv(raw: Record<string, string | undefined>): ParsedEnv {
     };
   if (polarSet.length > 0 && !parsed.data.HOSTED)
     return { ok: false, issues: ["POLAR_*: billing only runs with HOSTED=true"] };
-  // A self-hosted Hotfix never contacts us; analytics belongs to the hosted instance only.
+  // Product analytics belongs to the hosted instance only. Self-hosted installs send just the
+  // anonymous usage stats in lib/telemetry.ts.
   if (parsed.data.POSTHOG_KEY && !parsed.data.HOSTED)
     return { ok: false, issues: ["POSTHOG_KEY: analytics only runs with HOSTED=true"] };
   if (parsed.data.HOSTED) {

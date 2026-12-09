@@ -18,7 +18,7 @@ import "../fixes/fixes.jobs";
 import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import "../deploys/deploys.service"; // links spikes to deploys
-import { telemetryHeartbeat, telemetryStarted } from "../../lib/telemetry";
+import { errorText, telemetryHeartbeat, telemetryStarted } from "../../lib/telemetry";
 import { VERSION } from "../../lib/version";
 import { jobAllowed, sweepLapsedWorkspaces } from "../billing/gate";
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
@@ -143,7 +143,7 @@ export function startWorker(): () => Promise<void> {
   // Self-hosted anonymous usage stats (lib/telemetry.ts): a no-op on hosted and when turned off.
   const heartbeat = () =>
     telemetryHeartbeat().catch((err) =>
-      logger.debug("telemetry heartbeat not sent", { err: (err as Error).message }),
+      logger.debug("telemetry heartbeat not sent", { err: errorText(err) }),
     );
   const firstHeartbeat = setTimeout(heartbeat, 60_000);
   const telemetry = setInterval(heartbeat, 60 * 60_000);

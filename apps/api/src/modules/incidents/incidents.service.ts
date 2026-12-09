@@ -195,3 +195,17 @@ export async function deleteIncident(workspaceId: string, id: string) {
   if (!incident) throw notFound("Incident");
   await prisma.incident.delete({ where: { id } });
 }
+
+/** Resolve from a button or link. True when it was still unresolved before this call. */
+export async function resolveFromNotification(
+  workspaceId: string,
+  id: string,
+  actor: string,
+): Promise<boolean> {
+  const before = await prisma.incident.findFirst({
+    where: { id, workspaceId },
+    select: { status: true },
+  });
+  await setIncidentStatus(workspaceId, id, "resolved", actor);
+  return before?.status !== "resolved";
+}

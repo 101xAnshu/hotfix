@@ -2,7 +2,7 @@ import { prisma } from "@hotfix/db";
 import { captureForWorkspace } from "../../lib/analytics";
 import { assertSubscribed } from "../billing/billing.service";
 import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
-import { setIncidentStatus } from "../incidents/incidents.service";
+import { resolveFromNotification } from "../incidents/incidents.service";
 
 /** Button ops shared by chat apps: m = merge, d = dismiss, p = open PR, r = resolve. */
 export type ChatOp = "m" | "d" | "p" | "r";
@@ -53,6 +53,5 @@ async function runOp(
     await requestOpenPullRequest(workspaceId, id, actor);
     return { reply: "🚀 Opening a pull request…", acted: true };
   }
-  await setIncidentStatus(workspaceId, id, "resolved", actor);
-  return { reply: "✔︎ Resolved", acted: true };
+  return { reply: "✔︎ Resolved", acted: await resolveFromNotification(workspaceId, id, actor) };
 }

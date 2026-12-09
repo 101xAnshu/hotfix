@@ -7,7 +7,7 @@ import { safeRoute } from "@/lib/report-issue";
 /**
  * Product analytics for the hosted instance only. A self-hosted build has no NEXT_PUBLIC_HOSTED,
  * so the checks below fold to constants at build time and neither posthog-js nor a key is
- * bundled: a self-hosted Hotfix still sends nothing anywhere.
+ * bundled: a self-hosted dashboard sends no analytics from the browser.
  *
  * What it records: page views (route words only, see `scrub`) and the few named events passed to
  * `track`. No autocapture, replay, heatmaps, surveys or flags. State lives in page memory, so

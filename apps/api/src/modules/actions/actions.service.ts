@@ -11,7 +11,7 @@ import {
   toFixDTO,
   toIncidentSummaryDTO,
 } from "../incidents/incidents.mapper";
-import { setIncidentStatus } from "../incidents/incidents.service";
+import { resolveFromNotification } from "../incidents/incidents.service";
 import { ciAllowsMerge } from "../notifications/message";
 
 export type ActionKind = ActionLinkDTO["action"];
@@ -127,22 +127,25 @@ export async function executeAction(token: string, actor = "Action link"): Promi
   const action = await describeAction(token);
   if (!action.available) throw badRequest(action.unavailableReason!);
   await assertSubscribed(p.w);
+  let acted = true;
   switch (p.a) {
     case "merge":
       if (!p.f) throw badRequest("Missing fix");
-      await mergeFix(p.f, actor, { via: "action_link" });
+      acted = await mergeFix(p.f, actor, { via: "action_link" });
       break;
     case "dismiss":
       if (!p.f) throw badRequest("Missing fix");
-      await dismissFix(p.f, actor, "action_link");
+      acted = await dismissFix(p.f, actor, "action_link");
       break;
     case "open_pr":
       await requestOpenPullRequest(p.w, p.i, actor, action.fix!.id);
       break;
     case "resolve":
-      await setIncidentStatus(p.w, p.i, "resolved", actor);
+      acted = await resolveFromNotification(p.w, p.i, actor);
       break;
   }
-  captureForWorkspace(p.w, "notification_acted", { channel: "action_link", action: p.a });
+  // A second click that raced the first finds nothing left to do: not a new action.
+  if (acted)
+    captureForWorkspace(p.w, "notification_acted", { channel: "action_link", action: p.a });
   return describeAction(token);
 }
