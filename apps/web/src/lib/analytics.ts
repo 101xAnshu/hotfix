@@ -66,11 +66,22 @@ type Scrubbable = {
   $set_once?: Record<string, unknown>;
 };
 
-/** Rewrites every URL, path and referrer on an outgoing event, in place. */
+// posthog-js also lifts search words from search-engine referrers and campaign or click ids from
+// the entry URL, whatever save_referrer and save_campaign_params say. None of it is wanted.
+const CAMPAIGN_KEY =
+  /(^|_)(ph_keyword|utm_[a-z_]+|[a-z]*clid|mc_cid|igshid|ttclid|twclid|li_fat_id|wbraid|gbraid|rdt_cid|irclid|_kx|epik|msclkid|qclid|sccid)$/i;
+
+function dropCampaign(props: Record<string, unknown> | undefined) {
+  if (!props) return;
+  for (const key of Object.keys(props)) if (CAMPAIGN_KEY.test(key)) delete props[key];
+}
+
+/** Rewrites every URL, path and referrer on an outgoing event and drops campaign data, in place. */
 export function scrubEvent<T extends Scrubbable>(event: T, origin: string): T {
-  scrubAll(event.properties, origin);
-  scrubAll(event.$set, origin);
-  scrubAll(event.$set_once, origin);
+  for (const props of [event.properties, event.$set, event.$set_once]) {
+    scrubAll(props, origin);
+    dropCampaign(props);
+  }
   return event;
 }
 
