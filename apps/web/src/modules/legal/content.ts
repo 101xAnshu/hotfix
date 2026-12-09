@@ -104,7 +104,7 @@ export const PRIVACY: LegalDoc = {
         "What your apps send: error messages, stack traces, request metrics and release names. From these Hotfix creates incidents, diagnoses, patches and regression tests, and keeps the short pieces of your code they cite.",
         "Your subscription status from Polar. We never see or store your card details.",
         "Server logs with IP addresses, kept for a short time to run and secure the service.",
-        "Basic usage analytics on usehotfix.com: pages visited, button clicks on the site, and product milestones such as sign-up, subscription changes, project setup and fix PR outcomes. Once you sign in, these events are tied to your internal account id so we can see whether Hotfix works for you. We don't send your code, stack traces, incident text, keys or email address to analytics.",
+        "Basic usage analytics on usehotfix.com: pages visited, button clicks on the site, and product milestones such as sign-up, subscription changes, project setup and fix PR outcomes. Once you sign in, these events are tied to your internal account id so we can see whether Hotfix works for you. When you create an account, we also note where you came from: the utm_source, utm_medium and utm_campaign tags of the link you followed, if any, and the domain of the site that sent you, never the full address. We don't send your code, stack traces, incident text, keys or email address to analytics.",
       ],
     },
     {
