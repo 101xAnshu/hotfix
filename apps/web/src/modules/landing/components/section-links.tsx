@@ -20,6 +20,29 @@ function spotlight(card: HTMLElement) {
   }, 1400);
 }
 
+/** A section on the page being shown. Next keeps recently visited pages in the DOM, hidden, and
+ * one of them may have an element with the same id. */
+function section(id: string): HTMLElement | null {
+  if (!id) return null;
+  const el = document.getElementById(id);
+  return el && el.getClientRects().length > 0 ? el : null;
+}
+
+/** The id in the address's hash, or "" when there's none or it's malformed (say /#100%). */
+function hashId(): string {
+  try {
+    return decodeURIComponent(window.location.hash.slice(1));
+  } catch {
+    return "";
+  }
+}
+
+/** Keyboard users continue from the section, as they would after following a plain #link. */
+function focus(el: HTMLElement) {
+  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  el.focus({ preventScroll: true });
+}
+
 /** Scrolls a home-page section into view, clear of the sticky header. */
 function goTo(el: HTMLElement, smooth: boolean) {
   // A link to one card (data-spotlight) brings its whole section into view, then points at the
@@ -28,6 +51,7 @@ function goTo(el: HTMLElement, smooth: boolean) {
   // Side by side, the section fits the screen; stacked on a phone, go to the card itself.
   const dest = (spot && window.innerWidth >= 960 && spot.closest("section")) || el;
   const top = dest.getBoundingClientRect().top + window.scrollY - HEADER;
+  focus(dest);
   if (!smooth) {
     window.scrollTo({ top, behavior: "instant" });
     if (spot) spotlight(spot);
@@ -49,7 +73,7 @@ function goTo(el: HTMLElement, smooth: boolean) {
   const timer = setTimeout(done, 1500);
   window.addEventListener("scrollend", done);
   if (Math.abs(top - window.scrollY) < 2) return done();
-  window.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
+  window.scrollTo({ top, behavior: "smooth" });
 }
 
 /**
@@ -67,21 +91,32 @@ export function SectionLinks() {
   // address someone typed or shared (usehotfix.com/#faq).
   useLayoutEffect(() => {
     if (!home) return;
-    const id = pending ?? decodeURIComponent(window.location.hash.slice(1));
+    const asked = pending;
     pending = null;
-    const el = id ? document.getElementById(id) : null;
+    const el = section(asked ?? hashId());
     if (el) goTo(el, false);
+    // The router kept the last page's scroll position for the jump; without a section, start at
+    // the top as any other arrival would.
+    else if (asked) window.scrollTo({ top: 0, behavior: "instant" });
   }, [home]);
+
+  // A section asked for on a page that was left before the home page arrived (Back, another
+  // link) is forgotten, so a later visit to the home page starts where it should.
+  useEffect(() => {
+    if (pathname !== "/") pending = null;
+  }, [pathname]);
 
   // The router writes the address once more as it starts, so the hash goes after that. A hash
   // typed into the address while already here gets the same treatment.
   useEffect(() => {
     if (!home) return;
+    // Null state: the router then records the new address as its own.
     const clear = () =>
-      history.replaceState(history.state, "", window.location.pathname + window.location.search);
+      history.replaceState(null, "", window.location.pathname + window.location.search);
     const t = window.location.hash ? setTimeout(clear) : undefined;
     const onHash = () => {
-      const el = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+      if (!window.location.hash) return;
+      const el = section(hashId());
       if (el) goTo(el, false);
       clear();
     };
@@ -98,8 +133,11 @@ export function SectionLinks() {
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const href = (e.target as Element | null)?.closest?.("a")?.getAttribute("href") ?? "";
+      if (e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a");
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const href = a.getAttribute("href") ?? "";
       const id = href.startsWith("/#")
         ? href.slice(2)
         : home && href.startsWith("#")
@@ -107,10 +145,13 @@ export function SectionLinks() {
           : "";
       if (!id) return;
       if (home) {
-        const el = document.getElementById(id);
+        const el = section(id);
         if (!el) return;
         e.preventDefault();
-        goTo(el, !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+        const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        // After this frame: a link in the phone menu closes it first, and the page moves up by
+        // the menu's height, so measuring now would overshoot.
+        requestAnimationFrame(() => goTo(el, smooth));
         return;
       }
       e.preventDefault();
