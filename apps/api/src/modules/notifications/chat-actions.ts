@@ -25,8 +25,10 @@ export async function runChatAction(
   channel: "telegram" | "slack",
 ): Promise<string> {
   await assertSubscribed(workspaceId);
-  const reply = await runOp(workspaceId, op, id, actor, channel);
-  captureForWorkspace(workspaceId, "notification_acted", { channel, action: ACTION[op] });
+  const { reply, acted } = await runOp(workspaceId, op, id, actor, channel);
+  // A second tap on a fix that's already merged or dismissed isn't a new action.
+  if (acted)
+    captureForWorkspace(workspaceId, "notification_acted", { channel, action: ACTION[op] });
   return reply;
 }
 
@@ -38,21 +40,19 @@ async function runOp(
   id: string,
   actor: string,
   channel: "telegram" | "slack",
-): Promise<string> {
+): Promise<{ reply: string; acted: boolean }> {
   if (op === "m" || op === "d") {
     const fix = await prisma.fix.findFirst({ where: { id, incident: { workspaceId } } });
     if (!fix) throw new Error("Fix not found");
     if (op === "m") {
-      await mergeFix(fix.id, actor, { via: channel });
-      return "✅ Merged";
+      return { reply: "✅ Merged", acted: await mergeFix(fix.id, actor, { via: channel }) };
     }
-    await dismissFix(fix.id, actor, channel);
-    return "🙈 Dismissed";
+    return { reply: "🙈 Dismissed", acted: await dismissFix(fix.id, actor, channel) };
   }
   if (op === "p") {
     await requestOpenPullRequest(workspaceId, id, actor);
-    return "🚀 Opening a pull request…";
+    return { reply: "🚀 Opening a pull request…", acted: true };
   }
   await setIncidentStatus(workspaceId, id, "resolved", actor);
-  return "✔︎ Resolved";
+  return { reply: "✔︎ Resolved", acted: true };
 }

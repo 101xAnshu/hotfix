@@ -498,16 +498,19 @@ async function incidentIsOpen(incidentId: string) {
   return row?.status === "open";
 }
 
-/** Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links. */
+/**
+ * Merge the PR behind a fix (squash). Used by the dashboard, Telegram buttons and action links.
+ * True when this call recorded the merge; false when it already was merged, or only checked.
+ */
 export async function mergeFix(
   fixId: string,
   actor: string,
   { syncOnly = false, via = "dashboard" }: { syncOnly?: boolean; via?: Via } = {},
-): Promise<void> {
+): Promise<boolean> {
   const fix = await loadFix(fixId);
   const { incident } = fix;
   const { project } = incident;
-  if (fix.status === "merged") return;
+  if (fix.status === "merged") return false;
   if (fix.status !== "pr_open" || !fix.prNumber)
     throw badRequest("This fix doesn't have an open pull request");
   const claim = await claimFixAction(fixId, "merge", "pr_open");
@@ -515,6 +518,7 @@ export async function mergeFix(
   let mergeSha: string | null = null;
   // When it was merged on GitHub: releases may have shipped it before Hotfix synced.
   let mergedOnGithubAt: Date | null = null;
+  let mergedOnGithub = false;
   let withoutCi = false;
   try {
     const gh = await githubForProject(project);
@@ -524,6 +528,7 @@ export async function mergeFix(
         // Merged on GitHub already: just sync state.
         mergeSha = pr.mergeCommitSha ?? null;
         mergedOnGithubAt = pr.mergedAt ?? null;
+        mergedOnGithub = true;
       } else if (pr.state === "closed") {
         throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
       } else {
@@ -550,7 +555,7 @@ export async function mergeFix(
                 : `PR #${fix.prNumber} changed since CI ran; Hotfix will ask again once CI finishes on the new commit`,
           );
         }
-        if (syncOnly) return;
+        if (syncOnly) return false;
         if (pr.draft)
           await gh.markReadyForReview(project.repoOwner, project.repoName, fix.prNumber);
         const result = await gh.mergePullRequest(
@@ -606,8 +611,13 @@ export async function mergeFix(
     finalized = true;
     captureFixMerged(
       incident.workspaceId,
-      { id: fix.id, mergedAt, incidentSeenAt: incident.firstSeenAt },
-      mergedOnGithubAt ? "github" : via,
+      {
+        id: fix.id,
+        mergedAt,
+        incidentSeenAt: incident.firstSeenAt,
+        sample: incident.fingerprint.startsWith("sample:"),
+      },
+      mergedOnGithub ? "github" : via,
     );
   } finally {
     if (!finalized) await prisma.fix.updateMany({ where: claim, data: clearClaim });
@@ -618,6 +628,7 @@ export async function mergeFix(
     `Merged PR #${fix.prNumber}${withoutCi ? " without CI results" : ""}. Recovery unconfirmed until a release with it runs clean.`,
     { actor },
   );
+  return true;
 }
 
 /** Why the merge can't happen with the CI state Hotfix has, or null. */
@@ -646,10 +657,15 @@ export async function mergeFixForIncident(
   await mergeFix(fix.id, actor, { syncOnly, via: "dashboard" });
 }
 
-export async function dismissFix(fixId: string, actor: string, via: Via = "dashboard") {
+/** True when this call dismissed it; false when it already was. */
+export async function dismissFix(
+  fixId: string,
+  actor: string,
+  via: Via = "dashboard",
+): Promise<boolean> {
   const fix = await loadFix(fixId);
   const { incident } = fix;
-  if (fix.status === "dismissed" || fix.status === "closed") return;
+  if (fix.status === "dismissed" || fix.status === "closed") return false;
   if (fix.status === "merged") throw badRequest("This fix was already merged");
   if (fix.status !== "pr_open" && fix.status !== "ready" && fix.status !== "failed")
     throw badRequest("This fix can't be dismissed now");
@@ -700,6 +716,7 @@ export async function dismissFix(fixId: string, actor: string, via: Via = "dashb
   });
   await removeFixActions(incident.id, [fixId]);
   await logActivity(incident.id, "incident.ignored", "Patch dismissed", { actor });
+  return true;
 }
 
 export async function dismissFixForIncident(

@@ -1,6 +1,6 @@
 import { prisma } from "@hotfix/db";
 import type { AuthConfigDTO, UserDTO } from "@hotfix/shared";
-import { env } from "../../config/env";
+import { env, isHosted } from "../../config/env";
 import { capture } from "../../lib/analytics";
 import { unauthorized } from "../../lib/errors";
 import { logger } from "../../lib/logger";
@@ -98,6 +98,7 @@ export async function recordAttribution(
   userId: string,
   input: { source?: string; medium?: string; campaign?: string; referrer?: string },
 ) {
+  if (!isHosted()) return;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { createdAt: true } });
   if (!user || Date.now() - user.createdAt.getTime() > 30 * 60_000) return;
   const props = {

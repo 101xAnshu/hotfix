@@ -27,7 +27,7 @@ export function AnalyticsStart() {
   // A new account lands on onboarding with where it came from in the address (see attribution.ts).
   // After hydration, which rewrites the address once.
   useEffect(() => {
-    if (pathname !== "/onboarding") return;
+    if (!ANALYTICS_ENABLED || pathname !== "/onboarding") return;
     const timer = setTimeout(() => void reportAttribution(), 0);
     return () => clearTimeout(timer);
   }, [pathname]);

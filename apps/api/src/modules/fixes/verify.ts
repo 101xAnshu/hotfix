@@ -56,6 +56,14 @@ export async function releaseSeenAt(projectId: string, release: string | null) {
   return deploy?.at ?? null;
 }
 
+/** For analytics, once the transaction that marked the recurrence has committed. */
+export function captureRecurrence(incidentId: string, since: Date) {
+  captureForIncident(incidentId, "fix_outcome_recorded", {
+    outcome: "recurred",
+    minutes_after: Math.max(1, Math.round((Date.now() - since.getTime()) / MIN)),
+  });
+}
+
 /** The error came back after the fix went live: the fix didn't work. */
 export async function markFixRecurred(
   fixId: string,
@@ -70,11 +78,6 @@ export async function markFixRecurred(
   });
   if (!count) return false;
   const fix = await db.fix.findUnique({ where: { id: fixId } });
-  // Sent before the transaction commits; a rollback here is rare enough not to matter for counts.
-  captureForIncident(incidentId, "fix_outcome_recorded", {
-    outcome: "recurred",
-    minutes_after: minutes,
-  });
   await logActivity(
     incidentId,
     "fix.recurred",
@@ -185,6 +188,7 @@ registerJobHandler("check_fix_deploy", {
       await enqueue("verify_fix", { fixId }, { db: tx, delayMs: Math.max(0, due - Date.now()) });
       return false;
     });
+    if (recurred) captureRecurrence(fix.incidentId, deployedAt);
     logger.info("fix deploy checked", { fixId, release, recurred });
   },
 });

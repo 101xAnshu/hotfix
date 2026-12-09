@@ -2,7 +2,7 @@
 
 import type { AuthConfigDTO, UserDTO } from "@hotfix/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { resetAnalytics } from "@/lib/analytics";
+import { analyticsOptedOut, resetAnalytics } from "@/lib/analytics";
 import { api } from "@/lib/api-client";
 import { withAttribution } from "@/lib/attribution";
 import { authClient } from "@/lib/auth-client";
@@ -34,7 +34,9 @@ export function useGithubSignIn(next: string | null) {
       const { error } = await authClient.signIn.social({
         provider: "github",
         callbackURL: safeNext(next),
-        newUserCallbackURL: withAttribution("/onboarding"),
+        // An opted-out browser carries nothing about where it came from.
+        newUserCallbackURL:
+          (await analyticsOptedOut()) === true ? "/onboarding" : withAttribution("/onboarding"),
         errorCallbackURL: "/login",
       });
       if (error) throw new Error(error.message ?? "Couldn't start GitHub sign-in");

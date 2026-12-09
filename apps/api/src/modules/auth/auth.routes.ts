@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { parseBody } from "../../lib/http";
 import { requireAuth } from "../../middleware/auth";
+import { rateLimit } from "../../middleware/rate-limit";
 import * as auth from "./auth.service";
 import { SESSION_COOKIE_PREFIX } from "./better-auth";
 
@@ -17,12 +18,22 @@ authRouter.get("/me", requireAuth, async (req, res) => {
 });
 
 /** Where a new account came from (hosted analytics). Ignored for accounts older than 30 min. */
-authRouter.post("/attribution", requireAuth, async (req, res) => {
-  const tag = z.string().max(200).optional();
-  const body = parseBody(z.object({ source: tag, medium: tag, campaign: tag, referrer: tag }), req);
-  await auth.recordAttribution(req.auth!.userId, body);
-  res.status(204).end();
-});
+authRouter.post(
+  "/attribution",
+  requireAuth,
+  // Once per account (the window outlasts the 30 minutes it's accepted for), so a reload or a
+  // second tab can't count a sign-up twice.
+  rateLimit({ limit: 1, windowMs: 60 * 60_000, key: (req) => `attribution:${req.auth!.userId}` }),
+  async (req, res) => {
+    const tag = z.string().max(200).optional();
+    const body = parseBody(
+      z.object({ source: tag, medium: tag, campaign: tag, referrer: tag }),
+      req,
+    );
+    await auth.recordAttribution(req.auth!.userId, body);
+    res.status(204).end();
+  },
+);
 
 /** Deletes the signed-in account. The body must say "delete", so a stray request can't. */
 authRouter.delete("/me", requireAuth, async (req, res) => {

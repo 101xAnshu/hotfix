@@ -19,6 +19,7 @@ import { logger } from "../../lib/logger";
 import { ignoreRegex, MAX_REGEX_PATTERNS } from "../../lib/safe-regex";
 import { logActivity } from "../activity/activity.service";
 import {
+  captureRecurrence,
   countsAsRecurrence,
   markFixRecurred,
   pendingMergedFix,
@@ -66,6 +67,8 @@ type Outcome = {
   regressed: boolean;
   /** Set when the error came back after a Hotfix fix went live. */
   recurred?: { fixId: string; since: Date };
+  /** True when this event marked that fix as not holding. */
+  fixRecurred?: boolean;
 };
 
 async function saveEvent(
@@ -114,6 +117,7 @@ async function saveEvent(
   } else if (regressed) {
     const judgedRecurred =
       recurred && (await markFixRecurred(recurred.fixId, incident.id, recurred.since, tx));
+    outcome.fixRecurred = judgedRecurred || false;
     if (!judgedRecurred) {
       await logActivity(incident.id, "incident.regressed", "Seen again after being resolved", {
         db: tx,
@@ -282,6 +286,8 @@ export async function ingestEvents(
       continue;
     }
     const { incident, isNew, regressed } = outcome;
+    if (outcome.fixRecurred && outcome.recurred)
+      captureRecurrence(incident.id, outcome.recurred.since);
 
     result.accepted++;
     if (!isNew && !regressed && incident.occurrences % 25 === 0) await pruneEvents(incident.id);

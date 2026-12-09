@@ -130,18 +130,21 @@ export function captureNewIncident(
  */
 export function captureFixMerged(
   workspaceId: string,
-  fix: { id: string; mergedAt: Date; incidentSeenAt: Date },
+  fix: { id: string; mergedAt: Date; incidentSeenAt: Date; sample: boolean },
   via: Via,
 ) {
   if (!enabled()) return;
-  void prisma.fix
-    .count({
-      where: {
-        id: { not: fix.id },
-        status: "merged",
-        incident: { workspaceId, NOT: { fingerprint: { startsWith: "sample:" } } },
-      },
-    })
+  void (
+    fix.sample
+      ? Promise.resolve(1)
+      : prisma.fix.count({
+          where: {
+            id: { not: fix.id },
+            status: "merged",
+            incident: { workspaceId, NOT: { fingerprint: { startsWith: "sample:" } } },
+          },
+        })
+  )
     .then((others) =>
       captureForWorkspace(workspaceId, "fix_pr_merged", {
         via,
