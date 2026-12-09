@@ -2,6 +2,7 @@ import { ArrowUpRightIcon, GithubLogoIcon } from "@phosphor-icons/react/dist/ssr
 import Link from "next/link";
 import { LogoMark } from "@/components/common/logo";
 import { cn } from "@/lib/utils";
+import { StartLink } from "@/modules/landing/components/start-link";
 import { GITHUB_URL } from "@/modules/marketing/constants";
 import { Search } from "./search";
 
@@ -39,12 +40,13 @@ export function DocsHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <Search />
-          <Link
-            href="/login"
+          <StartLink
+            bare
+            signedInLabel="Dashboard"
             className="flex h-8 items-center rounded-md bg-[#ededed] px-3 text-[14px] font-medium text-[#0a0a0a] transition-[background-color,scale] duration-150 hover:bg-white active:scale-[0.97]"
           >
             Get started
-          </Link>
+          </StartLink>
           <a
             href={GITHUB_URL}
             target="_blank"

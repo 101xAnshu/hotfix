@@ -9,6 +9,7 @@ import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
 import { SectionLinks, scrollToTop } from "./section-links";
+import { useSignedIn } from "./start-link";
 import { BUTTON, Container } from "./ui";
 
 // Hosted builds add Pricing; Detection makes room for it (the footer still links it).
@@ -48,6 +49,7 @@ export function Nav({ base = "" }: { base?: string }) {
   const to = (href: string) => (href.startsWith("#") ? base + href : href);
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const signedIn = useSignedIn();
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
     on();
@@ -85,15 +87,17 @@ export function Nav({ base = "" }: { base?: string }) {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <Link href="/login" className={cn(link, "hidden px-2 min-[960px]:block")}>
-            Sign in
-          </Link>
+          {!signedIn && (
+            <Link href="/login" className={cn(link, "hidden px-2 min-[960px]:block")}>
+              Sign in
+            </Link>
+          )}
           <Link
-            href="/login"
-            data-cta="login:nav"
+            href={signedIn ? "/overview" : "/login"}
+            data-cta={signedIn ? undefined : "login:nav"}
             className={cn(BUTTON.primary, "h-8 px-3 text-[13px]")}
           >
-            Get started
+            {signedIn ? "Dashboard" : "Get started"}
           </Link>
           <button
             type="button"
@@ -117,7 +121,9 @@ export function Nav({ base = "" }: { base?: string }) {
             {[
               ...LINKS,
               { href: GITHUB_URL, label: "GitHub" },
-              { href: "/login", label: "Sign in" },
+              signedIn
+                ? { href: "/overview", label: "Dashboard" }
+                : { href: "/login", label: "Sign in" },
             ].map((l) => (
               <a
                 key={l.label}

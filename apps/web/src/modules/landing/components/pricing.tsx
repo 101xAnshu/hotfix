@@ -2,6 +2,7 @@ import { HOSTED_LIMITS, HOSTED_PRICES } from "@hotfix/shared";
 import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/utils";
 import { SELF_HOST_URL } from "@/modules/marketing/constants";
+import { StartLink } from "./start-link";
 import { ButtonLink, Container } from "./ui";
 
 const HOSTED_PLAN = [
@@ -90,9 +91,17 @@ export function Pricing() {
             model and sandbox keys. Or run the same software on your own server for free.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <ButtonLink href="/login" cta="login:pricing_hero">
+            <StartLink
+              cta="login:pricing_hero"
+              signedInHref="/billing"
+              signedInLabel={
+                <>
+                  Go to billing <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
+                </>
+              }
+            >
               Get started <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
-            </ButtonLink>
+            </StartLink>
             <ButtonLink href={SELF_HOST_URL} variant="secondary" cta="self_host_docs:pricing_hero">
               Self-host it <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
             </ButtonLink>
@@ -108,9 +117,18 @@ export function Pricing() {
             terms="Per workspace, plus tax at checkout. No free trial."
             items={HOSTED_PLAN}
             cta={
-              <ButtonLink href="/login" className="w-full" cta="login:pricing">
+              <StartLink
+                cta="login:pricing"
+                className="w-full"
+                signedInHref="/billing"
+                signedInLabel={
+                  <>
+                    Go to billing <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
+                  </>
+                }
+              >
                 Get started <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />
-              </ButtonLink>
+              </StartLink>
             }
           />
           <Plan

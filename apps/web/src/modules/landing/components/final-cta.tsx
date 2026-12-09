@@ -1,6 +1,7 @@
 import { HOSTED_PRICES } from "@hotfix/shared";
 import { HOSTED } from "@/lib/hosted";
 import { DOCS_URL, SELF_HOST_URL } from "@/modules/marketing/constants";
+import { StartLink } from "./start-link";
 import { ButtonLink, Container } from "./ui";
 
 export function FinalCta() {
@@ -29,9 +30,7 @@ export function FinalCta() {
             : "Apache 2.0 licensed. Runs on your server with your model key"}
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
-          <ButtonLink href="/login" cta="login:final">
-            Get started
-          </ButtonLink>
+          <StartLink cta="login:final" />
           <ButtonLink
             href={HOSTED ? SELF_HOST_URL : DOCS_URL}
             variant="secondary"

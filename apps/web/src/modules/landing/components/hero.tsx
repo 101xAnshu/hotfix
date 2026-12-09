@@ -2,6 +2,7 @@ import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr";
 import { HOSTED } from "@/lib/hosted";
 import { GITHUB_URL } from "@/modules/marketing/constants";
 import { IncidentPageMock } from "./app-mock";
+import { StartLink } from "./start-link";
 import { ButtonLink, Container } from "./ui";
 
 export function Hero() {
@@ -22,9 +23,7 @@ export function Hero() {
             you to merge
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3">
-            <ButtonLink href="/login" cta="login:hero">
-              Get started
-            </ButtonLink>
+            <StartLink cta="login:hero" />
             <ButtonLink
               href={GITHUB_URL}
               variant="secondary"
