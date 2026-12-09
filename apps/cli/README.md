@@ -4,9 +4,12 @@ Catch crashes from any command, report them to your [Hotfix](https://github.com/
 instance, and optionally let your own coding agent fix them on the spot.
 
 ```bash
-npx hotfix-cli init --url https://hotfix.example.com --key hf_xxx
+npx hotfix-cli init --url https://usehotfix.com --key hf_xxx
 npx hotfix-cli run -- npm run dev
 ```
+
+Use `--url https://usehotfix.com` for the hosted service, or your own server's address if you
+run Hotfix yourself. The ingest key is on the project's Connect tab.
 
 Use it often? `npm i -g hotfix-cli` and the commands below work as plain `hotfix …`.
 
