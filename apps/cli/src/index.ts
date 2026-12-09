@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import pkg from "../package.json" with { type: "json" };
+import { version } from "../package.json" with { type: "json" };
 import { parseArgs } from "./args";
 import { fix } from "./commands/fix";
 import { init } from "./commands/init";
@@ -12,7 +12,7 @@ const HELP = `
 ${c.mint("hotfix")}: catch crashes, report them, let your coding agent fix them
 
 ${c.bold("Usage")}
-  hotfix init [--url <hotfix-url>] [--key <ingest-key>]   save config to .hotfixrc
+  hotfix init [--url <hotfix-url>] [--key <ingest-key>] [--env <name>]   save config to .hotfixrc
   hotfix run [options] -- <command>                       wrap a command (dev server, worker, tests)
   <logs> | hotfix pipe [--service <name>] [--quiet]       report errors from any log stream
   hotfix test                                             send a sample error
@@ -36,7 +36,7 @@ ${c.bold("Examples")}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2), ["no-report", "quiet", "help", "version", "print"]);
-  if (args.flags.version || args.flags.v) return console.log(pkg.version);
+  if (args.flags.version || args.flags.v) return console.log(version);
   if (args.flags.help || args.flags.h || !args.command) return console.log(HELP);
 
   switch (args.command) {

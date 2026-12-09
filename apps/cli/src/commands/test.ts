@@ -1,7 +1,7 @@
 import { extractErrors } from "@hotfix/shared/logs";
 import { type ParsedArgs, str } from "../args";
 import { HotfixClient } from "../client";
-import { resolveConfig } from "../config";
+import { resolveConfig, urlProblem } from "../config";
 import { c, fail, say } from "../ui";
 
 const SAMPLE = `TypeError: Cannot read properties of undefined (reading 'email')
@@ -16,6 +16,8 @@ export async function test(args: ParsedArgs) {
     env: str(args.flags, "env"),
   });
   if (!cfg.url || !cfg.key) fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} first.`);
+  const badUrl = urlProblem(cfg.url);
+  if (badUrl) fail(badUrl);
   const [err] = extractErrors(SAMPLE);
   const res = await new HotfixClient(cfg.url, cfg.key)
     // The environment you chose (--env, HOTFIX_ENV or .hotfixrc), so a project that only accepts

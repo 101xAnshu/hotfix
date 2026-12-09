@@ -1,6 +1,6 @@
 import { type ParsedArgs, str } from "../args";
 import { HotfixClient } from "../client";
-import { resolveConfig } from "../config";
+import { resolveConfig, urlProblem } from "../config";
 import { c, fail, say, warn } from "../ui";
 import { LogWatcher, lineSplitter } from "../watcher";
 
@@ -19,6 +19,8 @@ export async function pipe(args: ParsedArgs) {
   );
   if (!cfg.url || !cfg.key)
     fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} or pass --url and --key.`);
+  const badUrl = urlProblem(cfg.url);
+  if (badUrl) fail(badUrl);
   if (process.stdin.isTTY)
     fail("Pipe logs into this command, e.g. docker logs -f api 2>&1 | npx hotfix-cli pipe");
 

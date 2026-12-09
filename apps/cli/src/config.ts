@@ -74,6 +74,22 @@ export function resolveRelease(
   return head.stdout.trim() || null;
 }
 
+/**
+ * Why a Hotfix URL can't be used, or null when it can. Checked before any request, so a typo like
+ * "usehotfix.com" gets a clear message instead of a parse error that would print the ingest key.
+ */
+export function urlProblem(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return `"${url}" isn't a URL. Include the scheme, e.g. https://usehotfix.com`;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
+    return `"${url}" must start with https:// (or http:// for a local server)`;
+  return null;
+}
+
 /** flags > env vars > nearest .hotfixrc > ~/.hotfixrc */
 export function resolveConfig(
   flags: { url?: string; key?: string; env?: string; release?: string },

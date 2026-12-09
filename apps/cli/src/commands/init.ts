@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline/promises";
 import { type ParsedArgs, str } from "../args";
 import { HotfixClient } from "../client";
-import { RC_FILE, resolveConfig, writeRc } from "../config";
+import { RC_FILE, resolveConfig, urlProblem, writeRc } from "../config";
 import { c, fail, say } from "../ui";
 
 async function ask(question: string, fallback?: string): Promise<string> {
@@ -18,7 +18,7 @@ export async function init(args: ParsedArgs) {
   const interactive = process.stdin.isTTY;
   const url = (
     str(args.flags, "url") ??
-    (interactive ? await ask("Hotfix URL", current.url || "http://localhost:3000") : current.url)
+    (interactive ? await ask("Hotfix URL", current.url || "https://usehotfix.com") : current.url)
   ).replace(/\/+$/, "");
   const key =
     str(args.flags, "key") ??
@@ -27,6 +27,8 @@ export async function init(args: ParsedArgs) {
       : current.key);
   const environment = str(args.flags, "env") ?? "development";
   if (!url || !key) fail("Both --url and --key are required");
+  const badUrl = urlProblem(url);
+  if (badUrl) fail(badUrl);
 
   let project: { name: string; repo: string };
   try {

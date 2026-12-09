@@ -3,7 +3,7 @@ import type { DetectedError } from "@hotfix/shared/logs";
 import { agentInstalled, buildFixPrompt, isAgentName, runAgentFix } from "../agents";
 import { type ParsedArgs, str } from "../args";
 import { HotfixClient } from "../client";
-import { resolveConfig } from "../config";
+import { resolveConfig, urlProblem } from "../config";
 import { c, fail, say, warn } from "../ui";
 import { LogWatcher, lineSplitter } from "../watcher";
 
@@ -20,6 +20,8 @@ export async function run(args: ParsedArgs) {
     env: str(args.flags, "env"),
     release: str(args.flags, "release"),
   });
+  const badUrl = cfg.url ? urlProblem(cfg.url) : null;
+  if (badUrl) fail(badUrl);
   const report = args.flags.report !== false && !!cfg.url && !!cfg.key;
   const fixWith = str(args.flags, "fix-with");
 

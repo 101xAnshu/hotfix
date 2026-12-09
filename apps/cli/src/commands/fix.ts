@@ -1,7 +1,7 @@
 import { agentInstalled, isAgentName, runAgentFix } from "../agents";
 import { type ParsedArgs, str } from "../args";
 import { HotfixClient } from "../client";
-import { resolveConfig } from "../config";
+import { resolveConfig, urlProblem } from "../config";
 import { c, fail, say } from "../ui";
 
 /**
@@ -13,6 +13,8 @@ export async function fix(args: ParsedArgs) {
   const ref = args.positionals[0] ?? "latest";
   const cfg = resolveConfig({ url: str(args.flags, "url"), key: str(args.flags, "key") });
   if (!cfg.url || !cfg.key) fail(`Missing config. Run ${c.cyan("npx hotfix-cli init")} first.`);
+  const badUrl = urlProblem(cfg.url);
+  if (badUrl) fail(badUrl);
 
   const { shortId, prompt } = await new HotfixClient(cfg.url, cfg.key)
     .agentPrompt(ref)

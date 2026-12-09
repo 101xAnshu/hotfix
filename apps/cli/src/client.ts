@@ -1,5 +1,6 @@
 import type { IngestResultDTO } from "@hotfix/shared";
 import type { DetectedError } from "@hotfix/shared/logs";
+import { urlProblem } from "./config";
 
 const ISSUES = "https://github.com/101xAnshu/hotfix/issues/new/choose";
 
@@ -20,10 +21,16 @@ function responded(status: number, url: string): Error {
 }
 
 export class HotfixClient {
+  private readonly url: string;
+
   constructor(
-    private readonly url: string,
+    url: string,
     private readonly key: string,
-  ) {}
+  ) {
+    this.url = url.replace(/\/+$/, "");
+    const problem = urlProblem(this.url);
+    if (problem) throw new Error(problem);
+  }
 
   private endpoint(path = "") {
     return `${this.url}/api/v1/ingest/${encodeURIComponent(this.key)}${path}`;
@@ -74,20 +81,5 @@ export class HotfixClient {
     if (res.status === 404) throw new Error(`No incident ${ref} in this project`);
     if (!res.ok) throw responded(res.status, this.url);
     return (await res.json()) as { shortId: string; prompt: string };
-  }
-
-  async reportText(
-    text: string,
-    environment: string,
-    release?: string | null,
-  ): Promise<IngestResultDTO> {
-    const res = await fetch(this.endpoint("/text"), {
-      method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "hotfix-cli" },
-      signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ text, environment, release: release ?? undefined, source: "cli" }),
-    });
-    if (!res.ok) throw responded(res.status, this.url);
-    return (await res.json()) as IngestResultDTO;
   }
 }

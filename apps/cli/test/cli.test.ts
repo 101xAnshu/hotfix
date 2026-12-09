@@ -135,6 +135,24 @@ describe("HotfixClient errors", () => {
     server.stop();
   });
 
+  test("a 402 points at Billing", async () => {
+    const server = serve(402);
+    const client = new HotfixClient(`http://localhost:${server.port}/`, "k");
+    await expect(client.verify()).rejects.toThrow(
+      `no active subscription. Subscribe under Billing: http://localhost:${server.port}/billing`,
+    );
+    server.stop();
+  });
+
+  test("a URL without a scheme is refused before any request, without the key", () => {
+    expect(() => new HotfixClient("usehotfix.com", "hf_secret")).toThrow(/Include the scheme/);
+    try {
+      new HotfixClient("usehotfix.com", "hf_secret");
+    } catch (e) {
+      expect((e as Error).message).not.toContain("hf_secret");
+    }
+  });
+
   test("a 4xx doesn't", async () => {
     const server = serve(403);
     const client = new HotfixClient(`http://localhost:${server.port}`, "k");

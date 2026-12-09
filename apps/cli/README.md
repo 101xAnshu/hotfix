@@ -1,6 +1,6 @@
 # hotfix-cli
 
-Catch crashes from any command, report them to your [Hotfix](https://github.com/101xAnshu/hotfix)
+Catch crashes from any command, report them to your [Hotfix](https://usehotfix.com)
 instance, and optionally let your own coding agent fix them on the spot.
 
 ```bash
@@ -28,7 +28,8 @@ Use it often? `npm i -g hotfix-cli` and the commands below work as plain `hotfix
 - `--fix-with claude|codex`: hand each new crash to Claude Code (`claude -p`, edits only) or Codex (`codex exec --full-auto`). Uses your own install and subscription. Fixes run one at a time.
 - `--no-report`: detect locally without sending anything.
 - `--env <name>`: environment label (default `development`).
-- `--url`, `--key`: override `.hotfixrc` and the `HOTFIX_URL` / `HOTFIX_KEY` environment variables.
+- `--release <sha>`: the commit the process runs. Defaults to `HOTFIX_RELEASE`, your platform's commit variable, or the git HEAD of a clean checkout (for `pipe`, only `--release` or `HOTFIX_RELEASE`).
+- `--url`, `--key`: override `.hotfixrc` and the `HOTFIX_URL` / `HOTFIX_KEY` environment variables. `HOTFIX_ENV` sets the environment label.
 
 Config is resolved in this order: flags → env vars → nearest `.hotfixrc` → `~/.hotfixrc`.
 

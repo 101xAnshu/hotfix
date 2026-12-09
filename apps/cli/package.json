@@ -32,6 +32,7 @@
   },
   "scripts": {
     "build": "bun build src/index.ts --target=node --outfile=dist/hotfix.js && chmod +x dist/hotfix.js",
+    "prepublishOnly": "bun run build",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "start:local": "bun src/index.ts"

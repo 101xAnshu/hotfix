@@ -36,39 +36,46 @@ export function buildFixPrompt(err: DetectedError, command: string, incidentUrl?
   ].join("\n");
 }
 
-function agentArgs(agent: AgentName, prompt: string): string[] {
+/**
+ * The agent's arguments. With `prompt` null the prompt goes in over stdin instead: on Windows the
+ * agent starts through cmd.exe, which would cut a multi-line prompt at its first line and run
+ * anything after a `&` in an error message.
+ */
+function agentArgs(agent: AgentName, prompt: string | null): string[] {
   switch (agent) {
     case "claude":
       // Print mode; allow file edits without prompting, nothing else.
       return [
         "-p",
-        prompt,
+        ...(prompt === null ? [] : [prompt]),
         "--permission-mode",
         "acceptEdits",
         "--allowedTools",
         "Read,Grep,Glob,Edit,Write",
       ];
     case "codex":
-      return ["exec", "--full-auto", prompt];
+      return ["exec", "--full-auto", prompt ?? "-"];
   }
 }
 
 /** Run the user's own coding agent (their subscription, their auth) on a crash. */
 export function runAgentFix(agent: AgentName, prompt: string): Promise<number> {
   say(`handing the crash to ${c.bold(agent === "claude" ? "Claude Code" : "Codex")}…`);
+  const windows = process.platform === "win32";
   return new Promise((resolve) => {
-    const child = spawn(agent, agentArgs(agent, prompt), {
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32",
+    const child = spawn(agent, agentArgs(agent, windows ? null : prompt), {
+      stdio: [windows ? "pipe" : "ignore", "pipe", "pipe"],
+      shell: windows,
     });
+    if (windows) child.stdin?.end(prompt);
     const prefix = c.dim(`${agent} ▸ `);
     const write = (chunk: Buffer) => {
       for (const line of chunk.toString().split(/\r?\n/)) {
         if (line.trim()) process.stderr.write(`${prefix}${c.dim(line)}\n`);
       }
     };
-    child.stdout.on("data", write);
-    child.stderr.on("data", write);
+    child.stdout?.on("data", write);
+    child.stderr?.on("data", write);
     child.on("error", (err) => {
       warn(`couldn't start ${agent}: ${err.message}`);
       resolve(1);
