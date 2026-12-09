@@ -131,6 +131,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("daily totals", () => {
     await prisma.activity.create({
       data: { incidentId: sample.id, type: "pr.opened", message: "x", createdAt: at },
     });
+    // A second workspace whose only activity is a sample fix merged that day: not active.
+    const other = await project();
+    const otherSample = await incident(other, { fingerprint: "sample:z", createdAt: at });
+    await fix({ prNumber: 9, status: "merged", mergedAt: at }, otherSample.id);
     const t = await dailyTotals(day, new Date(day.getTime() + DAY + 60_000));
     expect(t).toMatchObject({
       users: await prisma.user.count(),

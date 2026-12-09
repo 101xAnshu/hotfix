@@ -26,7 +26,9 @@ export function utcWeek(at: Date): Date {
 
 /** Workspaces with a real incident or a merged fix in [from, to). */
 async function activeWorkspaceIds(from: Date, to: Date): Promise<Set<string>> {
-  const rows = await prisma.incident.findMany({
+  // groupBy, not findMany with distinct: only groupBy de-duplicates in Postgres.
+  const rows = await prisma.incident.groupBy({
+    by: ["workspaceId"],
     where: {
       ...REAL,
       OR: [
@@ -34,8 +36,6 @@ async function activeWorkspaceIds(from: Date, to: Date): Promise<Set<string>> {
         { fixes: { some: { mergedAt: { gte: from, lt: to } } } },
       ],
     },
-    select: { workspaceId: true },
-    distinct: ["workspaceId"],
   });
   return new Set(rows.map((r) => r.workspaceId));
 }
