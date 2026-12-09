@@ -68,8 +68,39 @@ type Scrubbable = {
 
 // posthog-js also lifts search words from search-engine referrers and campaign or click ids from
 // the entry URL, whatever save_referrer and save_campaign_params say. None of it is wanted.
-const CAMPAIGN_KEY =
-  /(^|_)(ph_keyword|utm_[a-z_]+|[a-z]*clid|mc_cid|igshid|ttclid|twclid|li_fat_id|wbraid|gbraid|rdt_cid|irclid|_kx|epik|msclkid|qclid|sccid)$/i;
+// The same list as CAMPAIGN_PARAMS in @posthog/browser-common, plus search words.
+export const CAMPAIGN_PARAMS = [
+  "ph_keyword",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "gad_source",
+  "mc_cid",
+  "gclid",
+  "gclsrc",
+  "dclid",
+  "gbraid",
+  "wbraid",
+  "fbclid",
+  "msclkid",
+  "twclid",
+  "li_fat_id",
+  "igshid",
+  "ttclid",
+  "rdt_cid",
+  "epik",
+  "qclid",
+  "sccid",
+  "sscid",
+  "oppref",
+  "bfcid",
+  "irclid",
+  "_kx",
+];
+// Bare, or with a prefix such as $session_entry_ or $initial_. Catches other utm_ and click ids too.
+const CAMPAIGN_KEY = new RegExp(`(^|_)(${CAMPAIGN_PARAMS.join("|")}|utm_[a-z_]+|[a-z]*clid)$`, "i");
 
 function dropCampaign(props: Record<string, unknown> | undefined) {
   if (!props) return;

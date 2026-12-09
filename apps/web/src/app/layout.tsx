@@ -10,8 +10,8 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 const geistPixel = Geist_Pixel({ variable: "--font-geist-pixel", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  // Makes the share image's URL absolute. A self-hosted instance has no fixed address here, and
-  // its pages are behind sign-in anyway.
+  // Makes the share image's URL absolute. A self-hosted build doesn't know its address, so Next
+  // falls back to localhost and link previews of it show no image.
   metadataBase: HOSTED ? new URL("https://usehotfix.com") : undefined,
   title: {
     default: "Hotfix: self-healing production, open source",

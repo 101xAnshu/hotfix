@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { scrubEvent } from "../src/lib/analytics";
+import { CAMPAIGN_PARAMS, scrubEvent } from "../src/lib/analytics";
 
 const origin = "https://usehotfix.com";
 const token = "eyJhbGciOiJIUzI1NiJ9.c2VjcmV0LXRva2Vu.sig";
@@ -48,4 +48,18 @@ test("scrubs every URL, path and referrer, including the person properties", () 
   expect(event.properties.$referring_domain).toBe("mail.example.com");
   expect(event.properties.$browser).toBe("Firefox");
   expect(event.$set_once.$initial_current_url).toBe(`${origin}/a/[id]`);
+});
+
+test("drops every campaign and click id PostHog can lift from a URL", () => {
+  const props: Record<string, unknown> = { $session_id: "s", $window_id: "w", $lib: "web" };
+  const once: Record<string, unknown> = {};
+  for (const key of CAMPAIGN_PARAMS) {
+    props[key] = "leak";
+    props[`$session_entry_${key}`] = "leak";
+    once[key] = "leak";
+    once[`$initial_${key}`] = "leak";
+  }
+  const event = scrubEvent({ properties: props, $set_once: once }, origin);
+  expect(JSON.stringify(event)).not.toContain("leak");
+  expect(event.properties).toEqual({ $session_id: "s", $window_id: "w", $lib: "web" });
 });
