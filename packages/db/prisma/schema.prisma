@@ -183,6 +183,14 @@ model GithubApp {
   createdAt        DateTime @default(now())
 }
 
+/// One row per install: the random id anonymous usage stats are sent under (self-hosted only).
+model Instance {
+  id              String    @id @default("default")
+  telemetryId     String    @unique @default(uuid())
+  lastHeartbeatAt DateTime?
+  createdAt       DateTime  @default(now())
+}
+
 model Workspace {
   id          String                @id @default(cuid())
   name        String

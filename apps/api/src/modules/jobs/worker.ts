@@ -18,6 +18,7 @@ import "../fixes/fixes.jobs";
 import "../fixes/verify";
 import "../notifications/notifications.jobs";
 import "../deploys/deploys.service"; // links spikes to deploys
+import { telemetryHeartbeat, telemetryStarted } from "../../lib/telemetry";
 import { VERSION } from "../../lib/version";
 import { jobAllowed, sweepLapsedWorkspaces } from "../billing/gate";
 import { PR_SYNC_EVERY_MS, syncOpenPullRequests } from "../fixes/pr-sync";
@@ -139,6 +140,14 @@ export function startWorker(): () => Promise<void> {
     sweepLapsedWorkspaces().catch((err) => logger.warn("billing sweep failed", { err }));
   }, 60 * 60_000);
 
+  // Self-hosted anonymous usage stats (lib/telemetry.ts): a no-op on hosted and when turned off.
+  const heartbeat = () =>
+    telemetryHeartbeat().catch((err) =>
+      logger.debug("telemetry heartbeat not sent", { err: (err as Error).message }),
+    );
+  const firstHeartbeat = setTimeout(heartbeat, 60_000);
+  const telemetry = setInterval(heartbeat, 60 * 60_000);
+
   const stopPoller = startTelegramPoller();
   if (env.SANDBOX_RUNNER === "docker")
     dockerUnavailableReason().then((reason) => {
@@ -149,6 +158,7 @@ export function startWorker(): () => Promise<void> {
         );
     });
   logger.info(`worker ${VERSION} started (${env.WORKER_CONCURRENCY} slots)`, { workerId });
+  telemetryStarted();
 
   return async () => {
     running = false;
@@ -156,6 +166,8 @@ export function startWorker(): () => Promise<void> {
     clearInterval(detector);
     clearInterval(prSync);
     clearInterval(billingSweep);
+    clearTimeout(firstHeartbeat);
+    clearInterval(telemetry);
     stopPoller();
     // Docker gives 10 seconds before SIGKILL (Render 30), so stop waiting a little sooner.
     await Promise.race([Promise.all(inFlight), Bun.sleep(8_000)]);
