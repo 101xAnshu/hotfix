@@ -7,6 +7,7 @@ import { LogoMark } from "@/components/common/logo";
 import { HOSTED } from "@/lib/hosted";
 import { cn } from "@/lib/utils";
 import { DOCS_URL, GITHUB_URL } from "@/modules/marketing/constants";
+import { SectionLinks } from "./section-links";
 import { BUTTON, Container } from "./ui";
 
 // Hosted builds add Pricing; Detection makes room for it (the footer still links it).
@@ -19,17 +20,6 @@ const LINKS = [
   { href: "#faq", label: "FAQ" },
   { href: DOCS_URL, label: "Docs" },
 ];
-
-/** Points at one card among its siblings for a moment, then lets them all settle back. */
-function spotlight(card: HTMLElement) {
-  const group = [
-    ...(card.parentElement?.parentElement?.querySelectorAll<HTMLElement>("[data-spotlight]") ?? []),
-  ];
-  for (const c of group) c.dataset.spot = c === card ? "on" : "off";
-  setTimeout(() => {
-    for (const c of group) delete c.dataset.spot;
-  }, 1400);
-}
 
 export function Brand({ className }: { className?: string }) {
   return (
@@ -51,44 +41,6 @@ export function Nav({ base = "" }: { base?: string }) {
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
-  // In-page links (nav, footer) scroll smoothly to their section, clear of this sticky header,
-  // without putting a #hash in the address bar. Reduced motion jumps instead.
-  useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const a = (e.target as Element | null)?.closest?.('a[href^="#"]');
-      const id = a?.getAttribute("href")?.slice(1);
-      const el = id ? document.getElementById(id) : null;
-      if (!el) return;
-      e.preventDefault();
-      // A link to one card (data-spotlight) brings its whole section into view, then points at
-      // the card for a moment: its border lights, the others dim.
-      const spot = el.hasAttribute("data-spotlight") ? el : null;
-      // Side by side, the section fits the screen; stacked on a phone, go to the card itself.
-      const dest = (spot && window.innerWidth >= 960 && spot.closest("section")) || el;
-      // Sticky columns follow the reader's own scrolling, not a jump between sections: hold them
-      // in place until this scroll ends.
-      const held = [...document.querySelectorAll<HTMLElement>(".l-sticky")];
-      for (const s of held) s.style.position = "static";
-      let ended = false;
-      const done = () => {
-        if (ended) return;
-        ended = true;
-        for (const s of held) s.style.position = "";
-        window.removeEventListener("scrollend", done);
-        clearTimeout(timer);
-        if (spot) spotlight(spot);
-      };
-      const timer = setTimeout(done, 1500);
-      window.addEventListener("scrollend", done);
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const top = dest.getBoundingClientRect().top + window.scrollY - 64;
-      if (Math.abs(top - window.scrollY) < 2) return done();
-      window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, []);
   const link =
     "text-[14px] whitespace-nowrap text-[var(--l-dim)] transition-colors duration-150 hover:text-[var(--l-text)]";
 
@@ -101,6 +53,7 @@ export function Nav({ base = "" }: { base?: string }) {
           : "border-transparent bg-transparent",
       )}
     >
+      <SectionLinks />
       <Container className="relative flex h-16 items-center gap-10">
         <Brand />
         <nav

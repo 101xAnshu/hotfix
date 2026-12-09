@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DocsHeader } from "@/modules/docs/components/header";
 import { MobileBar, SidebarNav, Toc } from "@/modules/docs/components/shell";
 import { Footer } from "@/modules/landing/components/footer";
+import { SectionLinks } from "@/modules/landing/components/section-links";
 
 export const metadata: Metadata = {
   title: { default: "Docs", template: "%s · Hotfix docs" },
@@ -21,6 +22,8 @@ export default function DocsLayout({ children }: LayoutProps<"/docs">) {
       >
         Skip to content
       </a>
+      {/* The footer's links to home-page sections. */}
+      <SectionLinks />
       <DocsHeader />
       <MobileBar />
       <div className="mx-auto grid w-full max-w-[1440px] lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_268px]">
