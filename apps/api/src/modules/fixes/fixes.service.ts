@@ -138,7 +138,7 @@ export function pullRequestBody(input: {
     "",
     `[Open incident in Hotfix](${appUrl}/incidents/${input.incidentId})`,
     "",
-    `<sub>Opened by [Hotfix](https://github.com/101xAnshu/hotfix), the open-source self-healing prod agent${
+    `<sub>Opened by [Hotfix](https://github.com/101xAnshu/hotfix), the open-source AI on-call engineer${
       input.model ? ` · diagnosed with \`${input.model}\`` : ""
     }. Review before merging.</sub>`,
   ].join("\n\n");

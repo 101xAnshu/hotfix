@@ -14,15 +14,15 @@ export const metadata: Metadata = {
   // falls back to localhost and link previews of it show no image.
   metadataBase: HOSTED ? new URL("https://usehotfix.com") : undefined,
   title: {
-    default: "Hotfix: self-healing production, open source",
+    default: "Hotfix: production errors, fixed with proof",
     template: "%s · Hotfix",
   },
   description:
-    "Hotfix watches your production errors, finds the root cause in your code, and opens a pull request with the fix. You tap merge from your phone. Open source, bring your own key.",
+    "Hotfix reproduces your production errors, finds the root cause in your code, proves the fix with a regression test and opens a pull request for you to review and merge. Open source, bring your own key.",
   openGraph: {
-    title: "Hotfix: your prod breaks, a PR shows up",
+    title: "Hotfix: production errors, fixed with proof",
     description:
-      "Open-source AI on-call engineer. From logs and root cause to a fix PR and one-tap merge. BYOK.",
+      "An open-source AI on-call engineer. It finds the root cause, proves the fix with a regression test and opens a PR for you to merge. BYOK.",
     type: "website",
   },
   twitter: { card: "summary_large_image" },

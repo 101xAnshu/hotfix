@@ -225,7 +225,7 @@ export function appManifest() {
   return {
     name: `Hotfix ${host} ${randomBytes(2).toString("hex")}`.slice(0, 34),
     url: appUrl,
-    description: "Self-healing production: diagnoses errors and opens fix PRs.",
+    description: "Diagnoses production errors and opens proven fix PRs for you to review.",
     public: false,
     redirect_url: `${appUrl}/api/v1/github/manifest/callback`,
     callback_urls: [`${appUrl}/api/auth/callback/github`],
