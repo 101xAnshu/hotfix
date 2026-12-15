@@ -176,7 +176,7 @@ export interface CiCheckDTO {
 export interface ReproductionRun {
   /** "failed" = the test failed; whether that matches production is in `matched`. */
   status: "passed" | "failed" | "error";
-  /** Runs of the test command (a reproduction must fail every time, a fix must pass every time). */
+  /** Runs of the test command (one per revision; rows stored before that can hold several). */
   runs: { exitCode: number | null; matched: boolean }[];
   /** Tail of the test output. */
   output: string;
@@ -208,6 +208,10 @@ export interface Reproduction {
   after: ReproductionRun | null;
   /** The test without the patch on the PR's base, when production ran an older commit. */
   control?: ReproductionRun | null;
+  /** The PR's base the control and the patched run used. The PR is only verified on this commit. */
+  baseRevision?: string | null;
+  /** The PR head the patched run was repeated on, after a corrected patch was pushed. */
+  afterRevision?: string | null;
   at: string;
 }
 

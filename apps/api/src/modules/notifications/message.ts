@@ -1,6 +1,7 @@
 import type { Analysis, Fix, Incident, Project } from "@hotfix/db";
 import {
   formatShortId,
+  isVerifiedReproduction,
   type Reproduction,
   type TraceStep,
   truncate,
@@ -111,7 +112,7 @@ export function buildMessage(input: {
     });
   const reproduction = (fix?.reproduction as unknown as Reproduction | null) ?? null;
   const unverifiedFix =
-    !!fix && fix.status !== "dismissed" && reproduction?.status !== "reproduced";
+    !!fix && fix.status !== "dismissed" && !isVerifiedReproduction(reproduction);
   if (kind === "recurred" && fix?.mergedAt)
     sections.push({
       label: "Came back",
@@ -384,14 +385,24 @@ function nextAfterReproduction(
   incident: Incident,
 ): string {
   const test = fix?.testPath ? `\`${fix.testPath}\`` : "the regression test";
+  const prod = r?.revision
+    ? `production's revision (${r.revision.slice(0, 7)})`
+    : "production's revision";
+  const base = `the default branch${r?.baseRevision ? ` (${r.baseRevision.slice(0, 7)})` : ""}`;
   switch (r?.status) {
     case "no_sandbox":
       return "Configure a sandbox (an E2B key in Settings, or SANDBOX_RUNNER=docker) and a test command on the project, then re-run the analysis. Or review the patch and open the PR yourself.";
     case "no_test":
       return `Write a test that triggers "${truncate(incident.message.split("\n")[0] ?? "", 120)}" and check the patch against it before opening the PR.`;
     case "not_reproduced":
+      if (r.control?.status === "passed")
+        return `${test} failed with the production error on ${prod}, but already passes on ${base} without the patch, so the bug may already be fixed there. Check the commits since then, and whether production runs an older release.`;
       return `The test passed on the production revision, so the real input differs from what ${test} uses. Compare it with the event payload in Hotfix.`;
     case "different_failure": {
+      if (r.control && r.before?.runs.length && r.before.runs.every((x) => x.matched)) {
+        const line = firstErrorLine(r.control.output);
+        return `${test} failed with the production error on ${prod}, but with a different error on ${base}${line ? ` (${truncate(line, 160)})` : ""}. Check what changed on the default branch since then, and whether the test or the patch needs to follow it.`;
+      }
       const line = firstErrorLine(r.before?.output);
       return `${test} fails for another reason, not with the production error${line ? ` (${truncate(line, 160)})` : ""}. Check whether the test builds the production input, or whether the patch targets the right cause.`;
     }

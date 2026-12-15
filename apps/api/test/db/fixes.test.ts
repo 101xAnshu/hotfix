@@ -118,6 +118,100 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(gh.openPullRequest.mock.calls[0]![0]).toMatchObject({ labels: ["hotfix"] });
   });
 
+  for (const [baseRevision, verified] of [
+    ["older0000", false],
+    ["base", true],
+  ] as const)
+    test(`a proof made on ${verified ? "the same" : "an older"} base ${verified ? "stays verified" : "opens the PR as unverified"}`, async () => {
+      const { id } = await fix({
+        status: "ready",
+        edits: [{ path: "file.ts", search: "before", replace: "after" }],
+        testPath: "src/cart.test.ts",
+        testContent: "test()",
+        reproduction: {
+          status: "reproduced",
+          summary: "Reproduced",
+          revision: "prod000",
+          baseRevision,
+        },
+      });
+      gh.getFile.mockImplementation(async (...args: unknown[]) =>
+        args[2] === "file.ts" ? "before" : (null as never),
+      );
+      await service.openPullRequest(id);
+      const stale = "Verification is stale: main moved from older00 to base after the sandbox run";
+      const opened = gh.openPullRequest.mock.calls[0]![0] as { labels: string[]; body: string };
+      expect(opened.labels).toEqual(verified ? ["hotfix"] : ["hotfix", "incident-fix-unverified"]);
+      if (verified) expect(opened.body).not.toContain("Incident fix unverified");
+      else expect(opened.body).toContain(`Incident fix unverified.** ${stale}`);
+      expect(await current(id)).toMatchObject({
+        status: "pr_open",
+        reproduction: verified
+          ? { status: "reproduced", baseRevision }
+          : { status: "error", summary: stale, baseRevision },
+      });
+    });
+
+  test("a base branch move during PR creation downgrades verification to stale", async () => {
+    let head = "base0000";
+    gh.getBranchSha.mockImplementation(async () => head);
+    gh.commitFiles.mockImplementation(async () => {
+      head = "moved999";
+      return "prhead1";
+    });
+    gh.getFile.mockImplementation(async (...args: unknown[]) =>
+      args[2] === "file.ts" ? "before" : (null as never),
+    );
+    const { id } = await fix({
+      status: "ready",
+      edits: [{ path: "file.ts", search: "before", replace: "after" }],
+      testPath: "src/cart.test.ts",
+      testContent: "test()",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        baseRevision: "base0000",
+      },
+    });
+    await service.openPullRequest(id);
+    const opened = gh.openPullRequest.mock.calls[0]![0] as { labels: string[]; body: string };
+    expect(opened.labels).toEqual(["hotfix", "incident-fix-unverified"]);
+    expect(opened.body).toContain("Incident fix unverified");
+    expect(await current(id)).toMatchObject({
+      status: "pr_open",
+      reproduction: { status: "error", baseRevision: "base0000" },
+    });
+  });
+
+  test("a historical record with a mismatched control opens as unverified", async () => {
+    gh.getFile.mockImplementation(async (...args: unknown[]) =>
+      args[2] === "file.ts" ? "before" : (null as never),
+    );
+    const { id } = await fix({
+      status: "ready",
+      edits: [{ path: "file.ts", search: "before", replace: "after" }],
+      testPath: "src/cart.test.ts",
+      testContent: "test()",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        control: { status: "failed", runs: [{ exitCode: 1, matched: false }], output: "" },
+        after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+      },
+    });
+    await service.openPullRequest(id);
+    const opened = gh.openPullRequest.mock.calls[0]![0] as { labels: string[]; body: string };
+    expect(opened.labels).toEqual(["hotfix", "incident-fix-unverified"]);
+    expect(opened.body).toContain("Incident fix unverified");
+    expect(await current(id)).toMatchObject({
+      status: "pr_open",
+      reproduction: { status: "different_failure" },
+    });
+  });
+
   test("changed PR head requires fresh checks and releases the claim", async () => {
     const { id, incidentId } = await fix();
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });

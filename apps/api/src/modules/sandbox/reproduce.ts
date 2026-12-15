@@ -1,22 +1,32 @@
 import { type Prisma, prisma } from "@hotfix/db";
-import type { FileEdit, Reproduction, ReproductionRun } from "@hotfix/shared";
+import {
+  allRunsMatched,
+  classifyControlFailure,
+  type FileEdit,
+  isVerifiedReproduction,
+  type Reproduction,
+  type ReproductionRun,
+  sameRevision,
+} from "@hotfix/shared";
 import { applyEdits, PatchError } from "@hotfix/shared/patch";
 import { captureForWorkspace } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { shaOf } from "../deploys/deploys.service";
+import { refreshPullRequestBody } from "../fixes/fixes.service";
 import { githubForProject } from "../github/github.app";
 import { type GithubClient, TarballTooLargeError } from "../github/github.client";
 import { enqueue } from "../jobs/queue";
 import { maxTarballBytes, type SandboxResult, type SandboxRunner, tail } from "./runner";
 import { sandboxRunnerFor } from "./sandbox.service";
 
-/** A reproduction must fail this many times out of this many; the fix must pass every time. */
-export const REPRODUCTION_RUNS = 3;
+/** Runs of the regression test per revision: production's, the PR's base, and with the patch. */
+export const REPRODUCTION_RUNS = 1;
 
 const VALUE =
-  /(["'`])(?:(?!\1)[^\n]){0,200}\1|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b[0-9a-f]{12,}\b|\bc[a-z0-9]{20,}\b|-?\b\d+(?:\.\d+)?\b/gi;
+  /(?<!\b(?:reading|setting|attribute|property|module|column|field)\s)(?<!fields:\s*\()(["'`])(?:(?!\1)[^\n]){0,200}\1|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b[0-9a-f]{12,}\b|\bc[a-z0-9]{20,}\b|-?\b\d+(?:\.\d+)?\b/gi;
 const NOT_A_MESSAGE_LINE = /^\s*(→|\d+\s|at\s)|\.(?:[cm]?[jt]sx?|py|go|rb):\d|^\s*$/;
+const TEST_HEADER_LINE = /^\s*(?:FAIL|✕|✗|×|●|\(fail\))\s/;
 
 /** The fixed parts of a message line, with ids, numbers and quoted values cut out. */
 function literalChunks(line: string): string[] {
@@ -36,10 +46,15 @@ export function matchesProductionError(
   errorType: string | null,
   message: string,
 ): boolean {
+  // Test names often echo the production error; match only against the failure body.
+  const body = output
+    .split("\n")
+    .filter((l) => !TEST_HEADER_LINE.test(l))
+    .join("\n");
   if (
     errorType &&
     errorType !== "Error" &&
-    !new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(output)
+    !new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(body)
   )
     return false;
   const lines = message
@@ -48,14 +63,14 @@ export function matchesProductionError(
     .map(literalChunks)
     .filter((chunks) => chunks.join("").length >= 12)
     .slice(0, 3);
-  const haystack = output.toLowerCase();
+  const haystack = body.toLowerCase();
   if (lines.length === 0) {
     const first =
       message
         .split("\n")
         .find((l) => l.trim())
         ?.trim() ?? "";
-    return first.length > 0 && output.includes(first);
+    return first.length > 0 && body.includes(first);
   }
   return lines.every((chunks) => {
     let from = 0;
@@ -133,17 +148,21 @@ export function judgeRun(
   };
 }
 
-const short = (sha: string | null) => sha?.slice(0, 7) ?? "?";
+const short = (sha: string | null | undefined) => sha?.slice(0, 7) ?? "?";
 
-/** The verdict for a before run (and the after run, when there is one). */
+/**
+ * The verdict for a before run, the control on the PR's base when production ran an older
+ * commit, and the after run, when there is one.
+ */
 export function classify(
   before: ReproductionRun,
   after: ReproductionRun | null,
+  control?: ReproductionRun | null,
 ): Pick<Reproduction, "status"> & { detail: string } {
   const n = before.runs.length;
   const matched = before.runs.filter((r) => r.matched).length;
   const passed = before.runs.filter((r) => r.exitCode === 0).length;
-  if (before.status === "error")
+  if (before.status === "error" || n === 0)
     return { status: "error", detail: before.error ?? "the run didn't finish" };
   if (passed === n) return { status: "not_reproduced", detail: "the test passed without the fix" };
   if (matched > 0 && matched < n)
@@ -156,46 +175,67 @@ export function classify(
       status: "different_failure",
       detail: "the test failed, but not with the production error",
     };
+  if (control) {
+    const controlFailure = classifyControlFailure(control);
+    if (controlFailure) return controlFailure;
+  }
   if (!after) return { status: "error", detail: "the patched run didn't happen" };
-  if (after.status === "error")
+  if (after.status === "error" || after.runs.length === 0)
     return { status: "error", detail: `the patched run didn't finish: ${after.error ?? ""}` };
   const fixed = after.runs.filter((r) => r.exitCode === 0).length;
   if (fixed < after.runs.length)
     return {
       status: "fix_failed",
-      detail: `the patch made the test pass in ${fixed} of ${after.runs.length} runs`,
+      detail:
+        after.runs.length === 1
+          ? "the test still failed with the patch"
+          : `the patch made the test pass in ${fixed} of ${after.runs.length} runs`,
     };
   return { status: "reproduced", detail: "" };
 }
 
 export function reproductionSummary(
-  r: Pick<Reproduction, "status" | "revision" | "testPath">,
+  r: Pick<Reproduction, "status" | "revision" | "testPath"> &
+    Partial<Pick<Reproduction, "baseRevision" | "control" | "before" | "after">>,
   detail = "",
 ) {
   const at = r.revision ? ` on ${short(r.revision)}` : "";
+  // The base branch only speaks for the verdict when the production revision reproduced it.
+  const base = r.control && r.baseRevision && allRunsMatched(r.before) ? r.baseRevision : null;
   switch (r.status) {
     case "reproduced":
-      return `Reproduced: the regression test failed ${REPRODUCTION_RUNS}/${REPRODUCTION_RUNS} times${at} with the production error, and passed ${REPRODUCTION_RUNS}/${REPRODUCTION_RUNS} times with the patch`;
+      return r.control && r.baseRevision && !sameRevision(r.baseRevision, r.revision)
+        ? `Reproduced: the regression test failed with the production error on ${short(r.revision)} and ${short(r.baseRevision)}, and passed with the patch`
+        : `Reproduced: the regression test failed${at} with the production error, and passed with the patch`;
     case "no_sandbox":
       return "Original failure not reproduced (no sandbox configured)";
     case "no_test":
       return "Original failure not reproduced (no regression test was written)";
     case "not_reproduced":
+      if (base && r.control?.status === "passed")
+        return `Not proven: the regression test failed on ${short(r.revision)} with the production error, but already passes on ${short(base)} without the patch`;
       return `Original failure not reproduced: ${detail}${at}`;
     case "different_failure":
+      if (base)
+        return `Original failure not reproduced on ${short(base)}: the test failed on ${short(r.revision)} with the production error, but failed with a different error on ${short(base)}`;
       return `Original failure not reproduced: ${detail}${at}`;
     case "flaky":
+      if (base) return `Not reproduced reliably on ${short(base)}: ${detail}`;
       return `Not reproduced reliably: ${detail}${at}`;
     case "fix_failed":
       return `Reproduced${at}, but ${detail}`;
     case "error":
+      if (base && r.control?.status === "error")
+        return `Reproduction didn't finish on ${short(base)}: ${r.control.error ?? detail}`;
       return `Reproduction didn't finish: ${detail}`;
   }
 }
 
 /** Only a full reproduction with a passing patch counts as a verified incident fix. */
-export function isVerifiedFix(r: Pick<Reproduction, "status"> | null | undefined): boolean {
-  return r?.status === "reproduced";
+export function isVerifiedFix(
+  r: Pick<Reproduction, "status" | "control"> | null | undefined,
+): boolean {
+  return isVerifiedReproduction(r);
 }
 
 async function loadFix(fixId: string) {
@@ -245,11 +285,11 @@ function tarballAt(gh: GithubClient, owner: string, repo: string, ref: string) {
 
 /**
  * Prove the bug, then prove the fix:
- *  1. the model's regression test on the revision production ran must fail, every time, with the
- *     production error;
- *  2. when production ran an older commit, the test must still fail on the PR's base without
- *     the patch (else the base already fixed it);
- *  3. the same test with the patch applied (on the PR's base) must pass every time.
+ *  1. the model's regression test on the revision production ran must fail with the production
+ *     error;
+ *  2. when production ran an older commit, the test must still fail with the production error
+ *     on the PR's base without the patch (else the base already fixed it, or broke differently);
+ *  3. the same test with the patch applied (on the PR's base) must pass.
  */
 export async function runReproduction(
   fix: LoadedFix,
@@ -296,7 +336,7 @@ export async function runReproduction(
   const before = judgeRun(beforeResult, errorType, message, prodStatus);
   let after: ReproductionRun | null = null;
   let control: ReproductionRun | null = null;
-  if (before.runs.length > 0 && before.runs.every((r) => r.matched)) {
+  if (allRunsMatched(before)) {
     // Reproduced: apply the patch on the PR's base and run the same test.
     const edits = fix.edits as unknown as FileEdit[];
     const files: Record<string, string | null> = {};
@@ -316,8 +356,8 @@ export async function runReproduction(
       patched = [];
     }
     // Production ran an older commit: the test must still fail on the PR's base without the
-    // patch, or the base already fixed the bug and the patch can't take the credit.
-    if (!after && revision !== head) {
+    // patch, with the production error, or the patch can't take the credit for the fix.
+    if (!after && !sameRevision(revision, head)) {
       const headTarball = await tarballAt(gh, owner, repo, head);
       control = judgeRun(
         await runner.run({
@@ -325,7 +365,7 @@ export async function runReproduction(
           commands,
           changedFiles: [testPath],
           overlay: [test],
-          testRuns: 1,
+          testRuns: REPRODUCTION_RUNS,
         }),
         errorType,
         message,
@@ -333,22 +373,7 @@ export async function runReproduction(
       );
       tarball = headTarball;
     }
-    if (!after && control?.status === "passed") {
-      return {
-        status: "not_reproduced",
-        summary: `Not proven: the regression test failed on ${short(revision)} with the production error, but already passes on ${short(head)} without the patch`,
-        revision,
-        revisionSource,
-        testPath,
-        runner: runner.name,
-        before,
-        after: null,
-        control,
-        at: new Date().toISOString(),
-      };
-    }
-    if (!after && control?.status === "error") after = control;
-    if (!after) {
+    if (!after && (!control || allRunsMatched(control))) {
       const afterResult = await runner.run({
         tarball,
         commands,
@@ -359,13 +384,16 @@ export async function runReproduction(
       after = judgeRun(afterResult, errorType, message, prodStatus);
     }
   }
-  const verdict = classify(before, after);
-  const base = { revision, testPath };
+  const verdict = classify(before, after, control);
   return {
     status: verdict.status,
-    summary: reproductionSummary({ ...base, status: verdict.status }, verdict.detail),
+    summary: reproductionSummary(
+      { status: verdict.status, revision, testPath, baseRevision: head, before, after, control },
+      verdict.detail,
+    ),
     revision,
     revisionSource,
+    baseRevision: head,
     testPath,
     runner: runner.name,
     before,
@@ -473,7 +501,7 @@ export async function reproduceFix(fixId: string): Promise<void> {
 export async function recheckAfterRepair(fixId: string, headSha: string): Promise<void> {
   const fix = await loadFix(fixId);
   const previous = (fix?.reproduction as unknown as Reproduction | null) ?? null;
-  if (!fix?.testPath || !previous?.before || previous.status !== "reproduced") return;
+  if (!fix?.testPath || !previous?.before || !isVerifiedReproduction(previous)) return;
   const { incident } = fix;
   const { project } = incident;
   const runner = project.checkTest ? await sandboxRunnerFor(incident.workspaceId) : null;
@@ -503,18 +531,21 @@ export async function recheckAfterRepair(fixId: string, headSha: string): Promis
       error: `couldn't re-run it on the corrected patch (${(err as Error).message})`,
     };
   }
-  const verdict = classify(previous.before, after);
+  const verdict = classify(previous.before, after, previous.control);
   const reproduction: Reproduction = {
     ...previous,
     after,
+    afterRevision: headSha,
     status: verdict.status,
-    summary: reproductionSummary({ ...previous, status: verdict.status }, verdict.detail),
+    summary: reproductionSummary({ ...previous, after, status: verdict.status }, verdict.detail),
     at: new Date().toISOString(),
   };
-  await prisma.fix.updateMany({
+  const { count } = await prisma.fix.updateMany({
     where: { id: fix.id, headSha },
     data: { reproduction: reproduction as unknown as Prisma.InputJsonValue },
   });
+  if (!count) return;
+  if (fix.prNumber) await refreshPullRequestBody(fix.id);
   if (verdict.status !== "reproduced" && fix.prNumber)
     await githubForProject(project)
       .then((gh) =>

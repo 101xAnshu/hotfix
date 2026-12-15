@@ -18,6 +18,7 @@ import { DockerRunner } from "../src/modules/sandbox/docker";
 import { E2BRunner, type E2BSandbox } from "../src/modules/sandbox/e2b";
 import {
   classify,
+  isVerifiedFix,
   judgeRun,
   matchesProductionError,
   matchesProductionStatus,
@@ -84,6 +85,20 @@ describe("reproduction: matching the production error", () => {
         "Unique constraint failed on the fields: (`provider_event_id`)",
       ),
     ).toBe(false);
+    expect(
+      matchesProductionError(
+        "TypeError: Cannot read properties of null (reading 'email')",
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        "FAIL cart.test.ts > avoids TypeError: Cannot read properties of null (reading 'line1')\nSyntaxError: Unexpected token",
+        "TypeError",
+        TYPE_ERROR,
+      ),
+    ).toBe(false);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt", () => {
@@ -143,6 +158,42 @@ describe("reproduction: verdicts", () => {
     expect(classify(b, after)).toEqual({
       status: "fix_failed",
       detail: "the patch made the test pass in 2 of 3 runs",
+    });
+  });
+
+  test("one run each: fails with the production error, then passes with the patch", () => {
+    const b = before([1, OUT_TYPE_ERROR]);
+    const pass = judgeRun(result(step(0)), "TypeError", TYPE_ERROR);
+    expect(classify(b, pass)).toEqual({ status: "reproduced", detail: "" });
+    expect(classify(b, judgeRun(result(step(1, OUT_TYPE_ERROR)), "TypeError", TYPE_ERROR))).toEqual(
+      { status: "fix_failed", detail: "the test still failed with the patch" },
+    );
+    expect(classify(before([1, "SyntaxError: x"]), pass).status).toBe("different_failure");
+    expect(classify(before([0, ""]), null).status).toBe("not_reproduced");
+  });
+
+  test("the control on the PR base has to fail with the production error too", () => {
+    const b = before([1, OUT_TYPE_ERROR]);
+    const pass = judgeRun(result(step(0)), "TypeError", TYPE_ERROR);
+    expect(classify(b, pass, before([1, OUT_TYPE_ERROR]))).toEqual({
+      status: "reproduced",
+      detail: "",
+    });
+    expect(classify(b, null, pass)).toEqual({
+      status: "not_reproduced",
+      detail: "the test already passed on the base branch without the patch",
+    });
+    expect(classify(b, null, before([1, "SyntaxError: Unexpected token"]))).toEqual({
+      status: "different_failure",
+      detail: "the test failed with a different error on the base branch",
+    });
+    expect(classify(b, null, { status: "error", runs: [], output: "", error: "OOM" })).toEqual({
+      status: "error",
+      detail: "the base branch check didn't finish: OOM",
+    });
+    expect(classify(b, null, before([1, OUT_TYPE_ERROR], [0, ""], [0, ""]))).toEqual({
+      status: "flaky",
+      detail: "the test failed with the production error in 1 of 3 runs on the base branch",
     });
   });
 
@@ -354,7 +405,12 @@ describe("runReproduction", () => {
     const refs: string[] = [];
     const r: Reproduction = await runReproduction(fix("abc1234def"), gh(refs), runner);
     expect(r.status).toBe("reproduced");
-    expect(r).toMatchObject({ revision: "abc1234def", revisionSource: "release", runner: "Fake" });
+    expect(r).toMatchObject({
+      revision: "abc1234def",
+      revisionSource: "release",
+      baseRevision: "head000",
+      runner: "Fake",
+    });
     expect(refs).toEqual(["abc1234def", "head000"]);
     expect(inputs[0]!.overlay).toEqual([
       { path: "src/checkout.regression.test.ts", content: "test()" },
@@ -369,8 +425,11 @@ describe("runReproduction", () => {
       { path: "src/checkout.ts", content: "const x = a?.line1;" },
       { path: "src/checkout.regression.test.ts", content: "test()" },
     ]);
-    expect(inputs.map((i) => i.testRuns)).toEqual([3, 1, 3]);
-    expect(r.summary).toContain("failed 3/3 times on abc1234");
+    expect(inputs.map((i) => i.testRuns)).toEqual([1, 1, 1]);
+    expect(r.summary).toBe(
+      "Reproduced: the regression test failed with the production error on abc1234 and head000, and passed with the patch",
+    );
+    expect(isVerifiedFix(r)).toBe(true);
   });
 
   test("a bug the default branch already fixed doesn't credit the patch", async () => {
@@ -391,9 +450,49 @@ describe("runReproduction", () => {
     expect(inputs).toHaveLength(2);
     expect(r.status).toBe("not_reproduced");
     expect(r.after).toBeNull();
+    expect(r.baseRevision).toBe("head000");
     expect(r.summary).toContain("already passes on head000 without the patch");
   });
 
+  test("a different error on the PR base: no patched run, not verified", async () => {
+    const inputs: SandboxRunInput[] = [];
+    const runner = {
+      name: "Fake",
+      run: async (input: SandboxRunInput) => {
+        inputs.push(input);
+        return result(
+          step(1, inputs.length === 1 ? OUT_TYPE_ERROR : "SyntaxError: Unexpected token"),
+        );
+      },
+    };
+    const r = await runReproduction(fix("abc1234def"), gh([]), runner);
+    expect(inputs).toHaveLength(2);
+    expect(r).toMatchObject({ status: "different_failure", after: null, baseRevision: "head000" });
+    expect(r.control?.runs).toEqual([{ exitCode: 1, matched: false }]);
+    expect(isVerifiedFix(r)).toBe(false);
+    expect(r.summary).toBe(
+      "Original failure not reproduced on head000: the test failed on abc1234 with the production error, but failed with a different error on head000",
+    );
+  });
+
+  test("a control run that doesn't finish is an error, never the patched run", async () => {
+    const inputs: SandboxRunInput[] = [];
+    const runner = {
+      name: "Fake",
+      run: async (input: SandboxRunInput): Promise<SandboxResult> => {
+        inputs.push(input);
+        return inputs.length === 1
+          ? result(step(1, OUT_TYPE_ERROR))
+          : { status: "error", steps: [], error: "sandbox timed out", durationMs: 1 };
+      },
+    };
+    const r = await runReproduction(fix("abc1234def"), gh([]), runner);
+    expect(inputs).toHaveLength(2);
+    expect(r).toMatchObject({ status: "error", after: null, baseRevision: "head000" });
+    expect(r.control?.status).toBe("error");
+    expect(isVerifiedFix(r)).toBe(false);
+    expect(r.summary).toBe("Reproduction didn't finish on head000: sandbox timed out");
+  });
   test("no release SHA (or an unknown one): the default branch, and it says so", async () => {
     const runner = { name: "Fake", run: async () => result(step(0), step(0), step(0)) };
     const refs: string[] = [];
@@ -414,6 +513,133 @@ describe("runReproduction", () => {
     expect(verification).toContain("Incident fix unverified");
     expect(verification).toContain("carry no release SHA");
     expect(verification).toContain("✅ CI passed (2 checks)");
+  });
+
+  test("an abbreviated production SHA matching the base skips the redundant control run", async () => {
+    const head = "a".repeat(40);
+    let calls = 0;
+    const runner = {
+      name: "Fake",
+      run: async (input: SandboxRunInput) => {
+        calls++;
+        const patched = input.overlay?.some((f) => f.path === "src/checkout.ts");
+        return result(patched ? step(0) : step(1, OUT_TYPE_ERROR));
+      },
+    };
+    const r = await runReproduction(
+      fix(head.slice(0, 7)),
+      {
+        getBranchSha: async () => head,
+        downloadTarball: async () => new ArrayBuffer(8),
+        getFile: async () => "const x = a.line1;",
+      } as never,
+      runner,
+    );
+    expect(calls).toBe(2);
+    expect(r.status).toBe("reproduced");
+    expect(r.control).toBeNull();
+    expect(r.summary).toBe(
+      "Reproduced: the regression test failed on aaaaaaa with the production error, and passed with the patch",
+    );
+  });
+});
+
+describe("verification section in the PR body", () => {
+  const run = (status: "passed" | "failed", runs: [number, boolean][], output = "") => ({
+    status,
+    runs: runs.map(([exitCode, matched]) => ({ exitCode, matched })),
+    output,
+  });
+  const base: Reproduction = {
+    status: "reproduced",
+    summary: "Reproduced",
+    revision: "abc1234def",
+    revisionSource: "release",
+    baseRevision: "head0001234",
+    testPath: "src/checkout.regression.test.ts",
+    runner: "Fake",
+    before: run("failed", [[1, true]], "TypeError: before"),
+    after: run("passed", [[0, false]], "1 passed"),
+    control: null,
+    at: "2026-12-01T00:00:00.000Z",
+  };
+  const section = (reproduction: Reproduction) =>
+    verificationSection({
+      reproduction,
+      testPath: reproduction.testPath,
+      ciStatus: "passed",
+      ciSummary: "CI passed (2 checks)",
+    });
+
+  test("one run per revision reads as a plain result, with the PR base row", () => {
+    const text = section({ ...base, control: run("failed", [[1, true]], "TypeError: on base") });
+    expect(text).toContain(
+      "| Regression test on `abc1234`, before the fix | ❌ Failed with the production error |",
+    );
+    expect(text).toContain(
+      "| Same test on `head000` (PR base), without the fix | ❌ Failed with the production error |",
+    );
+    expect(text).toContain("| Same test on `head000`, with the fix | ✅ Passed |");
+    expect(text).toContain("<summary>On PR base, without the fix: test output</summary>");
+    expect(text).toContain("TypeError: on base");
+    expect(text).not.toContain("1/1");
+    expect(text).not.toContain("Incident fix unverified");
+  });
+
+  test("single runs that miss: passed before, another error, still failing after", () => {
+    const passed = section({
+      ...base,
+      status: "not_reproduced",
+      summary: "Original failure not reproduced: the test passed without the fix on abc1234",
+      before: run("passed", [[0, false]]),
+      after: null,
+    });
+    expect(passed).toContain("⚠️ Passed without the fix");
+    expect(passed).toContain("| Same test on `head000`, with the fix | Not run |");
+    expect(
+      section({ ...base, status: "different_failure", before: run("failed", [[1, false]]) }),
+    ).toContain("❌ Failed, but not with the production error");
+    expect(
+      section({ ...base, status: "fix_failed", after: run("failed", [[1, false]]) }),
+    ).toContain("| Same test on `head000`, with the fix | ❌ Failed |");
+  });
+
+  test("rows stored with three runs keep their counts", () => {
+    const text = section({
+      ...base,
+      baseRevision: undefined,
+      before: run("failed", [
+        [1, true],
+        [1, true],
+        [1, true],
+      ]),
+      after: run("passed", [
+        [0, false],
+        [0, false],
+        [0, false],
+      ]),
+    });
+    expect(text).toContain("❌ Failed 3/3 runs, 3/3 with the production error");
+    expect(text).toContain("| Same test with the fix | ✅ Passed 3/3 runs |");
+    expect(text).not.toContain("PR base");
+  });
+
+  test("a patched run repeated on the PR head names that commit", () => {
+    expect(section({ ...base, afterRevision: "fedcba9876" })).toContain(
+      "| Same test on `fedcba9`, with the fix | ✅ Passed |",
+    );
+    expect(section({ ...base, baseRevision: "abc1234def" })).toContain(
+      "| Same test with the fix | ✅ Passed |",
+    );
+  });
+
+  test("historical rows with a mismatched control are treated as unverified", () => {
+    const badControl = {
+      ...base,
+      control: run("failed", [[1, false]], "RangeError: Invalid time value"),
+    };
+    expect(isVerifiedFix(badControl)).toBe(false);
+    expect(section(badControl)).toContain("Incident fix unverified");
   });
 });
 
@@ -555,6 +781,63 @@ describe("handoff", () => {
     expect(text["Why it stopped"]).toContain("Hotfix doesn't open a PR for an unverified fix");
     expect(text["Check next"]).toContain("src/checkout.legacy.test.ts");
     expect(m.buttons.map((b) => b.label)).toEqual(["🚀 Open PR (unverified)", "📋 Details"]);
+  });
+
+  test("a test that passes, or fails differently, on the default branch says so", () => {
+    const message = (control: Reproduction["control"], status: Reproduction["status"]) =>
+      buildMessage({
+        kind: "handoff",
+        reason: "not_reproduced",
+        incident,
+        project: { name: "shop", requireCi: true } as never,
+        analysis,
+        fix: {
+          id: "f1",
+          status: "ready",
+          diff: "",
+          explanation: "Guard the address",
+          testPath: "src/checkout.legacy.test.ts",
+          reproduction: {
+            status,
+            summary: "Not proven",
+            revision: "abc1234def",
+            revisionSource: "release",
+            baseRevision: "head0001234",
+            testPath: "src/checkout.legacy.test.ts",
+            runner: "Fake",
+            before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+            after: null,
+            control,
+            at: "2026-12-01T00:00:00.000Z",
+          },
+          prNumber: null,
+          prUrl: null,
+        } as never,
+      });
+    const next = (m: ReturnType<typeof buildMessage>) =>
+      m.sections.find((s) => s.label === "Check next")?.text ?? "";
+    const fixed = next(
+      message(
+        { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "1 passed" },
+        "not_reproduced",
+      ),
+    );
+    expect(fixed).toContain("production's revision (abc1234)");
+    expect(fixed).toContain("already passes on the default branch (head000) without the patch");
+    expect(fixed).toContain("may already be fixed there");
+    const different = next(
+      message(
+        {
+          status: "failed",
+          runs: [{ exitCode: 1, matched: false }],
+          output: "FAIL x\nSyntaxError: Unexpected token '}'",
+        },
+        "different_failure",
+      ),
+    );
+    expect(different).toContain("production's revision (abc1234)");
+    expect(different).toContain("a different error on the default branch (head000)");
+    expect(different).toContain("SyntaxError: Unexpected token '}'");
   });
 
   test("no patch is 'not a code bug' only when the cause is outside the code", () => {

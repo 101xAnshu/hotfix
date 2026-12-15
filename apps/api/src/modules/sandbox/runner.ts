@@ -54,10 +54,7 @@ export interface SandboxRunInput {
   changedFiles: string[];
   /** Written over the repo before install: patched files, the regression test. */
   overlay?: OverlayFile[];
-  /**
-   * How many times to run the test command. A reproduction has to fail every time and a fix
-   * has to pass every time, so one lucky run never counts. Default 1.
-   */
+  /** How many times to run the test command in the same sandbox. Default 1. */
   testRuns?: number;
 }
 

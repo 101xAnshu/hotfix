@@ -1,9 +1,12 @@
 import { type FixStatus, type IncidentStage, type Prisma, prisma } from "@hotfix/db";
 import {
+  classifyControlFailure,
   type FileEdit,
   formatShortId,
+  isVerifiedReproduction,
   type Reproduction,
   type ReproductionRun,
+  sameRevision,
   shortSlug,
   truncate,
 } from "@hotfix/shared";
@@ -41,6 +44,12 @@ function runLine(run: ReproductionRun | null, expect: "fail" | "pass"): string {
   const n = run.runs.length;
   const failed = run.runs.filter((r) => r.exitCode !== 0).length;
   const matched = run.runs.filter((r) => r.matched).length;
+  if (n === 1) {
+    if (expect === "pass") return failed ? "❌ Failed" : "✅ Passed";
+    if (matched) return "❌ Failed with the production error";
+    return failed ? "❌ Failed, but not with the production error" : "⚠️ Passed without the fix";
+  }
+  // Rows stored when the test ran several times per revision.
   if (expect === "fail")
     return `${RUN_ICON[run.status]} Failed ${failed}/${n} runs${failed ? `, ${matched}/${n} with the production error` : ""}`;
   return `${RUN_ICON[run.status]} Passed ${n - failed}/${n} runs`;
@@ -69,18 +78,36 @@ export function verificationSection(input: {
   ciSummary: string | null;
 }): string {
   const r = input.reproduction;
-  const verified = r?.status === "reproduced";
+  const verified = isVerifiedReproduction(r);
   const lines: string[] = ["### Verification"];
-  if (!verified)
+  if (!verified) {
+    const reason =
+      r?.status === "reproduced"
+        ? "Original failure not reproduced on the PR base"
+        : (r?.summary ?? "Original failure not reproduced (no sandbox configured)");
     lines.push(
-      `> **⚠️ Incident fix unverified.** ${r?.summary ?? "Original failure not reproduced (no sandbox configured)"}. CI passing doesn't show that this patch fixes the incident: the original code passed CI too.`,
+      `> **⚠️ Incident fix unverified.** ${reason}. CI passing doesn't show that this patch fixes the incident: the original code passed CI too.`,
     );
+  }
   const revision = r?.revision ? `\`${r.revision.slice(0, 7)}\`` : "n/a";
+  const baseRev = r?.baseRevision ? `\`${r.baseRevision.slice(0, 7)}\`` : "the PR base";
+  const afterRev =
+    r?.afterRevision ??
+    (r?.baseRevision && !sameRevision(r.baseRevision, r.revision) ? r.baseRevision : null);
+  const afterLabel = afterRev
+    ? `Same test on \`${afterRev.slice(0, 7)}\`, with the fix`
+    : "Same test with the fix";
   lines.push(
     "| Step | Result |",
     "| --- | --- |",
     `| Regression test on ${revision}, before the fix | ${runLine(r?.before ?? null, "fail")} |`,
-    `| Same test with the fix | ${runLine(r?.after ?? null, "pass")} |`,
+  );
+  if (r?.control)
+    lines.push(
+      `| Same test on ${baseRev} (PR base), without the fix | ${runLine(r.control, "fail")} |`,
+    );
+  lines.push(
+    `| ${afterLabel} | ${runLine(r?.after ?? null, "pass")} |`,
     `| CI (full suite) | ${ciCell(input.ciStatus, input.ciSummary)} |`,
   );
   if (input.testPath) lines.push("", `Regression test: \`${input.testPath}\` (part of this PR).`);
@@ -91,6 +118,7 @@ export function verificationSection(input: {
     );
   for (const [label, run] of [
     ["Before the fix", r?.before],
+    ["On PR base, without the fix", r?.control],
     ["With the fix", r?.after],
   ] as const) {
     if (run?.output)
@@ -284,7 +312,28 @@ export async function openPullRequest(fixId: string): Promise<void> {
         summary: `Reproduction didn't finish: ${fix.testPath} already exists on ${project.defaultBranch}, so the regression test isn't in this PR`,
       };
   }
-  const verified = reproduction?.status === "reproduced";
+  // Reject older stored proofs whose base-branch control did not match production.
+  if (reproduction?.status === "reproduced" && reproduction.control) {
+    const controlFailure = classifyControlFailure(reproduction.control);
+    if (controlFailure)
+      reproduction = {
+        ...reproduction,
+        status: controlFailure.status,
+        summary: `Original failure not reproduced on ${project.defaultBranch}: ${controlFailure.detail}`,
+      };
+  }
+  const staleFor = (currentBase: string) =>
+    reproduction?.status === "reproduced" &&
+    reproduction.baseRevision &&
+    !sameRevision(reproduction.baseRevision, currentBase)
+      ? {
+          ...reproduction,
+          status: "error" as const,
+          summary: `Verification is stale: ${project.defaultBranch} moved from ${reproduction.baseRevision.slice(0, 7)} to ${currentBase.slice(0, 7)} after the sandbox run`,
+        }
+      : reproduction;
+  // The patched run proved the fix on the base it ran on; a newer base is unproven code.
+  reproduction = staleFor(baseSha);
   const headSha = await gh.commitFiles({
     owner,
     repo,
@@ -297,6 +346,11 @@ export async function openPullRequest(fixId: string): Promise<void> {
       ),
     files: [...patched.map((p) => ({ path: p.path, content: p.after })), ...testFile],
   });
+  if (reproduction?.status === "reproduced" && reproduction.baseRevision) {
+    const latestBaseSha = await gh.getBranchSha(owner, repo, project.defaultBranch);
+    reproduction = staleFor(latestBaseSha);
+  }
+  const verified = isVerifiedReproduction(reproduction);
 
   const pr = await gh.openPullRequest({
     owner,
