@@ -16,6 +16,7 @@ function github() {
     deleteBranch: mock(async () => {}),
     markReadyForReview: mock(async () => {}),
     listChecks: mock(async (): Promise<unknown[]> => []),
+    listFiles: mock(async () => ["file.ts"]),
     getBranchSha: mock(async () => "base"),
     getFile: mock(async () => "before"),
     commitFiles: mock(async (_opts: unknown) => {
@@ -52,11 +53,43 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
   let service: typeof import("../../src/modules/fixes/fixes.service");
   let ci: typeof import("../../src/modules/fixes/ci");
   let prSync: typeof import("../../src/modules/fixes/pr-sync");
+  let repairEdits: Array<{ path: string; search: string; replace: string }> | null = null;
   beforeAll(async () => {
     const original = { ...(await import("../../src/modules/github/github.app")) };
     mock.module("../../src/modules/github/github.app", () => ({
       ...original,
       githubForProject: async () => gh,
+    }));
+    const originalLlm = { ...(await import("../../src/modules/llm")) };
+    mock.module("../../src/modules/llm", () => ({
+      ...originalLlm,
+      createLlmClient: () => ({
+        provider: "openai_compatible",
+        model: "fake",
+        async diagnose() {
+          const diagnosis = {
+            title: "CI fix",
+            summary: "Fix CI failure",
+            rootCause: "Typo",
+            severity: "high" as const,
+            confidence: 0.9,
+            category: "code_bug" as const,
+            suspectCommit: null,
+            fix: repairEdits ? { summary: "Fix CI", edits: repairEdits } : null,
+            regressionTest: null,
+            manualSteps: [],
+            evidence: [],
+          };
+          return {
+            diagnosis,
+            rawText: JSON.stringify(diagnosis),
+            usage: { inputTokens: 1, outputTokens: 1 },
+            model: "fake",
+          };
+        },
+        chat: async () => ({ text: "", usage: { inputTokens: 0, outputTokens: 0 }, model: "fake" }),
+        ping: async () => {},
+      }),
     }));
     service = await import("../../src/modules/fixes/fixes.service");
     ci = await import("../../src/modules/fixes/ci");
@@ -1145,5 +1178,134 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
     expect(gh.updatePullRequestBody.mock.calls[0]![3]).toContain("Incident fix unverified");
     expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
+  });
+
+  test("a temporary merge claim defers watchCi instead of stalling CI forever", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.pr.headSha = "aaa1111";
+    const checksGate = gate();
+    gh.listChecks.mockImplementationOnce(async () => {
+      await checksGate.wait();
+      return [passed];
+    });
+
+    const watching = ci.watchCi(id, "aaa1111");
+    await checksGate.entered;
+    // Simulate a concurrent merge attempt grabbing a short-lived claim while listChecks is in flight.
+    await prisma.fix.update({
+      where: { id },
+      data: { actionClaim: "merge", actionClaimAt: new Date() },
+    });
+    checksGate.release();
+    await watching;
+
+    expect(await current(id)).toMatchObject({ ciStatus: "pending", actionClaim: "merge" });
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "aaa1111" } },
+    ]);
+
+    // Once the merge rejects pending CI and releases its claim, the deferred watch completes CI.
+    await prisma.fix.update({ where: { id }, data: cleared });
+    gh.listChecks.mockImplementationOnce(async () => [passed]);
+    await ci.watchCi(id, "aaa1111");
+    expect(await current(id)).toMatchObject({ ciStatus: "passed", ciSha: "aaa1111" });
+  });
+
+  test("a failed getPullRequest lookup during watchCi rejects instead of finalizing a stale head", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.getPullRequest.mockRejectedValueOnce(new Error("GitHub 502"));
+    gh.listChecks.mockImplementation(async () => [passed]);
+
+    await expect(ci.watchCi(id, "aaa1111")).rejects.toThrow("GitHub 502");
+    expect(gh.listChecks).not.toHaveBeenCalled();
+    expect(await current(id)).toMatchObject({ ciStatus: "pending", ciSha: null });
+    expect(await jobs()).toEqual([]);
+  });
+
+  test("non-fast-forward repair rejection syncs the new external head without sending a stale failure", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "aaa1111",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    const inc = await prisma.incident.update({
+      where: { id: incidentId },
+      data: { stage: "pr_open" },
+    });
+    await prisma.workspaceSettings.create({
+      data: { workspaceId: inc.workspaceId, llmProvider: "openai_compatible", llmModel: "fake" },
+    });
+    await prisma.event.create({
+      data: {
+        projectId: inc.projectId,
+        incidentId,
+        source: "sentry",
+        level: "error",
+        message: "boom",
+        occurredAt: new Date(),
+        frames: [{ file: "file.ts", line: 1, inApp: true }],
+      },
+    });
+    repairEdits = [{ path: "file.ts", search: "before", replace: "after" }];
+    gh.pr.headSha = "aaa1111";
+    gh.getBranchSha.mockImplementation(async () => "aaa1111");
+    gh.listChecks.mockImplementation(async () => [
+      {
+        name: "test",
+        status: "completed",
+        conclusion: "failure",
+        url: null,
+        summary: "test failed",
+        text: "expected 1 to be 2",
+      },
+    ]);
+    // External push lands right between preflight getPullRequest and commitFiles(..., force: false).
+    gh.commitFiles.mockImplementationOnce(async (opts: unknown) => {
+      expect(opts).toMatchObject({ force: false });
+      gh.pr.headSha = "ext9999";
+      throw new Error("Update is not a fast forward");
+    });
+
+    try {
+      await ci.watchCi(id, "aaa1111");
+    } finally {
+      repairEdits = null;
+    }
+
+    expect(await current(id)).toMatchObject({
+      headSha: "ext9999",
+      ciStatus: "pending",
+      ciSha: null,
+      actionClaim: null,
+      reproduction: {
+        status: "error",
+        summary: "Verification is stale: PR #1 moved from aaa1111 to ext9999 after the sandbox run",
+      },
+    });
+    expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ext9999" } },
+    ]);
   });
 });

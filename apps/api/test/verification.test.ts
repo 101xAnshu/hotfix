@@ -435,6 +435,65 @@ describe("reproduction: matching the production error", () => {
         "Cannot read properties of null (reading 'name')",
       ),
     ).toBe(false);
+
+    // Indented `name:`, `---`, `...`, and `actual:` lines inside a TAP `error: |-` scalar must not
+    // override the real sibling `name:` key at the indentation of `error:`.
+    const embeddedTapRangeError = [
+      "not ok 1 - cart",
+      "  ---",
+      "  error: |-",
+      "    TypeError: Cannot read properties of null (reading 'name')",
+      "    ---",
+      "    ...",
+      "    actual:",
+      "    name: 'TypeError'",
+      "  code: 'ERR_TEST_FAILURE'",
+      "  name: 'RangeError'",
+      "  stack: |-",
+      "    cart.test.cjs:1:1",
+      "  ...",
+    ].join("\n");
+    expect(
+      matchesProductionError(
+        embeddedTapRangeError,
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        embeddedTapRangeError,
+        "RangeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(true);
+
+    const doublyIndentedTapTypeError = [
+      "not ok 2 - cart",
+      "  ---",
+      "  error: |-",
+      "    outer line",
+      "      Cannot read properties of null (reading 'name')",
+      "    ...",
+      "    name: 'RangeError'",
+      "  code: 'ERR_TEST_FAILURE'",
+      "  name: 'TypeError'",
+      "  ...",
+    ].join("\n");
+    expect(
+      matchesProductionError(
+        doublyIndentedTapTypeError,
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(true);
+    expect(
+      matchesProductionError(
+        doublyIndentedTapTypeError,
+        "RangeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt or across failures", () => {

@@ -41,11 +41,45 @@ const EXPLICIT_ERROR_LINE =
   /^\s*(?:actual:\s*|E\s+)?((?:[A-Z]\w*)?(?:Error|Exception))(?:\s+\[[^\]]+\])?\s*:/;
 const TAP_ERROR_FIELD = /^\s*error:\s/;
 const TAP_ERROR_NAME = /^\s*name:\s*['"]?([A-Za-z_]\w*)['"]?\s*$/;
+const TAP_SIBLING_FIELD =
+  /^\s*(?:duration_ms|type|location|failureType|code|name|operator|expected|actual|stack):(?:\s|$)/;
 
 type ErrorLine = { text: string; boundary: boolean };
 
-function parseErrorLines(output: string): ErrorLine[] {
-  return output.split("\n").map((raw) => {
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length;
+}
+
+/**
+ * If `idx` lies on or inside a Node TAP YAML `error:` field/block scalar, returns the YAML
+ * indentation of that `error:` key so sibling `name:` lines are distinguished from indented text
+ * embedded inside the error message itself.
+ */
+function tapErrorIndent(rawLines: string[], idx: number): number | null {
+  const line = rawLines[idx]!;
+  if (TAP_ERROR_FIELD.test(line)) return indentOf(line);
+  let minIndent = indentOf(line);
+  for (let j = idx - 1; j >= 0; j--) {
+    const prev = rawLines[j]!;
+    if (!prev.trim()) continue;
+    const ind = indentOf(prev);
+    if (ind < minIndent) {
+      if (TAP_ERROR_FIELD.test(prev)) return ind;
+      if (
+        TAP_SIBLING_FIELD.test(prev) ||
+        FAILURE_BOUNDARY.test(prev) ||
+        NON_ERROR_LINE.test(prev)
+      ) {
+        return null;
+      }
+      minIndent = ind;
+    }
+  }
+  return null;
+}
+
+function parseErrorLines(rawLines: string[]): ErrorLine[] {
+  return rawLines.map((raw) => {
     if (NON_ERROR_LINE.test(raw) || FAILURE_BOUNDARY.test(raw)) return { text: "", boundary: true };
     return { text: raw, boundary: false };
   });
@@ -112,27 +146,37 @@ export function matchesProductionError(
   errorType: string | null,
   message: string,
 ): boolean {
-  const bodyLines = parseErrorLines(output);
+  const rawLines = output.split("\n");
+  const bodyLines = parseErrorLines(rawLines);
   const needType = !!errorType && errorType !== "Error";
   const typeRe = needType
     ? new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)
     : null;
-  const isTapErrorBlock = (idx: number): boolean => {
-    for (let j = idx; j >= 0; j--) {
-      if (bodyLines[j]!.boundary) return false;
-      if (TAP_ERROR_FIELD.test(bodyLines[j]!.text)) return true;
-    }
-    return false;
-  };
   const hasErrorTypeAt = (start: number, end: number): boolean => {
     if (!typeRe) return true;
-    // In Node TAP YAML blocks, `name:` appears after the full `error:` value (however long)
-    // before `stack: |-`, `actual:`, or `...`, and is authoritative over text inside `error:`.
-    if (isTapErrorBlock(start)) {
-      for (let j = end + 1; j < bodyLines.length; j++) {
-        if (bodyLines[j]!.boundary) break;
-        const nextTap = TAP_ERROR_NAME.exec(bodyLines[j]!.text);
+    // In Node TAP YAML blocks, the sibling `name:` key sits at the exact indentation of `error:`
+    // (after the full indented `error:` scalar) and is authoritative over embedded text.
+    const errIndent = tapErrorIndent(rawLines, start);
+    if (errIndent !== null) {
+      for (let j = end + 1; j < rawLines.length; j++) {
+        const raw = rawLines[j]!;
+        if (!raw.trim()) continue;
+        const ind = indentOf(raw);
+        if (ind > errIndent) continue;
+        if (ind < errIndent) break;
+        if (FAILURE_BOUNDARY.test(raw) || NON_ERROR_LINE.test(raw)) break;
+        const nextTap = TAP_ERROR_NAME.exec(raw);
         if (nextTap) return nextTap[1] === errorType;
+      }
+      for (let j = start - 1; j >= 0; j--) {
+        const raw = rawLines[j]!;
+        if (!raw.trim()) continue;
+        const ind = indentOf(raw);
+        if (ind > errIndent) continue;
+        if (ind < errIndent) break;
+        if (FAILURE_BOUNDARY.test(raw) || NON_ERROR_LINE.test(raw)) break;
+        const prevTap = TAP_ERROR_NAME.exec(raw);
+        if (prevTap) return prevTap[1] === errorType;
       }
     }
     const explicit = EXPLICIT_ERROR_LINE.exec(bodyLines[start]!.text);
