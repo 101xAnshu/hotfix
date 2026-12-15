@@ -7,7 +7,13 @@ export interface JobPayloads {
   analyze_incident: { incidentId: string };
   open_pull_request: { fixId: string };
   merge_pull_request: { fixId: string; actor?: string };
-  notify: { incidentId: string; kind: NotifyKind; fixId?: string; reason?: HandoffReason };
+  notify: {
+    incidentId: string;
+    kind: NotifyKind;
+    fixId?: string;
+    reason?: HandoffReason;
+    headSha?: string;
+  };
   verify_fix: { fixId: string };
   watch_ci: { fixId: string; headSha?: string };
   reproduce_fix: { fixId: string };
@@ -20,6 +26,7 @@ export interface JobPayloads {
     kind: NotifyKind;
     fixId?: string;
     reason?: HandoffReason;
+    headSha?: string;
     channelId: string;
   };
 }

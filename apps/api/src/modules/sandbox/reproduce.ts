@@ -250,8 +250,9 @@ export function matchesProductionError(
       for (let j = prev + 1; j < limit; j++) {
         if (
           bodyLines[j]!.boundary ||
-          EXPLICIT_ERROR_LINE.test(bodyLines[j]!.text) ||
-          TAP_ERROR_NAME.test(bodyLines[j]!.text)
+          (!inTapErrorScalar.has(j) &&
+            (EXPLICIT_ERROR_LINE.test(bodyLines[j]!.text) ||
+              TAP_ERROR_NAME.test(bodyLines[j]!.text)))
         ) {
           break;
         }

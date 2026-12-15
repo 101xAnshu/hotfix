@@ -4,6 +4,7 @@ import {
   type CreateChannelInput,
   formatShortId,
   maskSecret,
+  sameRevision,
   type UpdateChannelInput,
 } from "@hotfix/shared";
 import { appUrl, isHosted } from "../../config/env";
@@ -280,7 +281,7 @@ export async function notifyIncident(
   incidentId: string,
   kind: NotifyKind,
   fixId?: string,
-  opts: { reason?: HandoffReason; only?: string } = {},
+  opts: { reason?: HandoffReason; headSha?: string; only?: string } = {},
 ): Promise<void> {
   const incident = await prisma.incident.findUnique({
     where: { id: incidentId },
@@ -301,6 +302,16 @@ export async function notifyIncident(
     (incident.fingerprint.startsWith("sample:") && kind !== "new" && kind !== "diagnosed")
   )
     return;
+  const targetFix = incident.fixes[0] ?? null;
+  if (opts.headSha && targetFix) {
+    if (
+      targetFix.status !== "pr_open" ||
+      (targetFix.headSha && !sameRevision(opts.headSha, targetFix.headSha)) ||
+      (kind === "handoff" && opts.reason === "ci_failed" && targetFix.ciStatus !== "failed")
+    ) {
+      return;
+    }
+  }
   const channels = await prisma.notificationChannel.findMany({
     where: { workspaceId: incident.workspaceId, enabled: true, id: opts.only },
   });
@@ -446,7 +457,14 @@ export async function notifyIncident(
       );
       await enqueue(
         "notify_channel",
-        { incidentId, kind, fixId, reason: opts.reason, channelId: channel.id },
+        {
+          incidentId,
+          kind,
+          fixId,
+          reason: opts.reason,
+          headSha: opts.headSha,
+          channelId: channel.id,
+        },
         { delayMs: NOTIFY_RETRY_DELAY_MS, maxAttempts: NOTIFY_MAX_ATTEMPTS },
       );
     }

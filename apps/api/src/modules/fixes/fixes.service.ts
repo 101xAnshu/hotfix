@@ -840,17 +840,21 @@ export async function syncExternalHeadChange(
         ...startCiFields(),
       },
     });
-    if (res.count) await startCiWatch(fix.id, prHeadSha, tx);
+    if (res.count) {
+      await lockIncident(tx, fix.incidentId);
+      await settleWaitingStage(tx, fix.incidentId, ["pr_open", "needs_human"]);
+      await startCiWatch(fix.id, prHeadSha, tx);
+    }
     return res;
   });
   if (!count) return false;
+  await refreshPullRequestBody(fix.id);
+  await removeFixActions(fix.incidentId, [fix.id]);
   if (invalidated) {
-    await refreshPullRequestBody(fix.id);
     const { project } = fix.incident;
     await gh
       .addLabels?.(project.repoOwner, project.repoName, fix.prNumber, ["incident-fix-unverified"])
       .catch(() => {});
-    await removeFixActions(fix.incidentId, [fix.id]);
     await logActivity(fix.incidentId, "fix.not_reproduced", invalidated.summary);
   }
   return true;

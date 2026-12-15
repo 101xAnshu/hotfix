@@ -524,6 +524,34 @@ describe("reproduction: matching the production error", () => {
         "Cannot read properties of null (reading 'name')",
       ),
     ).toBe(true);
+
+    // Embedded `name:` between lines of a multiline error message inside `error: |-` must not split
+    // multiline matching of the identical production error.
+    const multilineEmbeddedTapName = [
+      "not ok 1 - checkout",
+      "  ---",
+      "  error: |-",
+      "    Checkout cannot continue",
+      "    name: 'TypeError'",
+      "      Invalid order quantity",
+      "  code: 'ERR_TEST_FAILURE'",
+      "  name: 'RangeError'",
+      "  ...",
+    ].join("\n");
+    expect(
+      matchesProductionError(
+        multilineEmbeddedTapName,
+        "RangeError",
+        "Checkout cannot continue\nname: 'TypeError'\n  Invalid order quantity",
+      ),
+    ).toBe(true);
+    expect(
+      matchesProductionError(
+        multilineEmbeddedTapName,
+        "TypeError",
+        "Checkout cannot continue\nname: 'TypeError'\n  Invalid order quantity",
+      ),
+    ).toBe(false);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt or across failures", () => {

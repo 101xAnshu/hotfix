@@ -245,7 +245,13 @@ async function finish(
   }
   if (state === "failed") {
     await logActivity(incidentId, "ci.failed", `CI failed on ${pr}: needs a human`);
-    await enqueue("notify", { incidentId, fixId: fix.id, kind: "handoff", reason: "ci_failed" });
+    await enqueue("notify", {
+      incidentId,
+      fixId: fix.id,
+      kind: "handoff",
+      reason: "ci_failed",
+      headSha: fix.headSha ?? undefined,
+    });
     return;
   }
   await logActivity(
@@ -257,12 +263,24 @@ async function finish(
         ? `CI status unknown on ${pr}: ${summary}`
         : `${pr} is untested: ${summary}`,
   );
-  await enqueue("notify", { incidentId, fixId: fix.id, kind: "pr_opened" });
+  await enqueue("notify", {
+    incidentId,
+    fixId: fix.id,
+    kind: "pr_opened",
+    headSha: fix.headSha ?? undefined,
+  });
 }
 
 export async function failCiWatch(fixId: string, headSha: string | undefined, error: unknown) {
   const fix = await loadFix(fixId);
   if (!fix || (headSha && fix.headSha !== headSha)) return;
+  try {
+    const gh = await githubForProject(fix.incident.project);
+    if (!(await ensureCurrentPrHead(fix, gh))) return;
+  } catch {
+    // GitHub itself may still be unreachable when all CI watch retries are exhausted;
+    // fall through to record CI as unknown on the current head rather than failing silently.
+  }
   await finish(
     fix,
     null,

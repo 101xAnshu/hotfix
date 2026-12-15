@@ -478,7 +478,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     });
     expect(await stageOf(incidentId)).toBe("pr_open");
     expect(await jobs()).toEqual([
-      { type: "notify", payload: { incidentId, fixId: id, kind: "pr_opened" } },
+      { type: "notify", payload: { incidentId, fixId: id, kind: "pr_opened", headSha: "A" } },
     ]);
   });
 
@@ -763,7 +763,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     await ci.watchCi(id, "A");
     expect(await jobs()).toContainEqual({
       type: "notify",
-      payload: { incidentId, fixId: id, kind: "pr_opened" },
+      payload: { incidentId, fixId: id, kind: "pr_opened", headSha: "A" },
     });
   });
 
@@ -866,7 +866,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await stageOf(incidentId)).toBe("needs_human");
     expect(await jobs()).toContainEqual({
       type: "notify",
-      payload: { incidentId, fixId: id, kind: "handoff", reason: "ci_failed" },
+      payload: { incidentId, fixId: id, kind: "handoff", reason: "ci_failed", headSha: "A" },
     });
   });
 
@@ -1419,5 +1419,86 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await jobs()).toEqual([
       { type: "watch_ci", payload: { fixId: id, headSha: "ext8888" } },
     ]);
+  });
+
+  test("failCiWatch validates the live PR head before marking CI unknown", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.pr.headSha = "ext5555";
+
+    await ci.failCiWatch(id, "aaa1111", new Error("listChecks 500"));
+    expect(await current(id)).toMatchObject({
+      headSha: "ext5555",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ext5555" } },
+    ]);
+  });
+
+  test("external push on an already-unverified failed PR resets incident stage and refreshes PR body", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: "aaa1111",
+      ciStatus: "failed",
+      reproduction: {
+        status: "error",
+        summary: "No test command configured",
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "aaa1111",
+        before: null,
+        after: null,
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "needs_human" } });
+    gh.pr.headSha = "ext6666";
+
+    await prSync.syncOpenPullRequests();
+    expect(await current(id)).toMatchObject({
+      headSha: "ext6666",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(await stageOf(incidentId)).toBe("pr_open");
+    expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ext6666" } },
+    ]);
+  });
+
+  test("delayed CI notifications for a superseded head are skipped before delivery", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "bbb2222",
+      ciSha: "bbb2222",
+      ciStatus: "passed",
+    });
+    const inc = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    const { encryptJson } = await import("../../src/lib/crypto");
+    await prisma.notificationChannel.create({
+      data: {
+        workspaceId: inc.workspaceId,
+        type: "webhook",
+        name: "hook",
+        enabled: true,
+        callbackSecret: "secret",
+        configEnc: encryptJson({ url: "http://127.0.0.1:1/unreachable" }),
+      },
+    });
+    const { notifyIncident } = await import(
+      "../../src/modules/notifications/notifications.service"
+    );
+    // If delivery were attempted against the unreachable URL it would enqueue a retry or record a notification.
+    await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "aaa1111" });
+    await notifyIncident(incidentId, "pr_opened", id, { headSha: "aaa1111" });
+    expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+    expect(await jobs()).toEqual([]);
   });
 });
