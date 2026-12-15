@@ -335,16 +335,23 @@ export function Fixes() {
           the default branch when it doesn't know.
         </li>
         <li>
-          Adds the model's regression test and runs it with your own test command, 3 times. It must
-          fail every time, with the production error: the same error type and the same message, or
-          the same HTTP status production returned.
+          Adds the model's regression test and runs it with your own test command. It must fail with
+          the production error: the same error type and the same message, or the same HTTP status
+          production returned.
         </li>
-        <li>Applies the patch and runs the test 3 more times. It must pass every time.</li>
+        <li>
+          When your default branch has moved on since that commit, runs the same test there without
+          the patch. It must fail with the production error there too, or the bug is already fixed
+          (or broken differently) and the patch gets no credit.
+        </li>
+        <li>Applies the patch on the default branch and runs the test again. It must pass.</li>
       </ol>
       <p>
         Only then is the fix <strong>verified</strong>. Without a sandbox, or when the test can't
         reproduce the failure, the fix is labeled <em>Incident fix unverified</em> and no PR opens
-        on its own. You can still read it and click <strong>Open PR anyway</strong>.
+        on its own. You can still read it and click <strong>Open PR anyway</strong>. If the default
+        branch moves again before the PR opens, the proof no longer covers the code being merged, so
+        the PR is labeled unverified too.
       </p>
 
       <H2 id="the-pull-request">The pull request</H2>

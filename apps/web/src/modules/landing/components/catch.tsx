@@ -109,7 +109,7 @@ const EVENTS: Event[] = [
           Telegram
         </Chip>
       </>,
-      <Word key="after">after it reproduced 3/3 and CI passed</Word>,
+      <Word key="after">after it reproduced and CI passed</Word>,
     ],
   },
 ];

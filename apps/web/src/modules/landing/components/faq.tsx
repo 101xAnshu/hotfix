@@ -14,7 +14,7 @@ const FAQS = [
   },
   {
     q: "What if it can't prove the fix?",
-    a: `It opens no PR. The regression test has to fail 3/3 on the commit production ran with the production error, then pass 3/3 with the patch, in ${HOSTED ? "your E2B sandbox" : "E2B or a local Docker sandbox"}. If it can't, you get one message: what broke, what it checked, why it stopped and what to check next.`,
+    a: `It opens no PR. The regression test has to fail on the commit production ran with the production error, then pass with the patch, in ${HOSTED ? "your E2B sandbox" : "E2B or a local Docker sandbox"}. If it can't, you get one message: what broke, what it checked, why it stopped and what to check next.`,
   },
   {
     q: "What if CI fails?",

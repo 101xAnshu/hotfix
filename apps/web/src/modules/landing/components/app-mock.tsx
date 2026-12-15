@@ -56,7 +56,7 @@ export function IncidentPageMock({ className }: { className?: string }) {
   return (
     <div
       role="img"
-      aria-label={`The Hotfix incident page for ${STORY.id}, "${STORY.title}": recovered, fixed by PR #${STORY.pr}, with the regression test failing 3 of 3 on the production commit and passing 3 of 3 with the fix`}
+      aria-label={`The Hotfix incident page for ${STORY.id}, "${STORY.title}": recovered, fixed by PR #${STORY.pr}, with the regression test failing on the production commit and passing with the fix`}
       className={cn(
         "pointer-events-none overflow-hidden rounded-xl bg-[#0f0f10] text-left select-none",
         className,

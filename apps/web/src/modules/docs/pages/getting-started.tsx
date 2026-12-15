@@ -62,7 +62,7 @@ export function Introduction() {
             <td>Fix</td>
             <td>
               A small patch plus a regression test. It's verified when the test fails on the commit
-              production ran and passes with the patch, 3 times out of 3.
+              production ran and passes with the patch.
             </td>
           </tr>
           <tr>

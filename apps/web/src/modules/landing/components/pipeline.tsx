@@ -20,7 +20,7 @@ const DETAIL: Record<(typeof STEPS)[number]["key"], string> = {
   caught: `${STORY.events} errors`,
   grouped: "1 incident",
   diagnosed: "logic · 97%",
-  reproduced: "fails 3/3",
+  reproduced: "fails, then passes",
   pr: `#${STORY.pr} · CI passed`,
   merged: "from Telegram",
   recovered: `${STORY.watchMin} min clean`,

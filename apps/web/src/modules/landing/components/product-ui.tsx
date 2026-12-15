@@ -115,10 +115,10 @@ export function VerificationPanel({ className }: { className?: string }) {
         <VerifyRow
           label="Before the fix"
           hint={STORY.prodSha}
-          value="3/3 failed"
+          value="failed"
           note="production error"
         />
-        <VerifyRow label="With the fix" value="3/3 passed" />
+        <VerifyRow label="With the fix" value="passed" />
         <VerifyRow label="CI" value="passed" note={STORY.checks} />
       </div>
     </div>

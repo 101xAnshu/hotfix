@@ -38,7 +38,7 @@ export const STEPS = [
     key: "reproduced",
     label: "Reproduced",
     at: "03:16:02",
-    line: `Fails 3/3 on ${STORY.prodSha}.`,
+    line: `Fails on ${STORY.prodSha}, passes patched.`,
   },
   { key: "pr", label: "PR & CI", at: "03:24:51", line: `PR #${STORY.pr}, CI passed.` },
   { key: "merged", label: "Merged", at: "06:41:15", line: "From Telegram, 3h 16m later." },

@@ -93,8 +93,7 @@ function demoReproduction(s: Scenario) {
   const fix = s.fix!;
   const revision = s.analysis?.suspectCommit ?? "4be91c0d2a7e";
   const errorLine = s.stack.split("\n")[0]!;
-  const runs = (exitCode: number, matched: boolean) =>
-    Array.from({ length: 3 }, () => ({ exitCode, matched }));
+  const runs = (exitCode: number, matched: boolean) => [{ exitCode, matched }];
   const before = {
     status: "failed",
     runs: runs(1, fix.reproduced),
@@ -105,10 +104,11 @@ function demoReproduction(s: Scenario) {
   return {
     status: fix.reproduced ? "reproduced" : "different_failure",
     summary: fix.reproduced
-      ? `Reproduced: the regression test failed 3/3 times on ${revision.slice(0, 7)} with the production error, and passed 3/3 times with the patch`
+      ? `Reproduced: the regression test failed on ${revision.slice(0, 7)} with the production error, and passed with the patch`
       : `Original failure not reproduced: the test failed, but not with the production error on ${revision.slice(0, 7)}`,
     revision,
     revisionSource: s.analysis?.suspectCommit ? "release" : "default_branch",
+    baseRevision: revision,
     testPath: fix.test.path,
     runner: "Docker",
     before,

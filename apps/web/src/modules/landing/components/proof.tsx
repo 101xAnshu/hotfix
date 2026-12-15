@@ -5,8 +5,8 @@ import { STORY } from "../story";
 import { Spinner, Swap, usePlay } from "./motion";
 import { BentoCard, Container, SectionHead, Status, Window } from "./ui";
 
-/* One run of the regression test: three runs, each spinning then finishing, then the verdict. */
-const RUN = [500, 650, 300, 550, 300, 550] as const;
+/* One run of the regression test: queued, running, then the verdict. */
+const RUN = [450, 1100] as const;
 const DONE = RUN.length; // the verdict
 
 type Side = {
@@ -23,24 +23,24 @@ const SIDES: Side[] = [
     verdict: "Failing",
     target: STORY.prodSha,
     title: "Fails on production's commit",
-    body: "The regression test runs three times on the commit production ran. It has to fail every time, with the error production saw.",
+    body: "The regression test runs on the commit production ran. It has to fail with the error production saw, not just any error.",
   },
   {
     tone: "mint",
     verdict: "Passing",
     target: `hotfix/${STORY.id.toLowerCase()}`,
     title: "Passes with the patch",
-    body: "The same test passes 3/3 with the patch. Hotfix opens a PR, then waits for your CI before asking you to merge.",
+    body: "The same test passes with the patch. Hotfix opens a PR, then waits for your CI before asking you to merge.",
   },
 ];
 
 /**
- * Where one side's run is: 0 started, then each run spins and finishes, DONE the verdict.
+ * Where one side's run is: 0 queued, 1 running, DONE the verdict.
  * Every stage reads as a real state of the runner, so the card makes sense whenever it is seen.
  */
 function RunWindow({ side, at }: { side: Side; at: number }) {
   const red = side.tone === "red";
-  const finished = Math.min(3, Math.floor(at / 2));
+  const state = at === 0 ? "queued" : at < DONE ? "running" : "done";
   return (
     <Window
       title={STORY.testFile.split("/").pop()}
@@ -77,69 +77,52 @@ function RunWindow({ side, at }: { side: Side; at: number }) {
           </div>
         )}
         <p className="whitespace-nowrap text-[#e4e4e4]">
-          <span className="text-[var(--l-faint)]">$ </span>bun test --runs 3 @{side.target}
+          <span className="text-[var(--l-faint)]">$ </span>bun test {STORY.testFile}
         </p>
-        <div className="mt-2 flex flex-col gap-1">
-          {[1, 2, 3].map((n) => {
-            const start = n * 2 - 1; // 1, 3, 5: running; 2, 4, 6: finished
-            const state = at === start ? "running" : at > start ? "done" : "queued";
-            return (
-              <p key={n} className="flex items-center gap-3 whitespace-nowrap">
-                <span className="text-[var(--l-faint)]">run {n}/3</span>
-                <Swap
-                  value={state}
-                  className="w-3 justify-items-center"
-                  items={{
-                    queued: (
-                      <span className="mt-[6px] block size-2.5 rounded-full border border-dashed border-white/25" />
-                    ),
-                    running: <Spinner className="mt-[5px]" />,
-                    done: red ? (
-                      <span className="text-[#ff6b6e]">✗</span>
-                    ) : (
-                      <span className="text-[#3eeba3]">✓</span>
-                    ),
-                  }}
-                />
-                <Swap
-                  value={state}
-                  items={{
-                    queued: <span className="text-[#6b6b6b]">queued</span>,
-                    running: <span className="text-[#a1a1aa]">running</span>,
-                    done: red ? (
-                      <span className="flex gap-3">
-                        <span className="text-[#d4d4d4]">TypeError</span>
-                        <span className="text-[#a1a1aa]">at calcTotal (cart.ts:18)</span>
-                      </span>
-                    ) : (
-                      <span className="flex gap-3">
-                        <span className="text-[#d4d4d4]">empty cart totals to zero</span>
-                        <span className="text-[#a1a1aa]">{[4, 3, 3][n - 1]}ms</span>
-                      </span>
-                    ),
-                  }}
-                />
-              </p>
-            );
-          })}
-        </div>
+        <p className="mt-2 flex items-center gap-3 whitespace-nowrap">
+          <span className="text-[var(--l-faint)]">@{side.target}</span>
+          <Swap
+            value={state}
+            className="w-3 justify-items-center"
+            items={{
+              queued: (
+                <span className="mt-[6px] block size-2.5 rounded-full border border-dashed border-white/25" />
+              ),
+              running: <Spinner className="mt-[5px]" />,
+              done: red ? (
+                <span className="text-[#ff6b6e]">✗</span>
+              ) : (
+                <span className="text-[#3eeba3]">✓</span>
+              ),
+            }}
+          />
+          <Swap
+            value={state}
+            items={{
+              queued: <span className="text-[#6b6b6b]">queued</span>,
+              running: <span className="text-[#a1a1aa]">running</span>,
+              done: red ? (
+                <span className="flex gap-3">
+                  <span className="text-[#d4d4d4]">TypeError</span>
+                  <span className="text-[#a1a1aa]">at calcTotal (cart.ts:18)</span>
+                </span>
+              ) : (
+                <span className="flex gap-3">
+                  <span className="text-[#d4d4d4]">empty cart totals to zero</span>
+                  <span className="text-[#a1a1aa]">4ms</span>
+                </span>
+              ),
+            }}
+          />
+        </p>
         <Swap
-          value={at < DONE ? String(finished) : "verdict"}
+          value={state === "done" ? "verdict" : "pending"}
           className="mt-3 whitespace-nowrap"
           items={{
-            ...Object.fromEntries(
-              [0, 1, 2].map((f) => [
-                String(f),
-                <span key={f} className="text-[#969696]">
-                  {f}/3 runs finished
-                </span>,
-              ]),
-            ),
+            pending: <span className="text-[#969696]">waiting for the result</span>,
             verdict: (
               <span className={red ? "text-[#ff8f91]" : "text-[#5ff0b4]"}>
-                {red
-                  ? "3/3 failed · production error matched"
-                  : "3/3 passed · same regression test"}
+                {red ? "failed · production error matched" : "passed · same regression test"}
               </span>
             ),
           }}
@@ -158,7 +141,6 @@ function RunWindow({ side, at }: { side: Side; at: number }) {
     </Window>
   );
 }
-
 function RunCard({ side, label }: { side: Side; label: string }) {
   const [at, play, stop] = usePlay(RUN);
   return (
@@ -196,8 +178,8 @@ export function Proof() {
               side={s}
               label={
                 i === 0
-                  ? `The regression test fails 3 of 3 runs on ${STORY.prodSha} with the TypeError production saw.`
-                  : `With the patch, the same test passes 3 of 3 runs on PR #${STORY.pr}.`
+                  ? `The regression test fails on ${STORY.prodSha} with the TypeError production saw.`
+                  : `With the patch, the same test passes on PR #${STORY.pr}.`
               }
             />
           ))}

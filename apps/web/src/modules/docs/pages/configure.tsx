@@ -245,7 +245,7 @@ export function Notifications() {
   "sections": [
     { "label": "Root cause", "text": "calcTotal() calls reduce() with no initial value" }
   ],
-  "footer": "Verified: failed 3/3 before, passed 3/3 after · CI passed",
+  "footer": "Verified: failed before, passed after · CI passed",
   "diff": "--- a/src/lib/cart.ts\\n+++ b/src/lib/cart.ts\\n...",
   "links": {
     "incident": "https://hotfix.example.com/incidents/...",
