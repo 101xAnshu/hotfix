@@ -1,6 +1,11 @@
 "use client";
 
-import type { FixDTO, ReproductionRun } from "@hotfix/shared";
+import {
+  type FixDTO,
+  isVerifiedReproduction,
+  type ReproductionRun,
+  sameRevision,
+} from "@hotfix/shared";
 import { CaretRightIcon } from "@phosphor-icons/react";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -11,14 +16,35 @@ function runResult(run: ReproductionRun | null, expect: "fail" | "pass") {
   const n = run.runs.length;
   const failed = run.runs.filter((r) => r.exitCode !== 0).length;
   const matched = run.runs.filter((r) => r.matched).length;
-  if (expect === "fail")
-    return matched === n
-      ? { text: `${failed}/${n} failed · production error`, tone: "plain" as const }
-      : {
-          text: failed ? `${failed}/${n} failed · different error` : `${n - failed}/${n} passed`,
-          tone: "plain" as const,
-          flag: true,
-        };
+  if (n === 1) {
+    if (expect === "pass")
+      return failed
+        ? { text: "failed", tone: "amber" as const }
+        : { text: "passed", tone: "plain" as const };
+    if (matched) return { text: "failed · production error", tone: "plain" as const };
+    return failed
+      ? { text: "failed · different error", tone: "plain" as const, flag: true }
+      : { text: "passed", tone: "plain" as const, flag: true };
+  }
+  // Rows stored when the test ran several times per revision.
+  if (expect === "fail") {
+    if (matched === n)
+      return { text: `${failed}/${n} failed · production error`, tone: "plain" as const };
+    if (matched > 0)
+      return {
+        text:
+          matched === failed
+            ? `${failed}/${n} failed · production error`
+            : `${failed}/${n} failed · ${matched}/${n} production error`,
+        tone: "plain" as const,
+        flag: true,
+      };
+    return {
+      text: failed ? `${failed}/${n} failed · different error` : `${n - failed}/${n} passed`,
+      tone: "plain" as const,
+      flag: true,
+    };
+  }
   return failed === 0
     ? { text: `${n}/${n} passed`, tone: "plain" as const }
     : { text: `${n - failed}/${n} passed`, tone: "amber" as const };
@@ -117,7 +143,7 @@ export function VerificationPanel({ fix }: { fix: FixDTO }) {
   const r = fix.reproduction;
   const ci = fix.prNumber ? ciResult(fix) : null;
   if (!r && !fix.testPath && !ci) return null;
-  const verified = r?.status === "reproduced";
+  const verified = isVerifiedReproduction(r);
 
   return (
     <div
@@ -147,7 +173,23 @@ export function VerificationPanel({ fix }: { fix: FixDTO }) {
             result={runResult(r.before, "fail")}
           />
         )}
-        {r?.before && <Row label="With the fix" result={runResult(r.after, "pass")} />}
+        {r?.control && (
+          <Row
+            label="On base branch"
+            hint={r.baseRevision?.slice(0, 7)}
+            result={runResult(r.control, "fail")}
+          />
+        )}
+        {r?.before && (
+          <Row
+            label="With the fix"
+            hint={(
+              r.afterRevision ??
+              (r.baseRevision && !sameRevision(r.baseRevision, r.revision) ? r.baseRevision : null)
+            )?.slice(0, 7)}
+            result={runResult(r.after, "pass")}
+          />
+        )}
         {ci && <Row label="CI" result={ci} />}
       </div>
       {fix.ciStatus &&
@@ -157,6 +199,13 @@ export function VerificationPanel({ fix }: { fix: FixDTO }) {
             <pre className={pre}>{fix.ciSummary}</pre>
           </div>
         )}
+      {!verified && r && (r.status === "reproduced" || r.summary) && (
+        <p className="t-12 border-t border-white/[0.06] px-4 py-2.5 text-warning">
+          {r.status === "reproduced"
+            ? "Original failure not reproduced on the base branch"
+            : r.summary}
+        </p>
+      )}
       {r?.revisionSource === "default_branch" && (
         <p className="t-12 border-t border-white/[0.06] px-4 py-2.5 text-muted-foreground">
           The events carry no release SHA, so the test ran on the default branch head.
@@ -173,13 +222,19 @@ export function VerificationPanel({ fix }: { fix: FixDTO }) {
           <pre className={pre}>{fix.testContent}</pre>
         </Disclosure>
       )}
-      {(r?.before?.output || r?.after?.output) && (
+      {(r?.before?.output || r?.control?.output || r?.after?.output) && (
         <Disclosure label="Test output">
           <div className="space-y-2">
             {r?.before?.output && (
               <>
                 <p className="t-12 text-faint">Before the fix</p>
                 <pre className={pre}>{r.before.output}</pre>
+              </>
+            )}
+            {r?.control?.output && (
+              <>
+                <p className="t-12 text-faint">On base branch</p>
+                <pre className={pre}>{r.control.output}</pre>
               </>
             )}
             {r?.after?.output && (

@@ -1,6 +1,6 @@
 "use client";
 
-import type { IncidentDetailDTO } from "@hotfix/shared";
+import { type IncidentDetailDTO, isVerifiedReproduction } from "@hotfix/shared";
 import {
   ArrowSquareOutIcon,
   GitMergeIcon,
@@ -37,7 +37,7 @@ import { VerificationPanel } from "./verification-panel";
 type Fix = NonNullable<IncidentDetailDTO["fix"]>;
 
 function fixFacts(incident: IncidentDetailDTO, fix: Fix) {
-  const unverified = fix.reproduction !== null && fix.reproduction.status !== "reproduced";
+  const unverified = fix.reproduction !== null && !isVerifiedReproduction(fix.reproduction);
   const ciPassed = fix.ciStatus === "passed";
   // With "Require passing CI before merge" off, a PR without CI results can still be merged.
   const canMerge =

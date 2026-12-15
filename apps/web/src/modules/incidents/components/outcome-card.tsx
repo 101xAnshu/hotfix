@@ -1,7 +1,6 @@
 "use client";
 
-import type { IncidentDetailDTO } from "@hotfix/shared";
-import { plainDashes } from "@hotfix/shared";
+import { type IncidentDetailDTO, isVerifiedReproduction, plainDashes } from "@hotfix/shared";
 import { Button } from "@/components/ui/button";
 import { timeAgo } from "@/lib/format";
 import { openIssue } from "@/lib/report-issue";
@@ -26,7 +25,7 @@ const short = (sha: string | null | undefined) => (sha ? sha.slice(0, 7) : "");
 export function outcomeOf(i: IncidentDetailDTO): { tone: Tone; title: string; detail: string } {
   const fix = i.fix && i.fix.status !== "dismissed" ? i.fix : null;
   const r = fix?.reproduction ?? null;
-  const verified = r?.status === "reproduced";
+  const verified = isVerifiedReproduction(r);
   const pr = fix?.prNumber ? `PR #${fix.prNumber}` : "the PR";
 
   if (i.status === "ignored")
@@ -158,7 +157,7 @@ function unverifiedPatch(i: IncidentDetailDTO) {
   const fix = i.fix;
   return (
     !!fix?.reproduction &&
-    fix.reproduction.status !== "reproduced" &&
+    !isVerifiedReproduction(fix.reproduction) &&
     (fix.status === "ready" || fix.status === "failed")
   );
 }

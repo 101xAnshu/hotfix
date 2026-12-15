@@ -1,7 +1,6 @@
 "use client";
 
-import type { IncidentDetailDTO } from "@hotfix/shared";
-import { plainDashes } from "@hotfix/shared";
+import { type IncidentDetailDTO, isVerifiedReproduction, plainDashes } from "@hotfix/shared";
 import { ArrowClockwiseIcon, GitCommitIcon, WarningIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { SectionHeading } from "@/components/app/primitives";
@@ -35,7 +34,7 @@ export function RootCauseCard({ incident }: { incident: IncidentDetailDTO }) {
       <SectionHeading
         quiet
         title={
-          incident.fix?.reproduction && incident.fix.reproduction.status !== "reproduced"
+          incident.fix?.reproduction && !isVerifiedReproduction(incident.fix.reproduction)
             ? "Likely cause"
             : "Root cause"
         }

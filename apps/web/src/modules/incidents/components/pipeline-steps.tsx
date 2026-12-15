@@ -1,4 +1,4 @@
-import type { IncidentDetailDTO } from "@hotfix/shared";
+import { type IncidentDetailDTO, isVerifiedReproduction } from "@hotfix/shared";
 import { CheckIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +13,7 @@ function progress(incident: IncidentDetailDTO): {
   const { stage, analysis, fix } = incident;
   let reached = -1;
   if (analysis?.status === "completed") reached = 0;
-  if (fix?.reproduction?.status === "reproduced") reached = 1;
+  if (isVerifiedReproduction(fix?.reproduction)) reached = 1;
   // "none" = the repo has no CI; the stage counts as passed (the fix says "untested").
   if (
     fix?.prNumber &&
@@ -69,13 +69,13 @@ export function PipelineSteps({
   const waitingOn =
     fix?.status === "pr_open" && fix.ciStatus === "passed"
       ? 3
-      : (fix?.status === "ready" || fix?.status === "failed") && repro?.status === "reproduced"
+      : (fix?.status === "ready" || fix?.status === "failed") && isVerifiedReproduction(repro)
         ? 2
         : null;
 
   const stateOf = (label: (typeof STEPS)[number], i: number): State => {
     if (manual && i >= 1) return "na";
-    if (label === "Reproduced" && repro && repro.status !== "reproduced") return "blocked";
+    if (label === "Reproduced" && repro && !isVerifiedReproduction(repro)) return "blocked";
     if (
       label === "PR & CI" &&
       fix?.status === "pr_open" &&

@@ -113,12 +113,25 @@ const DOT: Record<Dot, string> = {
 export function incidentState(i: {
   status: IncidentStatus;
   stage: IncidentStage;
-  fix?: { status: string; reproduction: { status: string } | null } | null;
+  fix?: {
+    status: string;
+    reproduction: {
+      status: string;
+      control?: { status: string; runs: { matched: boolean }[] } | null;
+    } | null;
+  } | null;
 }): { label: string; dot: Dot; live?: boolean } {
+  const fix = i.fix;
+  const r = fix?.reproduction;
   const unverified =
-    !!i.fix?.reproduction &&
-    i.fix.reproduction.status !== "reproduced" &&
-    (i.fix.status === "ready" || i.fix.status === "failed" || i.fix.status === "pr_open");
+    !!fix &&
+    !!r &&
+    (r.status !== "reproduced" ||
+      (!!r.control &&
+        (r.control.status !== "failed" ||
+          r.control.runs.length === 0 ||
+          !r.control.runs.every((run) => run.matched)))) &&
+    (fix.status === "ready" || fix.status === "failed" || fix.status === "pr_open");
   if (i.status === "ignored") return { label: "Ignored", dot: "grey" };
   if (i.stage === "recovered") return { label: "Recovered", dot: "green" };
   if (i.status === "resolved") return { label: "Resolved", dot: "green" };
