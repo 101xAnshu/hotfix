@@ -147,3 +147,25 @@ test("historical records marked reproduced with a mismatched control show as not
   expect(out).toContain("On base branchfailed · different error");
   expect(out).toContain("Original failure not reproduced on the base branch");
 });
+
+test("stale-base error and legacy partial-pass after runs render as not verified", () => {
+  const stale = "Verification is stale: main moved from abc1234 to def5678 after the sandbox run";
+  const staleOut = text(render({ status: "error", summary: stale }));
+  expect(staleOut).toContain("Not verified");
+  expect(staleOut).toContain(stale);
+
+  const partialAfter = text(
+    render({
+      status: "fix_failed",
+      summary: "The patch didn't fix it",
+      baseRevision: undefined,
+      after: run("failed", [
+        [0, false],
+        [1, true],
+        [1, true],
+      ]),
+    }),
+  );
+  expect(partialAfter).toContain("Not verified");
+  expect(partialAfter).toContain("1/3 passed");
+});

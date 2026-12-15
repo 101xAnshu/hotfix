@@ -26,6 +26,8 @@ function github() {
     getBranchSha: mock(async () => "head000"),
     getFile: mock(async () => "const x = a.line1;"),
     downloadTarball: mock(async () => new ArrayBuffer(8)),
+    updatePullRequestBody: mock(async (_o: string, _r: string, _n: number, _body: string) => {}),
+    addLabels: mock(async (_o: string, _r: string, _n: number, _labels: string[]) => {}),
   };
 }
 
@@ -424,6 +426,145 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
         summary: "Original failure not reproduced (no sandbox configured)",
       });
       expect((await jobs()).map((j) => j.type)).toEqual(["notify"]);
+    });
+
+    test("control fails with a different error on the base branch: no PR, handoff sent", async () => {
+      let calls = 0;
+      sandbox.setSandboxRunnerFactory(async () => ({
+        name: "Fake",
+        run: async (input: { testRuns?: number }) => {
+          calls++;
+          const out = calls === 1 ? `TypeError: ${PROD_ERROR}` : "SyntaxError: Unexpected token";
+          return {
+            status: "failed" as const,
+            durationMs: 1,
+            steps: Array.from({ length: input.testRuns ?? 1 }, () => ({
+              name: "test" as const,
+              command: "vitest",
+              exitCode: 1,
+              output: out,
+              ms: 1,
+            })),
+          };
+        },
+      }));
+      const f = await readyFix(true);
+      await run("reproduce_fix", { fixId: f.id });
+      expect(calls).toBe(2);
+      expect((await fixOf(f.id)).reproduction).toMatchObject({
+        status: "different_failure",
+        revision: "abc1234",
+        baseRevision: "head000",
+        after: null,
+      });
+      expect(await incidentOf(f.incidentId)).toMatchObject({ stage: "fix_ready" });
+      expect(await jobs()).toEqual([
+        {
+          type: "notify",
+          payload: {
+            incidentId: f.incidentId,
+            kind: "handoff",
+            fixId: f.id,
+            reason: "not_reproduced",
+          },
+        },
+      ]);
+    });
+
+    test("recheckAfterRepair runs once, records afterRevision, and refreshes the PR body", async () => {
+      const { recheckAfterRepair } = await import("../../src/modules/sandbox/reproduce");
+      let runsRequested = 0;
+      let shouldPass = true;
+      sandbox.setSandboxRunnerFactory(async () => ({
+        name: "Fake",
+        run: async (input: { testRuns?: number }) => {
+          runsRequested = input.testRuns ?? 0;
+          return {
+            status: shouldPass ? ("passed" as const) : ("failed" as const),
+            durationMs: 1,
+            steps: [
+              {
+                name: "test" as const,
+                command: "vitest",
+                exitCode: shouldPass ? 0 : 1,
+                output: shouldPass ? "1 passed" : `TypeError: ${PROD_ERROR}`,
+                ms: 1,
+              },
+            ],
+          };
+        },
+      }));
+
+      const p = await prisma.project.update({
+        where: { id: (await project()).id },
+        data: { checkInstall: "npm ci", checkTest: "vitest run {files}" },
+      });
+      const row = await incident(p, {
+        errorType: "TypeError",
+        message: PROD_ERROR,
+        stage: "pr_open",
+      });
+      const initialProof = {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "abc1234",
+        revisionSource: "release",
+        baseRevision: "head000",
+        testPath: "src/checkout.legacy.test.ts",
+        runner: "Fake",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+        control: null,
+        at: new Date().toISOString(),
+      };
+      const f = await fix(
+        {
+          status: "pr_open",
+          prNumber: 42,
+          headSha: "repair111",
+          ciStatus: "passed",
+          testPath: "src/checkout.legacy.test.ts",
+          testContent: "test()",
+          reproduction: initialProof,
+        },
+        row.id,
+      );
+
+      // Passing repair recheck records afterRevision and refreshes the PR body.
+      await recheckAfterRepair(f.id, "repair111");
+      expect(runsRequested).toBe(1);
+      expect((await fixOf(f.id)).reproduction).toMatchObject({
+        status: "reproduced",
+        afterRevision: "repair111",
+      });
+      expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+      const passedBody = gh.updatePullRequestBody.mock.calls[0]![3];
+      expect(passedBody).toContain("Same test on `repair1`, with the fix | ✅ Passed");
+      expect(passedBody).not.toContain("Incident fix unverified");
+      expect(gh.addLabels).not.toHaveBeenCalled();
+
+      // Failing repair recheck downgrades proof, labels PR unverified, and refreshes body.
+      shouldPass = false;
+      await prisma.fix.update({ where: { id: f.id }, data: { headSha: "repair222" } });
+      await recheckAfterRepair(f.id, "repair222");
+      expect((await fixOf(f.id)).reproduction).toMatchObject({
+        status: "fix_failed",
+        afterRevision: "repair222",
+      });
+      expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 42, ["incident-fix-unverified"]);
+      expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(2);
+      const failedBody = gh.updatePullRequestBody.mock.calls[1]![3];
+      expect(failedBody).toContain("Incident fix unverified");
+      expect(failedBody).toContain("Same test on `repair2`, with the fix | ❌ Failed");
+
+      // A stale recheck for an older headSha does not overwrite the newer head or refresh the PR.
+      shouldPass = true;
+      await recheckAfterRepair(f.id, "repair111");
+      expect((await fixOf(f.id)).reproduction).toMatchObject({
+        status: "fix_failed",
+        afterRevision: "repair222",
+      });
+      expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(2);
     });
   });
 

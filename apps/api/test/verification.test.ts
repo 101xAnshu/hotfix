@@ -101,6 +101,56 @@ describe("reproduction: matching the production error", () => {
     ).toBe(false);
   });
 
+  test("preserves quoted property, field, column, and module identifiers while ignoring dynamic values", () => {
+    const pairs: [string, string, string][] = [
+      [
+        "TypeError",
+        "Cannot set properties of undefined (setting 'total')",
+        "TypeError: Cannot set properties of undefined (setting 'tax')",
+      ],
+      [
+        "AttributeError",
+        "'NoneType' object has no attribute 'user'",
+        "AttributeError: 'NoneType' object has no attribute 'account'",
+      ],
+      ["Error", "Cannot find module './auth'", "Error: Cannot find module './billing'"],
+      [
+        "Error",
+        'column "email" of relation "users" does not exist',
+        'Error: column "phone" of relation "users" does not exist',
+      ],
+      [
+        "PrismaClientKnownRequestError",
+        "Unique constraint failed on the fields: (`email`)",
+        "PrismaClientKnownRequestError: Unique constraint failed on the fields: (`orderId`)",
+      ],
+    ];
+    for (const [type, prod, other] of pairs) {
+      expect(matchesProductionError(`${type}: ${prod}`, type, prod)).toBe(true);
+      expect(matchesProductionError(other, type, prod)).toBe(false);
+    }
+    // Dynamic quoted values outside property/module/field positions still normalize.
+    expect(
+      matchesProductionError(
+        "Error: Missing cart 'cart_99999' for tenant 'tenant_b'",
+        "Error",
+        "Missing cart 'cart_12345' for tenant 'tenant_a'",
+      ),
+    ).toBe(true);
+  });
+
+  test("strips test runner headers echoing the production error without hiding real errors below", () => {
+    for (const prefix of ["FAIL ", "✕ ", "✗ ", "× ", "● ", "(fail) "]) {
+      const header = `${prefix}avoids TypeError: ${TYPE_ERROR}`;
+      expect(
+        matchesProductionError(`${header}\nSyntaxError: Unexpected token`, "TypeError", TYPE_ERROR),
+      ).toBe(false);
+      expect(
+        matchesProductionError(`${header}\nTypeError: ${TYPE_ERROR}`, "TypeError", TYPE_ERROR),
+      ).toBe(true);
+    }
+  });
+
   test("multi-line Prisma errors match on their message lines, not the code excerpt", () => {
     const prod = `
 Invalid \`prisma.order.create()\` invocation in
@@ -541,6 +591,58 @@ describe("runReproduction", () => {
     expect(r.summary).toBe(
       "Reproduced: the regression test failed on aaaaaaa with the production error, and passed with the patch",
     );
+  });
+
+  test("when the control matches on the PR base but the patch still fails, verdict is fix_failed", async () => {
+    const inputs: SandboxRunInput[] = [];
+    const runner = {
+      name: "Fake",
+      run: async (input: SandboxRunInput) => {
+        inputs.push(input);
+        return result(step(1, OUT_TYPE_ERROR));
+      },
+    };
+    const r = await runReproduction(fix("abc1234def"), gh([]), runner);
+    expect(inputs).toHaveLength(3);
+    expect(r).toMatchObject({
+      status: "fix_failed",
+      revision: "abc1234def",
+      baseRevision: "head000",
+    });
+    expect(r.control?.runs).toEqual([{ exitCode: 1, matched: true }]);
+    expect(r.after?.status).toBe("failed");
+    expect(isVerifiedFix(r)).toBe(false);
+  });
+
+  test("a patch that no longer applies cleanly on the PR base stops with an error", async () => {
+    let calls = 0;
+    const runner = {
+      name: "Fake",
+      run: async () => {
+        calls++;
+        return result(step(1, OUT_TYPE_ERROR));
+      },
+    };
+    const r = await runReproduction(
+      fix("abc1234def"),
+      {
+        getBranchSha: async () => "head000",
+        downloadTarball: async () => new ArrayBuffer(8),
+        getFile: async () => "const x = completelyDifferentCode();",
+      } as never,
+      runner,
+    );
+    // Only the before run executed; control and patched runs are skipped when applyEdits fails.
+    expect(calls).toBe(1);
+    expect(r).toMatchObject({
+      status: "error",
+      baseRevision: "head000",
+      control: null,
+      after: { status: "error", runs: [] },
+    });
+    expect(r.after?.error).toContain("the patch no longer applies");
+    expect(r.summary).toContain("Reproduction didn't finish");
+    expect(isVerifiedFix(r)).toBe(false);
   });
 });
 

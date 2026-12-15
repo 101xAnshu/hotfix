@@ -26,6 +26,10 @@ export function outcomeOf(i: IncidentDetailDTO): { tone: Tone; title: string; de
   const fix = i.fix && i.fix.status !== "dismissed" ? i.fix : null;
   const r = fix?.reproduction ?? null;
   const verified = isVerifiedReproduction(r);
+  const unverifiedSummary =
+    r && r.status === "reproduced" && !verified
+      ? "Original failure not reproduced on the base branch"
+      : r?.summary;
   const pr = fix?.prNumber ? `PR #${fix.prNumber}` : "the PR";
 
   if (i.status === "ignored")
@@ -119,7 +123,7 @@ export function outcomeOf(i: IncidentDetailDTO): { tone: Tone; title: string; de
           tone: "amber",
           title: `${pr} is open, but the fix isn't verified`,
           detail: plainDashes(
-            r?.summary ?? "The failure wasn't reproduced. Review the diff closely.",
+            unverifiedSummary ?? "The failure wasn't reproduced. Review the diff closely.",
           ),
         };
   }
@@ -139,7 +143,7 @@ export function outcomeOf(i: IncidentDetailDTO): { tone: Tone; title: string; de
       : {
           tone: "amber",
           title: "Fix not verified, so no PR was opened",
-          detail: `${plainDashes(r.summary)}.${r.after ? "" : " The patch wasn't run."}`,
+          detail: `${plainDashes(unverifiedSummary ?? r.summary)}.${r.after ? "" : " The patch wasn't run."}`,
         };
   }
   if (i.analysis?.status === "completed")
