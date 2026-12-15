@@ -169,6 +169,8 @@ function hasActiveClaim(fix: { actionClaim: string | null; actionClaimAt: Date |
   );
 }
 
+class PrCheckError extends Error {}
+
 /** Re-queue CI polling when a guarded update missed only because a temporary claim was active. */
 async function deferIfClaimed(fix: LoadedFix): Promise<void> {
   if (!fix.headSha) return;
@@ -179,7 +181,32 @@ async function deferIfClaimed(fix: LoadedFix): Promise<void> {
   if (stillPending) await startCiWatch(fix.id, fix.headSha);
 }
 
-async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summary: string) {
+/** Confirms the PR is still open on `fix.headSha`; syncs and returns `false` if it moved or closed. */
+async function ensureCurrentPrHead(fix: LoadedFix, gh: GithubClient): Promise<boolean> {
+  if (!fix.prNumber || !gh.getPullRequest) return true;
+  const { project } = fix.incident;
+  const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
+  if (pr.merged || pr.state !== "open") return false;
+  if (pr.headSha && !sameRevision(fix.headSha, pr.headSha)) {
+    const moved = await syncExternalHeadChange(fix, pr.headSha, gh, {
+      ciStatus: "pending",
+      ...unclaimed(),
+    });
+    if (!moved) await deferIfClaimed(fix);
+    return false;
+  }
+  return true;
+}
+
+async function finish(
+  fix: LoadedFix,
+  gh: GithubClient | null,
+  state: Exclude<CiState, "pending">,
+  summary: string,
+) {
+  // Re-verify the live PR head right before publishing so external pushes during slow checks or
+  // repair diagnosis never produce a stale pass/fail outcome or notification.
+  if (gh && !(await ensureCurrentPrHead(fix, gh))) return;
   const incidentId = fix.incidentId;
   // The result and the stage it implies land together, under the incident lock like every
   // other PR change (fix row first, then incident). The stage follows the newest open PR, so
@@ -238,6 +265,7 @@ export async function failCiWatch(fixId: string, headSha: string | undefined, er
   if (!fix || (headSha && fix.headSha !== headSha)) return;
   await finish(
     fix,
+    null,
     "unknown",
     `Hotfix couldn't read the CI results: ${(error as Error)?.message ?? error}`,
   );
@@ -258,19 +286,7 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
   }
   const { project } = fix.incident;
   const gh = await githubForProject(project);
-  if (fix.prNumber && gh.getPullRequest) {
-    const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
-    if (pr.merged || pr.state !== "open") return;
-    if (pr.headSha && !sameRevision(fix.headSha, pr.headSha)) {
-      const moved = await syncExternalHeadChange(fix, pr.headSha, gh, {
-        ciStatus: "pending",
-        ...unclaimed(),
-      });
-      // Never fall through to finalize the superseded head; if a temporary claim blocked sync, recheck.
-      if (!moved) await deferIfClaimed(fix);
-      return;
-    }
-  }
+  if (!(await ensureCurrentPrHead(fix, gh))) return;
   const elapsed = Date.now() - (fix.ciStartedAt ?? fix.updatedAt).getTime();
 
   let checks: CiCheck[];
@@ -280,6 +296,7 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     if ((err as { status?: number }).status === 403) {
       return finish(
         fix,
+        gh,
         "unknown",
         "Hotfix can't read CI results yet (accept the updated permissions of its GitHub App)",
       );
@@ -305,7 +322,8 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     }
     // No CI: run the project's own checks in a sandbox, if the user set one up.
     const sandbox = await runSandboxChecks(fix, gh);
-    if (!sandbox) return finish(fix, "none", "no CI checks ran on this PR");
+    if (!sandbox) return finish(fix, gh, "none", "no CI checks ran on this PR");
+    if (!(await ensureCurrentPrHead(fix, gh))) return;
     const { summary, failure } = describeSandboxResult(sandbox.result);
     const sandboxWritten = await prisma.fix.updateMany({
       where: pendingHead(fix),
@@ -315,8 +333,8 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
       await deferIfClaimed(fix);
       return;
     }
-    if (sandbox.result.status === "passed") return finish(fix, "passed", summary);
-    if (sandbox.result.status === "error" || !failure) return finish(fix, "unknown", summary);
+    if (sandbox.result.status === "passed") return finish(fix, gh, "passed", summary);
+    if (sandbox.result.status === "error" || !failure) return finish(fix, gh, "unknown", summary);
     return handleFailure(fix, gh, `Sandbox (${sandbox.runner})`, failure);
   }
   if (state === "pending") {
@@ -324,7 +342,7 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
       await startCiWatch(fixId, fix.headSha);
       return;
     }
-    return finish(fix, "failed", "CI didn't finish within 30 minutes");
+    return finish(fix, gh, "failed", "CI didn't finish within 30 minutes");
   }
   if (state === "passed") {
     // Wait for the regression recheck on a repaired head before publishing a merge-ready state.
@@ -333,7 +351,7 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
       return;
     }
     const n = views.length;
-    return finish(fix, "passed", `CI passed (${n} check${n === 1 ? "" : "s"})`);
+    return finish(fix, gh, "passed", `CI passed (${n} check${n === 1 ? "" : "s"})`);
   }
 
   const failures = await describeFailures(gh, project.repoOwner, project.repoName, failed);
@@ -344,6 +362,7 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
 async function handleFailure(fix: LoadedFix, gh: GithubClient, names: string, failures: string) {
   if (fix.ciAttempts < MAX_CI_REPAIRS) {
     const repaired = await repairFromCi(fix, gh, failures).catch((err) => {
+      if (err instanceof PrCheckError) throw err;
       logger.warn("ci repair failed", { fixId: fix.id, err });
       return `the repair attempt errored (${(err as Error).message})`;
     });
@@ -361,10 +380,11 @@ async function handleFailure(fix: LoadedFix, gh: GithubClient, names: string, fa
       return;
     }
     if (repaired === "pr_changed") return;
-    return finish(fix, "failed", `${names} failed; ${repaired}.\n${failures.slice(0, 400)}`);
+    return finish(fix, gh, "failed", `${names} failed; ${repaired}.\n${failures.slice(0, 400)}`);
   }
   return finish(
     fix,
+    gh,
     "failed",
     `${names} failed again after one corrected patch.\n${failures.slice(0, 400)}`,
   );
@@ -397,6 +417,15 @@ async function repairFromCi(
     (events[0]?.frames as never) ?? [],
     incident.route,
   );
+  // Check immediately so a newer branch head is synced before spending tokens or returning early.
+  if (fix.headSha && !sameRevision(fix.headSha, context.baseSha)) {
+    const moved = await syncExternalHeadChange(fix, context.baseSha, gh, {
+      ciStatus: "pending",
+      ...unclaimed(),
+    });
+    if (!moved) await deferIfClaimed(fix);
+    return "pr_changed";
+  }
   const llm = createLlmClient(secrets.llm);
   const messages: ChatTurn[] = [
     {
@@ -422,14 +451,6 @@ async function repairFromCi(
   const current: Record<string, string | null> = {};
   for (const f of context.files) current[f.path] = f.content;
   const patched = applyEdits(current, check.fix.edits);
-  if (fix.headSha && !sameRevision(fix.headSha, context.baseSha)) {
-    const moved = await syncExternalHeadChange(fix, context.baseSha, gh, {
-      ciStatus: "pending",
-      ...unclaimed(),
-    });
-    if (!moved) await deferIfClaimed(fix);
-    return "pr_changed";
-  }
   const claimAt = new Date();
   // Claim the fix before pushing so PR sync / CI pollers don't mistake this commit for an external push.
   const { count: claimed } = await prisma.fix.updateMany({
@@ -452,7 +473,14 @@ async function repairFromCi(
   let externalHead: string | null = null;
   try {
     if (fix.prNumber && gh.getPullRequest) {
-      const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
+      let pr: Awaited<ReturnType<NonNullable<GithubClient["getPullRequest"]>>>;
+      try {
+        pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
+      } catch (lookupErr) {
+        throw new PrCheckError("Could not verify PR head before repair push", {
+          cause: lookupErr,
+        });
+      }
       if (pr.merged || pr.state !== "open") return "pr_changed";
       if (pr.headSha && !sameRevision(context.baseSha, pr.headSha)) {
         externalHead = pr.headSha;
@@ -472,17 +500,21 @@ async function repairFromCi(
         force: false,
       });
     } catch (err) {
-      // A non-fast-forward rejection means an external commit landed after preflight; sync it instead of failing CI.
+      // A non-fast-forward rejection means an external commit landed after preflight; confirm the
+      // live PR head and retry the job if GitHub cannot confirm it rather than failing a stale head.
       if (fix.prNumber && gh.getPullRequest) {
-        const latest = await gh
-          .getPullRequest(project.repoOwner, project.repoName, fix.prNumber)
-          .catch(() => null);
-        if (latest) {
-          if (latest.merged || latest.state !== "open") return "pr_changed";
-          if (latest.headSha && !sameRevision(context.baseSha, latest.headSha)) {
-            externalHead = latest.headSha;
-            return "pr_changed";
-          }
+        let latest: Awaited<ReturnType<NonNullable<GithubClient["getPullRequest"]>>>;
+        try {
+          latest = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
+        } catch (lookupErr) {
+          throw new PrCheckError("Could not verify PR head after repair push failed", {
+            cause: lookupErr,
+          });
+        }
+        if (latest.merged || latest.state !== "open") return "pr_changed";
+        if (latest.headSha && !sameRevision(context.baseSha, latest.headSha)) {
+          externalHead = latest.headSha;
+          return "pr_changed";
         }
       }
       throw err;
@@ -539,10 +571,12 @@ async function repairFromCi(
         where: repairClaim,
         data: { actionClaim: null, actionClaimAt: null },
       });
-    if (externalHead)
-      await syncExternalHeadChange(fix, externalHead, gh, {
+    if (externalHead) {
+      const moved = await syncExternalHeadChange(fix, externalHead, gh, {
         ciStatus: "pending",
         ...unclaimed(),
       });
+      if (!moved) await deferIfClaimed(fix);
+    }
   }
 }

@@ -494,6 +494,36 @@ describe("reproduction: matching the production error", () => {
         "Cannot read properties of null (reading 'name')",
       ),
     ).toBe(false);
+
+    // Embedded `name:`, `---`, `...`, and `actual:` BEFORE a doubly-indented message inside
+    // `error: |-` also keep the outer TAP block's authoritative sibling `name:`.
+    const leadingEmbeddedTapRangeError = [
+      "not ok 1 - cart",
+      "  ---",
+      "  error: |-",
+      "    name: 'TypeError'",
+      "    ---",
+      "    ...",
+      "    actual:",
+      "      TypeError: Cannot read properties of null (reading 'name')",
+      "  code: 'ERR_TEST_FAILURE'",
+      "  name: 'RangeError'",
+      "  ...",
+    ].join("\n");
+    expect(
+      matchesProductionError(
+        leadingEmbeddedTapRangeError,
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        leadingEmbeddedTapRangeError,
+        "RangeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(true);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt or across failures", () => {

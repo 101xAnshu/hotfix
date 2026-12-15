@@ -39,10 +39,11 @@ const NON_ERROR_LINE =
 const FAILURE_BOUNDARY = /^\s*(?:(?:\.\.\.|---)\s*$|test at\s|stack:\s*\|-?$|actual:\s*$)/;
 const EXPLICIT_ERROR_LINE =
   /^\s*(?:actual:\s*|E\s+)?((?:[A-Z]\w*)?(?:Error|Exception))(?:\s+\[[^\]]+\])?\s*:/;
-const TAP_ERROR_FIELD = /^\s*error:\s/;
+const TAP_ERROR_FIELD = /^\s*error:(?:\s|$)/;
 const TAP_ERROR_NAME = /^\s*name:\s*['"]?([A-Za-z_]\w*)['"]?\s*$/;
-const TAP_SIBLING_FIELD =
-  /^\s*(?:duration_ms|type|location|failureType|code|name|operator|expected|actual|stack):(?:\s|$)/;
+const TAP_YAML_START = /^\s+---\s*$/;
+const TAP_YAML_END = /^\s+\.\.\.\s*$/;
+const TAP_ACTUAL_FIELD = /^\s*actual:\s*$/;
 
 type ErrorLine = { text: string; boundary: boolean };
 
@@ -51,36 +52,87 @@ function indentOf(line: string): number {
 }
 
 /**
- * If `idx` lies on or inside a Node TAP YAML `error:` field/block scalar, returns the YAML
- * indentation of that `error:` key so sibling `name:` lines are distinguished from indented text
- * embedded inside the error message itself.
+ * Top-down pass over Node TAP YAML failure blocks (`  ---` ... `  ...`).
+ * Maps each line inside a TAP `error:` field or its indented scalar value to that block's
+ * authoritative sibling `name:` value, and records scalar body line indices so indented text
+ * embedded inside `error: |-` (`name:`, `---`, `...`, `actual:`) is never parsed as YAML syntax.
  */
-function tapErrorIndent(rawLines: string[], idx: number): number | null {
-  const line = rawLines[idx]!;
-  if (TAP_ERROR_FIELD.test(line)) return indentOf(line);
-  let minIndent = indentOf(line);
-  for (let j = idx - 1; j >= 0; j--) {
-    const prev = rawLines[j]!;
-    if (!prev.trim()) continue;
-    const ind = indentOf(prev);
-    if (ind < minIndent) {
-      if (TAP_ERROR_FIELD.test(prev)) return ind;
-      if (
-        TAP_SIBLING_FIELD.test(prev) ||
-        FAILURE_BOUNDARY.test(prev) ||
-        NON_ERROR_LINE.test(prev)
-      ) {
-        return null;
-      }
-      minIndent = ind;
+function parseTapBlocks(rawLines: string[]): {
+  tapNameByLine: Map<number, string>;
+  inTapErrorScalar: Set<number>;
+} {
+  const tapNameByLine = new Map<number, string>();
+  const inTapErrorScalar = new Set<number>();
+  let i = 0;
+  while (i < rawLines.length) {
+    const line = rawLines[i]!;
+    const explicitStart = TAP_YAML_START.test(line);
+    const implicitStart = !explicitStart && indentOf(line) > 0 && TAP_ERROR_FIELD.test(line);
+    if (!explicitStart && !implicitStart) {
+      i++;
+      continue;
     }
+    const blockIndent = indentOf(line);
+    let segmentErrors: number[] = [];
+    let segmentName: string | null = null;
+    let inErrorScalar = false;
+    const flushSegment = () => {
+      if (segmentName) {
+        for (const idx of segmentErrors) tapNameByLine.set(idx, segmentName);
+      }
+      segmentErrors = [];
+      segmentName = null;
+    };
+    if (explicitStart) i++;
+    while (i < rawLines.length) {
+      const raw = rawLines[i]!;
+      if (!raw.trim()) {
+        if (inErrorScalar) {
+          segmentErrors.push(i);
+          inTapErrorScalar.add(i);
+        }
+        i++;
+        continue;
+      }
+      const ind = indentOf(raw);
+      if (ind < blockIndent) break;
+      if (ind > blockIndent) {
+        if (inErrorScalar) {
+          segmentErrors.push(i);
+          inTapErrorScalar.add(i);
+        }
+        i++;
+        continue;
+      }
+      inErrorScalar = false;
+      if (TAP_YAML_END.test(raw)) {
+        i++;
+        break;
+      }
+      if (TAP_ACTUAL_FIELD.test(raw)) {
+        flushSegment();
+        i++;
+        continue;
+      }
+      if (TAP_ERROR_FIELD.test(raw)) {
+        if (segmentErrors.length && segmentName) flushSegment();
+        segmentErrors.push(i);
+        inErrorScalar = true;
+      } else {
+        const nameMatch = TAP_ERROR_NAME.exec(raw);
+        if (nameMatch) segmentName = nameMatch[1]!;
+      }
+      i++;
+    }
+    flushSegment();
   }
-  return null;
+  return { tapNameByLine, inTapErrorScalar };
 }
 
-function parseErrorLines(rawLines: string[]): ErrorLine[] {
-  return rawLines.map((raw) => {
-    if (NON_ERROR_LINE.test(raw) || FAILURE_BOUNDARY.test(raw)) return { text: "", boundary: true };
+function parseErrorLines(rawLines: string[], inTapErrorScalar: Set<number>): ErrorLine[] {
+  return rawLines.map((raw, i) => {
+    if (NON_ERROR_LINE.test(raw)) return { text: "", boundary: true };
+    if (!inTapErrorScalar.has(i) && FAILURE_BOUNDARY.test(raw)) return { text: "", boundary: true };
     return { text: raw, boundary: false };
   });
 }
@@ -147,38 +199,16 @@ export function matchesProductionError(
   message: string,
 ): boolean {
   const rawLines = output.split("\n");
-  const bodyLines = parseErrorLines(rawLines);
+  const { tapNameByLine, inTapErrorScalar } = parseTapBlocks(rawLines);
+  const bodyLines = parseErrorLines(rawLines, inTapErrorScalar);
   const needType = !!errorType && errorType !== "Error";
   const typeRe = needType
     ? new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)
     : null;
-  const hasErrorTypeAt = (start: number, end: number): boolean => {
+  const hasErrorTypeAt = (start: number, _end: number): boolean => {
     if (!typeRe) return true;
-    // In Node TAP YAML blocks, the sibling `name:` key sits at the exact indentation of `error:`
-    // (after the full indented `error:` scalar) and is authoritative over embedded text.
-    const errIndent = tapErrorIndent(rawLines, start);
-    if (errIndent !== null) {
-      for (let j = end + 1; j < rawLines.length; j++) {
-        const raw = rawLines[j]!;
-        if (!raw.trim()) continue;
-        const ind = indentOf(raw);
-        if (ind > errIndent) continue;
-        if (ind < errIndent) break;
-        if (FAILURE_BOUNDARY.test(raw) || NON_ERROR_LINE.test(raw)) break;
-        const nextTap = TAP_ERROR_NAME.exec(raw);
-        if (nextTap) return nextTap[1] === errorType;
-      }
-      for (let j = start - 1; j >= 0; j--) {
-        const raw = rawLines[j]!;
-        if (!raw.trim()) continue;
-        const ind = indentOf(raw);
-        if (ind > errIndent) continue;
-        if (ind < errIndent) break;
-        if (FAILURE_BOUNDARY.test(raw) || NON_ERROR_LINE.test(raw)) break;
-        const prevTap = TAP_ERROR_NAME.exec(raw);
-        if (prevTap) return prevTap[1] === errorType;
-      }
-    }
+    const tapName = tapNameByLine.get(start);
+    if (tapName) return tapName === errorType;
     const explicit = EXPLICIT_ERROR_LINE.exec(bodyLines[start]!.text);
     if (explicit && explicit[1] !== errorType) return false;
     if (typeRe.test(bodyLines[start]!.text)) return true;

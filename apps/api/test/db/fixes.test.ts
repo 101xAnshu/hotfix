@@ -1308,4 +1308,116 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
       { type: "watch_ci", payload: { fixId: id, headSha: "ext9999" } },
     ]);
   });
+
+  test("failed recovery getPullRequest after rejected repair rethrows instead of finalizing stale CI", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+    });
+    const inc = await prisma.incident.update({
+      where: { id: incidentId },
+      data: { stage: "pr_open" },
+    });
+    await prisma.workspaceSettings.create({
+      data: { workspaceId: inc.workspaceId, llmProvider: "openai_compatible", llmModel: "fake" },
+    });
+    await prisma.event.create({
+      data: {
+        projectId: inc.projectId,
+        incidentId,
+        source: "sentry",
+        level: "error",
+        message: "boom",
+        occurredAt: new Date(),
+        frames: [{ file: "file.ts", line: 1, inApp: true }],
+      },
+    });
+    repairEdits = [{ path: "file.ts", search: "before", replace: "after" }];
+    gh.pr.headSha = "aaa1111";
+    gh.getBranchSha.mockImplementation(async () => "aaa1111");
+    gh.listChecks.mockImplementation(async () => [
+      {
+        name: "test",
+        status: "completed",
+        conclusion: "failure",
+        url: null,
+        summary: "test failed",
+        text: "expected 1 to be 2",
+      },
+    ]);
+    gh.commitFiles.mockImplementationOnce(async () => {
+      gh.getPullRequest.mockRejectedValueOnce(new Error("GitHub 502"));
+      throw new Error("Update is not a fast forward");
+    });
+
+    try {
+      await expect(ci.watchCi(id, "aaa1111")).rejects.toThrow(/PR head/);
+    } finally {
+      repairEdits = null;
+    }
+
+    expect(await current(id)).toMatchObject({
+      headSha: "aaa1111",
+      ciStatus: "pending",
+      ciSha: null,
+      actionClaim: null,
+    });
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+  });
+
+  test("external push during CI check or repair no-patch return syncs the new head instead of publishing stale results", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+    });
+    const inc = await prisma.incident.update({
+      where: { id: incidentId },
+      data: { stage: "pr_open" },
+    });
+    await prisma.workspaceSettings.create({
+      data: { workspaceId: inc.workspaceId, llmProvider: "openai_compatible", llmModel: "fake" },
+    });
+    gh.pr.headSha = "aaa1111";
+    // External push lands while listChecks is in flight; finish() must re-verify and sync.
+    gh.listChecks.mockImplementationOnce(async () => {
+      gh.pr.headSha = "ext7777";
+      return [passed];
+    });
+    await ci.watchCi(id, "aaa1111");
+    expect(await current(id)).toMatchObject({
+      headSha: "ext7777",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ext7777" } },
+    ]);
+
+    // And when repair sees a newer context.baseSha before returning no-patch, it syncs instead of failing.
+    await prisma.job.deleteMany();
+    gh.pr.headSha = "ext7777";
+    gh.getBranchSha.mockImplementation(async () => "ext8888");
+    gh.listChecks.mockImplementationOnce(async () => [
+      {
+        name: "test",
+        status: "completed",
+        conclusion: "failure",
+        url: null,
+        summary: "test failed",
+        text: "expected 1 to be 2",
+      },
+    ]);
+    repairEdits = null;
+    await ci.watchCi(id, "ext7777");
+    expect(await current(id)).toMatchObject({
+      headSha: "ext8888",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ext8888" } },
+    ]);
+  });
 });
