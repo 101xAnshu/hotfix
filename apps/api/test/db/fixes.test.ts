@@ -54,11 +54,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
   let ci: typeof import("../../src/modules/fixes/ci");
   let prSync: typeof import("../../src/modules/fixes/pr-sync");
   let repairEdits: Array<{ path: string; search: string; replace: string }> | null = null;
+  let githubForProjectError: Error | null = null;
   beforeAll(async () => {
     const original = { ...(await import("../../src/modules/github/github.app")) };
     mock.module("../../src/modules/github/github.app", () => ({
       ...original,
-      githubForProject: async () => gh,
+      githubForProject: async () => {
+        if (githubForProjectError) {
+          const err = githubForProjectError;
+          githubForProjectError = null;
+          throw err;
+        }
+        return gh;
+      },
     }));
     const originalLlm = { ...(await import("../../src/modules/llm")) };
     mock.module("../../src/modules/llm", () => ({
@@ -1515,7 +1523,49 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
     expect(await jobs()).toEqual([]);
 
+    // Ensure incident is open & waiting on PR for the live-PR, restart-race, and client-error checks.
+    await prisma.incident.update({
+      where: { id: incidentId },
+      data: { status: "open", stage: "needs_human" },
+    });
+
+    // Transient githubForProject token failure propagates so the job retries instead of bypassing live PR checks.
+    githubForProjectError = new Error("GitHub installation token 502");
+    await expect(
+      notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "bbb2222" }),
+    ).rejects.toThrow("GitHub installation token 502");
+    expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+
+    // A same-head CI restart racing during the live GitHub PR lookup aborts stale pr_opened delivery.
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    await prisma.fix.update({
+      where: { id },
+      data: { ciStatus: "unknown", ciSha: "bbb2222" },
+    });
+    gh.pr.headSha = "bbb2222";
+    gh.getPullRequest.mockImplementationOnce(async () => {
+      await prisma.fix.update({ where: { id }, data: { ciStatus: "pending", ciSha: null } });
+      return { merged: false, headSha: "bbb2222", draft: false, state: "open" };
+    });
+    await notifyIncident(incidentId, "pr_opened", id, { headSha: "bbb2222" });
+    expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+    expect(await jobs()).toEqual([]);
+
+    // Resolved incident suppresses delayed CI notifications so PagerDuty is never reopened.
+    await prisma.fix.update({ where: { id }, data: { ciStatus: "failed", ciSha: "bbb2222" } });
+    await prisma.incident.update({
+      where: { id: incidentId },
+      data: { status: "resolved", stage: "needs_human" },
+    });
+    await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "bbb2222" });
+    expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+    expect(await jobs()).toEqual([]);
+
     // Live GitHub PR check blocks stale ci_failed notifications when GitHub moved ahead before DB sync.
+    await prisma.incident.update({
+      where: { id: incidentId },
+      data: { status: "open", stage: "needs_human" },
+    });
     gh.pr.headSha = "ccc3333";
     await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "bbb2222" });
     expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);

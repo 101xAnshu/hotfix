@@ -278,6 +278,40 @@ export class DeliveryError extends Error {}
  * is retried on its own (notify_channel job, with backoff); the others aren't sent it again.
  * With `only`, deliver to that one channel and throw when it fails (the retry job).
  */
+function isHeadNotificationCurrent(
+  incident: { status: string; stage: string },
+  fix: {
+    status: string;
+    headSha: string | null;
+    ciSha: string | null;
+    ciStatus: string | null;
+  } | null,
+  kind: NotifyKind,
+  reason: HandoffReason | undefined,
+  headSha: string,
+): boolean {
+  if (incident.status !== "open") return false;
+  if (incident.stage !== "pr_open" && incident.stage !== "needs_human") return false;
+  if (fix?.status !== "pr_open" || !fix.headSha || !sameRevision(headSha, fix.headSha))
+    return false;
+  if (!fix.ciSha || !sameRevision(headSha, fix.ciSha)) return false;
+  if (
+    kind === "pr_opened" &&
+    fix.ciStatus !== "passed" &&
+    fix.ciStatus !== "none" &&
+    fix.ciStatus !== "unknown"
+  ) {
+    return false;
+  }
+  if (
+    (kind === "ci_failed" || (kind === "handoff" && reason === "ci_failed")) &&
+    fix.ciStatus !== "failed"
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export async function notifyIncident(
   incidentId: string,
   kind: NotifyKind,
@@ -304,29 +338,11 @@ export async function notifyIncident(
   )
     return;
   const targetFix = incident.fixes[0] ?? null;
-  if (opts.headSha && targetFix) {
-    const ciMatchesHead = !!targetFix.ciSha && sameRevision(opts.headSha, targetFix.ciSha);
-    const prOpenedStale =
-      kind === "pr_opened" &&
-      targetFix.ciStatus !== "passed" &&
-      targetFix.ciStatus !== "none" &&
-      targetFix.ciStatus !== "unknown";
-    const ciFailedStale =
-      (kind === "ci_failed" || (kind === "handoff" && opts.reason === "ci_failed")) &&
-      targetFix.ciStatus !== "failed";
-    if (
-      targetFix.status !== "pr_open" ||
-      !targetFix.headSha ||
-      !sameRevision(opts.headSha, targetFix.headSha) ||
-      !ciMatchesHead ||
-      prOpenedStale ||
-      ciFailedStale
-    ) {
-      return;
-    }
-    if (targetFix.prNumber) {
-      const gh = await githubForProject(incident.project).catch(() => null);
-      if (gh?.getPullRequest) {
+  if (opts.headSha) {
+    if (!isHeadNotificationCurrent(incident, targetFix, kind, opts.reason, opts.headSha)) return;
+    if (targetFix?.prNumber) {
+      const gh = await githubForProject(incident.project);
+      if (gh.getPullRequest) {
         const pr = await gh.getPullRequest(
           incident.project.repoOwner,
           incident.project.repoName,
@@ -342,6 +358,30 @@ export async function notifyIncident(
           ).catch(() => {});
           return;
         }
+      }
+      // Re-check DB state after awaiting GitHub so concurrent CI restarts, newer PRs, or
+      // manual incident resolution during the lookup never deliver a stale alert.
+      const [freshIncident, freshFix, newestOpen] = await Promise.all([
+        prisma.incident.findUnique({
+          where: { id: incidentId },
+          select: { status: true, stage: true },
+        }),
+        prisma.fix.findUnique({
+          where: { id: targetFix.id },
+          select: { status: true, headSha: true, ciSha: true, ciStatus: true },
+        }),
+        prisma.fix.findFirst({
+          where: { incidentId, status: "pr_open" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { id: true },
+        }),
+      ]);
+      if (
+        !freshIncident ||
+        !isHeadNotificationCurrent(freshIncident, freshFix, kind, opts.reason, opts.headSha) ||
+        (newestOpen && newestOpen.id !== targetFix.id)
+      ) {
+        return;
       }
     }
   }
