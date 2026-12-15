@@ -278,6 +278,12 @@ export class DeliveryError extends Error {}
  * is retried on its own (notify_channel job, with backoff); the others aren't sent it again.
  * With `only`, deliver to that one channel and throw when it fails (the retry job).
  */
+function isCiNotification(kind: NotifyKind, reason?: HandoffReason): boolean {
+  return (
+    kind === "pr_opened" || kind === "ci_failed" || (kind === "handoff" && reason === "ci_failed")
+  );
+}
+
 function isHeadNotificationCurrent(
   incident: { status: string; stage: string },
   fix: {
@@ -338,8 +344,39 @@ export async function notifyIncident(
   )
     return;
   const targetFix = incident.fixes[0] ?? null;
-  if (opts.headSha) {
-    if (!isHeadNotificationCurrent(incident, targetFix, kind, opts.reason, opts.headSha)) return;
+  const ciScoped = Boolean(opts.headSha) || isCiNotification(kind, opts.reason);
+  const expectedHeadSha = opts.headSha ?? targetFix?.headSha ?? null;
+  const ciStillCurrentInDb = async (): Promise<boolean> => {
+    if (!ciScoped) return true;
+    if (!targetFix || !expectedHeadSha) return false;
+    const [freshIncident, freshFix, newestOpen] = await Promise.all([
+      prisma.incident.findUnique({
+        where: { id: incidentId },
+        select: { status: true, stage: true },
+      }),
+      prisma.fix.findUnique({
+        where: { id: targetFix.id },
+        select: { status: true, headSha: true, ciSha: true, ciStatus: true },
+      }),
+      prisma.fix.findFirst({
+        where: { incidentId, status: "pr_open" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true },
+      }),
+    ]);
+    return (
+      !!freshIncident &&
+      isHeadNotificationCurrent(freshIncident, freshFix, kind, opts.reason, expectedHeadSha) &&
+      (!newestOpen || newestOpen.id === targetFix.id)
+    );
+  };
+  if (ciScoped) {
+    if (
+      !expectedHeadSha ||
+      !isHeadNotificationCurrent(incident, targetFix, kind, opts.reason, expectedHeadSha)
+    ) {
+      return;
+    }
     if (targetFix?.prNumber) {
       const gh = await githubForProject(incident.project);
       if (gh.getPullRequest) {
@@ -349,7 +386,7 @@ export async function notifyIncident(
           targetFix.prNumber,
         );
         if (pr.merged || pr.state !== "open") return;
-        if (pr.headSha && !sameRevision(opts.headSha, pr.headSha)) {
+        if (pr.headSha && !sameRevision(expectedHeadSha, pr.headSha)) {
           const { syncExternalHeadChange } = await import("../fixes/fixes.service");
           await syncExternalHeadChange(
             { ...targetFix, incident: { project: incident.project } },
@@ -359,31 +396,10 @@ export async function notifyIncident(
           return;
         }
       }
-      // Re-check DB state after awaiting GitHub so concurrent CI restarts, newer PRs, or
-      // manual incident resolution during the lookup never deliver a stale alert.
-      const [freshIncident, freshFix, newestOpen] = await Promise.all([
-        prisma.incident.findUnique({
-          where: { id: incidentId },
-          select: { status: true, stage: true },
-        }),
-        prisma.fix.findUnique({
-          where: { id: targetFix.id },
-          select: { status: true, headSha: true, ciSha: true, ciStatus: true },
-        }),
-        prisma.fix.findFirst({
-          where: { incidentId, status: "pr_open" },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          select: { id: true },
-        }),
-      ]);
-      if (
-        !freshIncident ||
-        !isHeadNotificationCurrent(freshIncident, freshFix, kind, opts.reason, opts.headSha) ||
-        (newestOpen && newestOpen.id !== targetFix.id)
-      ) {
-        return;
-      }
     }
+    // Re-check DB state after awaiting GitHub (and check newest open PR) so concurrent CI
+    // restarts, newer PRs, or manual resolution never deliver a stale alert.
+    if (!(await ciStillCurrentInDb())) return;
   }
   const channels = await prisma.notificationChannel.findMany({
     where: { workspaceId: incident.workspaceId, enabled: true, id: opts.only },
@@ -456,10 +472,21 @@ export async function notifyIncident(
   }
 
   let delivered = 0;
-  for (const channel of channels) {
+  for (let i = 0; i < channels.length; i++) {
+    const channel = channels[i]!;
     // "resolved" exists to close PagerDuty incidents; chat apps already know from "merged".
     if (kind === "resolved" && channel.type !== "pagerduty") continue;
     if (channel.type === "pagerduty" && !pagerDutyAction(kind)) continue;
+    if (i > 0) {
+      if (ciScoped && !(await ciStillCurrentInDb())) break;
+      if (!ciScoped && channel.type === "pagerduty" && pagerDutyAction(kind) === "trigger") {
+        const fresh = await prisma.incident.findUnique({
+          where: { id: incidentId },
+          select: { status: true },
+        });
+        if (fresh?.status !== "open") break;
+      }
+    }
     try {
       const externalId = await deliver(channel, msg, extra, incident);
       delivered++;
@@ -535,7 +562,7 @@ export async function notifyIncident(
           kind,
           fixId,
           reason: opts.reason,
-          headSha: opts.headSha,
+          headSha: ciScoped ? (expectedHeadSha ?? undefined) : opts.headSha,
           channelId: channel.id,
         },
         { delayMs: NOTIFY_RETRY_DELAY_MS, maxAttempts: NOTIFY_MAX_ATTEMPTS },

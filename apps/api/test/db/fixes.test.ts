@@ -1551,14 +1551,49 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
     expect(await jobs()).toEqual([]);
 
-    // Resolved incident suppresses delayed CI notifications so PagerDuty is never reopened.
+    // Resolved incident suppresses both head-scoped and legacy (no headSha) CI notifications.
     await prisma.fix.update({ where: { id }, data: { ciStatus: "failed", ciSha: "bbb2222" } });
     await prisma.incident.update({
       where: { id: incidentId },
       data: { status: "resolved", stage: "needs_human" },
     });
     await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "bbb2222" });
+    await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed" });
+    await notifyIncident(incidentId, "pr_opened", id);
     expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+    expect(await jobs()).toEqual([]);
+
+    // Resolving the incident while channel 1 is delivering stops channel 2 (PagerDuty) from triggering.
+    await prisma.incident.update({
+      where: { id: incidentId },
+      data: { status: "open", stage: "needs_human" },
+    });
+    gh.pr.headSha = "bbb2222";
+    const pdChannel = await prisma.notificationChannel.create({
+      data: {
+        workspaceId: inc.workspaceId,
+        type: "pagerduty",
+        name: "pd",
+        enabled: true,
+        callbackSecret: "pd-secret",
+        configEnc: encryptJson({ routingKey: "rk-123" }),
+      },
+    });
+    const { spyOn } = await import("bun:test");
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: unknown) => {
+      if (String(url).includes("127.0.0.1")) {
+        await prisma.incident.update({ where: { id: incidentId }, data: { status: "resolved" } });
+        return new Response("ok", { status: 200 });
+      }
+      throw new Error(`Unexpected delivery to ${String(url)}`);
+    }) as unknown as typeof fetch);
+    try {
+      await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "bbb2222" });
+    } finally {
+      fetchSpy.mockRestore();
+      await prisma.notification.deleteMany({ where: { incidentId } });
+      await prisma.notificationChannel.delete({ where: { id: pdChannel.id } });
+    }
     expect(await jobs()).toEqual([]);
 
     // Live GitHub PR check blocks stale ci_failed notifications when GitHub moved ahead before DB sync.
