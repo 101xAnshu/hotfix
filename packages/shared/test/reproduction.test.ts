@@ -171,6 +171,15 @@ describe("normalizeReproduction", () => {
     expect(normalizeReproduction(baseRepro())).toEqual(baseRepro());
     expect(normalizeReproduction(null)).toBeNull();
   });
+
+  test("downgrades reproduced rows whose afterRevision no longer matches the PR head", () => {
+    const repaired = baseRepro({ afterRevision: "bbb2222111" });
+    expect(normalizeReproduction(repaired, "bbb2222")).toEqual(repaired);
+    expect(normalizeReproduction(repaired, "ddd4444999")).toMatchObject({
+      status: "error",
+      summary: "Verification is stale: PR head moved from bbb2222 to ddd4444 after the sandbox run",
+    });
+  });
 });
 
 describe("isRecheckPending", () => {

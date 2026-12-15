@@ -70,6 +70,7 @@ export function buildMessage(input: {
   const reason: HandoffReason | undefined = input.kind === "ci_failed" ? "ci_failed" : input.reason;
   const reproduction = normalizeReproduction(
     (fix?.reproduction as unknown as Reproduction | null) ?? null,
+    fix?.headSha,
   );
   const unverifiedFix =
     !!fix && fix.status !== "dismissed" && !isVerifiedReproduction(reproduction);
@@ -371,8 +372,9 @@ export function handoffSections(input: {
       next = `Open the failing checks on PR #${fix?.prNumber ?? "?"} and decide whether the failure comes from the patch or was already there.`;
       break;
     case "held":
-      why =
-        "The fix is verified, but the patch or the analysis needs a human look before a PR opens.";
+      why = isVerifiedReproduction(reproduction)
+        ? "The fix is verified, but the patch or the analysis needs a human look before a PR opens."
+        : `${reproduction?.summary ?? "The fix isn't verified"}, and it needs a human look before a PR opens.`;
       next = steps.at(-1) ?? "Read the diff; if it's right, open the PR from Hotfix.";
       break;
     default:

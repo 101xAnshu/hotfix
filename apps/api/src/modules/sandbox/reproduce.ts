@@ -26,14 +26,14 @@ import { sandboxRunnerFor } from "./sandbox.service";
 export const REPRODUCTION_RUNS = 1;
 
 const PRESERVED_IDENT =
-  /(\b(?:reading|setting|attribute|property|module|column|field)\s+|fields:\s*\()((["'`])(?:(?!\3)[^\n]){0,200}\3)/gi;
+  /(\b(?:reading|setting|attribute|property|module|column|field)\s+)((["'`])(?:(?!\3)[^\n]){0,200}\3)|(fields:\s*)(\([^)\n]{1,400}\))/gi;
 const VALUE =
   /(["'`])(?:(?!\1)[^\n]){0,200}\1|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b[0-9a-f]{12,}\b|\bc[a-z0-9]{20,}\b|-?\b\d+(?:\.\d+)?\b/gi;
 const NOT_A_MESSAGE_LINE = /^\s*(→|\d+\s|at\s)|\.(?:[cm]?[jt]sx?|py|go|rb):\d|^\s*$/;
-// Test titles, TAP subtest lines, and source-code excerpts often echo the production error;
-// strip them so only actual failure output participates in matching.
+// Test titles (passing, failing, or skipped), TAP subtest/assertion descriptions, and source
+// excerpts often echo the production error; strip them so only failure output matches.
 const NON_ERROR_LINE =
-  /^\s*(?:(?:FAIL|FAILED|[✕✖✗✘×●▶]|\(fail\)|---\s*FAIL:)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\()/;
+  /^\s*(?:(?:FAIL|FAILED|PASS|PASSED|[✕✖✗✘×●▶✓✔○ℹ]|\((?:fail|pass|skip)\)|---\s*(?:FAIL|PASS):)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\(|(?:Got unwanted|Missing expected)\s+exception\b)/;
 
 function stripNonErrorOutput(output: string): string {
   return output
@@ -55,7 +55,8 @@ function plainChunks(segment: string): MatchChunk[] {
 
 /**
  * The fixed parts of a message line, with volatile ids, numbers and values cut out, while
- * preserving quoted property, field, column, and module identifiers verbatim (case and digits).
+ * preserving quoted property/field/column/module identifiers and composite Prisma field lists
+ * verbatim (exact case and digits).
  */
 function literalChunks(line: string): MatchChunk[] {
   const chunks: MatchChunk[] = [];
@@ -63,57 +64,88 @@ function literalChunks(line: string): MatchChunk[] {
   for (const m of line.matchAll(PRESERVED_IDENT)) {
     const start = m.index ?? 0;
     if (start > cursor) chunks.push(...plainChunks(line.slice(cursor, start)));
-    const prefix = m[1]!.trim();
+    const prefix = (m[1] ?? m[4])!.trim();
+    const exact = (m[2] ?? m[5])!;
     if (prefix.length >= 3) chunks.push({ text: prefix, exact: false });
-    chunks.push({ text: m[2]!, exact: true });
+    chunks.push({ text: exact, exact: true });
     cursor = start + m[0].length;
   }
   if (cursor < line.length) chunks.push(...plainChunks(line.slice(cursor)));
   return chunks;
 }
 
+function lineMatchesChunks(line: string, chunks: MatchChunk[]): boolean {
+  const lower = line.toLowerCase();
+  let from = 0;
+  for (const chunk of chunks) {
+    const at = chunk.exact
+      ? line.indexOf(chunk.text, from)
+      : lower.indexOf(chunk.text.toLowerCase(), from);
+    if (at === -1) return false;
+    from = at + chunk.text.length;
+  }
+  return true;
+}
+
 /**
  * Does test output show the production error? Same error type (unless it's plain "Error"),
- * and the fixed parts of the first meaningful message lines appear in order.
+ * and each meaningful message line appears intact on a single output line, in order.
  */
 export function matchesProductionError(
   output: string,
   errorType: string | null,
   message: string,
 ): boolean {
-  const body = stripNonErrorOutput(output);
-  if (
-    errorType &&
-    errorType !== "Error" &&
-    !new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(body)
-  )
+  const bodyLines = stripNonErrorOutput(output).split("\n");
+  const needType = !!errorType && errorType !== "Error";
+  const typeRe = needType
+    ? new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)
+    : null;
+  const hasErrorTypeAt = (idx: number): boolean => {
+    if (!typeRe) return true;
+    const explicit = /^\s*([A-Z]\w*Error)\s*:/.exec(bodyLines[idx]!);
+    if (explicit && explicit[1] !== errorType) return false;
+    for (let j = Math.max(0, idx - 3); j <= idx; j++) {
+      if (typeRe.test(bodyLines[j]!)) return true;
+    }
     return false;
+  };
   const lines = message
     .split("\n")
     .filter((l) => !NOT_A_MESSAGE_LINE.test(l))
     .map(literalChunks)
     .filter((chunks) => chunks.reduce((n, c) => n + c.text.length, 0) >= 12)
     .slice(0, 3);
-  const haystack = body.toLowerCase();
   if (lines.length === 0) {
     const first =
       message
         .split("\n")
         .find((l) => l.trim())
         ?.trim() ?? "";
-    return first.length > 0 && body.includes(first);
+    return first.length > 0 && bodyLines.some((l, i) => l.includes(first) && hasErrorTypeAt(i));
   }
-  return lines.every((chunks) => {
-    let from = 0;
-    for (const chunk of chunks) {
-      const at = chunk.exact
-        ? body.indexOf(chunk.text, from)
-        : haystack.indexOf(chunk.text.toLowerCase(), from);
-      if (at === -1) return false;
-      from = at + chunk.text.length;
+  for (let start = 0; start < bodyLines.length; start++) {
+    if (!lineMatchesChunks(bodyLines[start]!, lines[0]!) || !hasErrorTypeAt(start)) continue;
+    let prev = start;
+    let allMatched = true;
+    for (let k = 1; k < lines.length; k++) {
+      let found = -1;
+      const limit = Math.min(bodyLines.length, prev + 11);
+      for (let j = prev + 1; j < limit; j++) {
+        if (lineMatchesChunks(bodyLines[j]!, lines[k]!)) {
+          found = j;
+          break;
+        }
+      }
+      if (found === -1) {
+        allMatched = false;
+        break;
+      }
+      prev = found;
     }
-    return true;
-  });
+    if (allMatched) return true;
+  }
+  return false;
 }
 
 /** The HTTP status a failing test received, from vitest, jest or supertest assertion output. */

@@ -125,6 +125,11 @@ describe("reproduction: matching the production error", () => {
         "Unique constraint failed on the fields: (`email`)",
         "PrismaClientKnownRequestError: Unique constraint failed on the fields: (`orderId`)",
       ],
+      [
+        "PrismaClientKnownRequestError",
+        "Unique constraint failed on the fields: (`tenantId`,`email`)",
+        "PrismaClientKnownRequestError: Unique constraint failed on the fields: (`tenantId`,`phone`)",
+      ],
     ];
     for (const [type, prod, other] of pairs) {
       expect(matchesProductionError(`${type}: ${prod}`, type, prod)).toBe(true);
@@ -204,6 +209,65 @@ describe("reproduction: matching the production error", () => {
         502,
       ),
     ).toBe(true);
+  });
+
+  test("never stitches parts from two separate failures and ignores passing titles or assertion descriptions", () => {
+    // Two separate TypeErrors: neither matches null + 'name' on its own.
+    expect(
+      matchesProductionError(
+        [
+          "TypeError: Cannot read properties of null (reading 'Name')",
+          "TypeError: Cannot read properties of undefined (reading 'name')",
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+
+    // Different error type on the matching message line.
+    expect(
+      matchesProductionError(
+        [
+          "TypeError: unrelated failure",
+          "RangeError: Cannot read properties of null (reading 'name')",
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+
+    // Node spec reporter passing title followed by unrelated failing test.
+    expect(
+      matchesProductionError(
+        [
+          "✔ avoids TypeError: Cannot read properties of null (reading 'name')",
+          "✖ second input",
+          "  SyntaxError: other",
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+
+    // Passing test title containing HTTP status phrase.
+    expect(
+      matchesProductionStatus(
+        "✔ expected 413 to be 200\n✖ second input\n  SyntaxError: other",
+        413,
+      ),
+    ).toBe(false);
+
+    // Node TAP assert.doesNotThrow description line.
+    expect(
+      matchesProductionError(
+        [
+          "Got unwanted exception: prevents TypeError: Cannot read properties of null (reading 'name')",
+          'Actual message: "other"',
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt", () => {
@@ -857,6 +921,54 @@ describe("verification section in the PR body", () => {
     const reproSection = msg.sections.find((s) => s.label.includes("Reproduction"));
     expect(reproSection?.label).toContain("Incident fix unverified");
     expect(reproSection?.text).toContain("Original failure not reproduced on head000");
+
+    // Held handoff for a historical mismatched control never claims the fix is verified.
+    const held = buildMessage({
+      kind: "handoff",
+      reason: "held",
+      incident: {
+        id: "inc1",
+        seq: 1,
+        title: "Checkout crash",
+        message: TYPE_ERROR,
+        environment: "production",
+        occurrences: 2,
+        severity: "high",
+      } as never,
+      project: { name: "web", requireCi: true } as never,
+      analysis: {
+        status: "completed",
+        title: "Checkout crash",
+        summary: "Null read",
+        manualSteps: [],
+      } as never,
+      fix: {
+        id: "fix1",
+        status: "ready",
+        explanation: null,
+        diff: "+x",
+        prNumber: null,
+        prUrl: null,
+        ciStatus: null,
+        ciSummary: null,
+        reproduction: badControl,
+      } as never,
+    });
+    const why = held.sections.find((s) => s.label === "Why it stopped")?.text ?? "";
+    expect(why).not.toContain("The fix is verified");
+    expect(why).toContain("Original failure not reproduced on head000");
+
+    // External PR head move past afterRevision invalidates PR body and notifications.
+    const movedRepro = { ...base, afterRevision: "bbb2222" };
+    expect(
+      verificationSection({
+        reproduction: movedRepro,
+        headSha: "ddd4444",
+        testPath: movedRepro.testPath,
+        ciStatus: "passed",
+        ciSummary: "CI passed (1 check)",
+      }),
+    ).toContain("Incident fix unverified");
   });
 });
 

@@ -248,6 +248,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     });
   });
 
+  test("an external PR head change invalidates verification, updates PR body and labels, and restarts CI", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "bbb2222",
+      ciSha: "bbb2222",
+      ciStatus: "passed",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "bbb2222",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.pr.headSha = "ddd4444";
+    await expect(service.mergeFix(id, "owner")).rejects.toThrow(/^PR #1 changed since CI/);
+    expect(await current(id)).toMatchObject({
+      headSha: "ddd4444",
+      ciStatus: "pending",
+      reproduction: {
+        status: "error",
+        summary: "Verification is stale: PR #1 moved from bbb2222 to ddd4444 after the sandbox run",
+      },
+    });
+    expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+    expect(gh.updatePullRequestBody.mock.calls[0]![3]).toContain("Incident fix unverified");
+    expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
+  });
+
   test("changed PR head requires fresh checks and releases the claim", async () => {
     const { id, incidentId } = await fix();
     await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });

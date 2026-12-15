@@ -73,11 +73,12 @@ function ciCell(ciStatus: string | null, ciSummary: string | null): string {
 /** Before/after/CI table for the PR body. Exported for tests. */
 export function verificationSection(input: {
   reproduction: Reproduction | null;
+  headSha?: string | null;
   testPath: string | null;
   ciStatus: string | null;
   ciSummary: string | null;
 }): string {
-  const r = normalizeReproduction(input.reproduction);
+  const r = normalizeReproduction(input.reproduction, input.headSha);
   const verified = isVerifiedReproduction(r);
   const lines: string[] = ["### Verification"];
   if (!verified) {
@@ -199,7 +200,10 @@ function bodyFor(fix: FixForBody) {
     occurrences: fix.incident.occurrences,
     model: fix.analysis?.model ?? null,
     stats: diffStats(fix.diff ?? ""),
-    reproduction: (fix.reproduction as unknown as Reproduction | null) ?? null,
+    reproduction: normalizeReproduction(
+      (fix.reproduction as unknown as Reproduction | null) ?? null,
+      fix.headSha,
+    ),
     testPath: fix.testPath,
     ciStatus: fix.ciStatus,
     ciSummary: fix.ciSummary,
@@ -621,10 +625,30 @@ export async function mergeFix(
         const blocked = mergeBlockedReason(fix, project.requireCi);
         if (blocked) throw badRequest(blocked);
         if (!ciAllowsMerge(fix.ciStatus, project.requireCi, fix.ciSha, pr.headSha)) {
+          const headChanged = !!fix.headSha && !sameRevision(fix.headSha, pr.headSha);
+          const prevRepro = normalizeReproduction(
+            (fix.reproduction as unknown as Reproduction | null) ?? null,
+            fix.headSha,
+          );
+          // A commit pushed outside Hotfix invalidates verification for the previous PR head.
+          const invalidatedRepro: Reproduction | undefined =
+            headChanged && prevRepro && isVerifiedReproduction(prevRepro)
+              ? {
+                  ...prevRepro,
+                  status: "error",
+                  summary: `Verification is stale: PR #${fix.prNumber} moved from ${fix.headSha!.slice(0, 7)} to ${pr.headSha.slice(0, 7)} after the sandbox run`,
+                }
+              : undefined;
           const followUp = await prisma.$transaction(async (tx) => {
             const { count } = await tx.fix.updateMany({
               where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha, ciStatus: fix.ciStatus },
-              data: { headSha: pr.headSha, ...startCiFields() },
+              data: {
+                headSha: pr.headSha,
+                ...(invalidatedRepro
+                  ? { reproduction: invalidatedRepro as unknown as Prisma.InputJsonValue }
+                  : {}),
+                ...startCiFields(),
+              },
             });
             if (!count) throw badRequest("The CI state changed. Refresh and try again.");
             await startCiWatch(fix.id, pr.headSha, tx);
@@ -633,6 +657,14 @@ export async function mergeFix(
             await lockIncident(tx, incident.id);
             return waitOnPullRequest(tx, incident.id, fix.id);
           });
+          if (invalidatedRepro) {
+            await refreshPullRequestBody(fix.id);
+            await gh
+              .addLabels?.(project.repoOwner, project.repoName, fix.prNumber, [
+                "incident-fix-unverified",
+              ])
+              .catch(() => {});
+          }
           throw badRequest(
             !followUp
               ? `Checking CI again on PR #${fix.prNumber}. ${incident.status === "open" ? "This incident is on newer work now" : `This incident is ${incident.status}`}, so merge from the incident page once CI passes.`

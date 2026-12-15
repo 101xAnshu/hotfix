@@ -68,7 +68,10 @@ export const RECHECK_PENDING_PREFIX = "Verification pending:";
  * Normalize a stored Reproduction so historical rows written before control runs had to match
  * production never leak a "reproduced" verdict or stale summary to API, UI, or notifications.
  */
-export function normalizeReproduction(r: Reproduction | null | undefined): Reproduction | null {
+export function normalizeReproduction(
+  r: Reproduction | null | undefined,
+  headSha?: string | null,
+): Reproduction | null {
   if (!r) return null;
   if (r.status === "reproduced" && r.control) {
     const failure = classifyControlFailure(r.control);
@@ -80,6 +83,18 @@ export function normalizeReproduction(r: Reproduction | null | undefined): Repro
         summary: `Original failure not reproduced on ${base}: ${failure.detail}`,
       };
     }
+  }
+  if (
+    r.status === "reproduced" &&
+    r.afterRevision &&
+    headSha &&
+    !sameRevision(r.afterRevision, headSha)
+  ) {
+    return {
+      ...r,
+      status: "error",
+      summary: `Verification is stale: PR head moved from ${r.afterRevision.slice(0, 7)} to ${headSha.slice(0, 7)} after the sandbox run`,
+    };
   }
   return r;
 }

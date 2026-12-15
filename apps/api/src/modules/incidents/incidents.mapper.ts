@@ -80,7 +80,10 @@ export function toFixDTO(f: Fix): FixDTO {
     ciAttempts: f.ciAttempts,
     testPath: f.testPath,
     testContent: f.testContent,
-    reproduction: normalizeReproduction((f.reproduction as unknown as Reproduction | null) ?? null),
+    reproduction: normalizeReproduction(
+      (f.reproduction as unknown as Reproduction | null) ?? null,
+      f.headSha,
+    ),
     mergeSha: f.mergeSha,
     deployedRelease: f.deployedRelease,
     deployedAt: f.deployedAt?.toISOString() ?? null,
