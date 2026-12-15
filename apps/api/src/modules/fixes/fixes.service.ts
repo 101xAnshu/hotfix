@@ -627,9 +627,11 @@ export async function mergeFix(
       } else if (pr.state === "closed") {
         throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
       } else {
-        const blocked = mergeBlockedReason(fix, project.requireCi);
-        if (blocked) throw badRequest(blocked);
         const headChanged = !!fix.headSha && !!pr.headSha && !sameRevision(fix.headSha, pr.headSha);
+        if (!headChanged) {
+          const blocked = mergeBlockedReason(fix, project.requireCi);
+          if (blocked) throw badRequest(blocked);
+        }
         if (headChanged || !ciAllowsMerge(fix.ciStatus, project.requireCi, fix.ciSha, pr.headSha)) {
           const invalidatedRepro = staleReproductionForHeadChange(fix, pr.headSha);
           const followUp = await prisma.$transaction(async (tx) => {
@@ -712,7 +714,14 @@ export async function mergeFix(
           status: "merged",
           mergedAt,
           mergeSha,
-          ...(mergedHeadSha ? { headSha: mergedHeadSha } : {}),
+          ...(mergedHeadSha
+            ? {
+                headSha: mergedHeadSha,
+                ciStatus: "unknown",
+                ciSha: null,
+                ciSummary: `PR #${fix.prNumber} moved from ${fix.headSha!.slice(0, 7)} to ${mergedHeadSha.slice(0, 7)} before it was merged on GitHub`,
+              }
+            : {}),
           ...(mergedInvalidatedRepro
             ? { reproduction: mergedInvalidatedRepro as unknown as Prisma.InputJsonValue }
             : {}),
@@ -734,6 +743,12 @@ export async function mergeFix(
       if (mergeSha) await scheduleDeployChecks(fix.id, project.id, mergedAt, tx);
     });
     finalized = true;
+    if (mergedInvalidatedRepro) {
+      await refreshPullRequestBody(fix.id);
+      await gh
+        .addLabels?.(project.repoOwner, project.repoName, fix.prNumber, ["incident-fix-unverified"])
+        .catch(() => {});
+    }
     captureFixMerged(
       incident.workspaceId,
       {
@@ -756,7 +771,11 @@ export async function mergeFix(
   return true;
 }
 
-/** Invalidate a verified proof when an external commit moves the PR head past what was tested. */
+/**
+ * Invalidate verification when an external commit moves the PR head past what Hotfix opened or
+ * tested. Legacy fixes with no stored reproduction also receive an explicit stale record on head
+ * movement so notification merge gates block the externally changed head.
+ */
 export function staleReproductionForHeadChange(
   fix: { headSha: string | null; prNumber: number | null; reproduction: unknown },
   nextHeadSha: string,
@@ -766,7 +785,20 @@ export function staleReproductionForHeadChange(
     (fix.reproduction as unknown as Reproduction | null) ?? null,
     fix.headSha,
   );
-  if (!prev || !isVerifiedReproduction(prev)) return null;
+  if (!prev) {
+    return {
+      status: "error",
+      summary: `Verification is stale: PR #${fix.prNumber} moved from ${fix.headSha.slice(0, 7)} to ${nextHeadSha.slice(0, 7)} outside Hotfix`,
+      revision: null,
+      revisionSource: null,
+      testPath: null,
+      runner: null,
+      before: null,
+      after: null,
+      at: new Date().toISOString(),
+    };
+  }
+  if (!isVerifiedReproduction(prev)) return null;
   return {
     ...prev,
     status: "error",

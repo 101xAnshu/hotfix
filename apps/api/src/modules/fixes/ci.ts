@@ -230,7 +230,10 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
       pr.headSha &&
       !sameRevision(fix.headSha, pr.headSha)
     ) {
-      const moved = await syncExternalHeadChange(fix, pr.headSha, gh, { ciStatus: "pending" });
+      const moved = await syncExternalHeadChange(fix, pr.headSha, gh, {
+        ciStatus: "pending",
+        OR: [{ actionClaim: null }, { actionClaimAt: { lt: new Date(Date.now() - 120_000) } }],
+      });
       if (moved) return;
     }
   }
@@ -378,53 +381,78 @@ async function repairFromCi(
   const current: Record<string, string | null> = {};
   for (const f of context.files) current[f.path] = f.content;
   const patched = applyEdits(current, check.fix.edits);
-  const headSha = await gh.commitFiles({
-    owner: project.repoOwner,
-    repo: project.repoName,
-    baseSha: context.baseSha,
-    branch: fix.branch,
-    message: "fix: address CI failure\n\nHotfix: corrected patch after the first CI run failed.",
-    files: patched.map((p) => ({ path: p.path, content: p.after })),
+  const claimAt = new Date();
+  // Claim the fix before pushing so PR sync / CI pollers don't mistake this commit for an external push.
+  const { count: claimed } = await prisma.fix.updateMany({
+    where: {
+      ...pendingHead(fix),
+      OR: [{ actionClaim: null }, { actionClaimAt: { lt: new Date(claimAt.getTime() - 120_000) } }],
+    },
+    data: { actionClaim: "repair", actionClaimAt: claimAt },
   });
-
-  // The whole PR as one diff against the base branch.
-  const edits = [...((fix.edits as unknown as FileEdit[]) ?? []), ...check.fix.edits];
-  const paths = [...new Set(edits.map((e) => e.path))];
-  const full = await Promise.all(
-    paths.map(async (path) => ({
-      path,
-      before: await gh.getFile(project.repoOwner, project.repoName, path, project.defaultBranch),
-      after: (await gh.getFile(project.repoOwner, project.repoName, path, headSha)) ?? "",
-    })),
-  );
-  const prevRepro = normalizeReproduction(
-    (fix.reproduction as unknown as Reproduction | null) ?? null,
-  );
-  const pendingRepro: Reproduction | undefined =
-    fix.testPath && prevRepro?.before && isVerifiedReproduction(prevRepro)
-      ? {
-          ...prevRepro,
-          status: "error",
-          after: null,
-          afterRevision: headSha,
-          summary: `${RECHECK_PENDING_PREFIX} re-running the regression test on ${headSha.slice(0, 7)}`,
-          at: new Date().toISOString(),
-        }
-      : undefined;
-  return prisma.$transaction(async (tx) => {
-    const { count } = await tx.fix.updateMany({
-      where: pendingHead(fix),
-      data: {
-        edits: edits as unknown as Prisma.InputJsonValue,
-        diff: toUnifiedDiff(full.filter((f) => f.before !== f.after)),
-        headSha,
-        ...(pendingRepro ? { reproduction: pendingRepro as unknown as Prisma.InputJsonValue } : {}),
-        ciAttempts: { increment: 1 },
-        ...startCiFields(),
-      },
+  if (!claimed) return "the PR changed during repair";
+  const repairClaim = { ...pendingHead(fix), actionClaim: "repair", actionClaimAt: claimAt };
+  let committed = false;
+  try {
+    const headSha = await gh.commitFiles({
+      owner: project.repoOwner,
+      repo: project.repoName,
+      baseSha: context.baseSha,
+      branch: fix.branch,
+      message: "fix: address CI failure\n\nHotfix: corrected patch after the first CI run failed.",
+      files: patched.map((p) => ({ path: p.path, content: p.after })),
     });
-    if (!count) return "the PR changed during repair";
-    await startCiWatch(fix.id, headSha, tx);
-    return true as const;
-  });
+
+    // The whole PR as one diff against the base branch.
+    const edits = [...((fix.edits as unknown as FileEdit[]) ?? []), ...check.fix.edits];
+    const paths = [...new Set(edits.map((e) => e.path))];
+    const full = await Promise.all(
+      paths.map(async (path) => ({
+        path,
+        before: await gh.getFile(project.repoOwner, project.repoName, path, project.defaultBranch),
+        after: (await gh.getFile(project.repoOwner, project.repoName, path, headSha)) ?? "",
+      })),
+    );
+    const prevRepro = normalizeReproduction(
+      (fix.reproduction as unknown as Reproduction | null) ?? null,
+    );
+    const pendingRepro: Reproduction | undefined =
+      fix.testPath && prevRepro?.before && isVerifiedReproduction(prevRepro)
+        ? {
+            ...prevRepro,
+            status: "error",
+            after: null,
+            afterRevision: headSha,
+            summary: `${RECHECK_PENDING_PREFIX} re-running the regression test on ${headSha.slice(0, 7)}`,
+            at: new Date().toISOString(),
+          }
+        : undefined;
+    return await prisma.$transaction(async (tx) => {
+      const { count } = await tx.fix.updateMany({
+        where: repairClaim,
+        data: {
+          edits: edits as unknown as Prisma.InputJsonValue,
+          diff: toUnifiedDiff(full.filter((f) => f.before !== f.after)),
+          headSha,
+          ...(pendingRepro
+            ? { reproduction: pendingRepro as unknown as Prisma.InputJsonValue }
+            : {}),
+          ciAttempts: { increment: 1 },
+          actionClaim: null,
+          actionClaimAt: null,
+          ...startCiFields(),
+        },
+      });
+      if (!count) return "the PR changed during repair";
+      committed = true;
+      await startCiWatch(fix.id, headSha, tx);
+      return true as const;
+    });
+  } finally {
+    if (!committed)
+      await prisma.fix.updateMany({
+        where: repairClaim,
+        data: { actionClaim: null, actionClaimAt: null },
+      });
+  }
 }

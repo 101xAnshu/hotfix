@@ -33,12 +33,12 @@ const NOT_A_MESSAGE_LINE = /^\s*(→|\d+\s|at\s)|\.(?:[cm]?[jt]sx?|py|go|rb):\d|
 // Test titles (passing, failing, or skipped), TAP subtest/assertion descriptions, and source
 // excerpts often echo the production error; strip them so only failure output matches.
 const NON_ERROR_LINE =
-  /^\s*(?:(?:FAIL|FAILED|PASS|PASSED|[✕✖✗✘×●▶✓✔○ℹ]|\((?:fail|pass|skip)\)|---\s*(?:FAIL|PASS):)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\(|(?:[A-Za-z_]\w*Error(?:\s+\[[^\]]+\])?:\s*)?(?:Got unwanted|Missing expected)\s+exception\b)/;
+  /^\s*(?:(?:FAIL|FAILED|PASS|PASSED|[✕✖✗✘×●▶✓✔○ℹ]|\((?:fail|pass|skip)\)|---\s*(?:FAIL|PASS):)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\(|(?:[A-Za-z_]\w*Error(?:\s+\[[^\]]+\])?:\s*|error:\s*['"]?)?(?:Got unwanted|Missing expected)\s+(?:exception|rejection)\b)/;
 // Lines separating distinct failure blocks so multi-line messages and nearby error-type lookups
 // never cross from one failure into another.
 const FAILURE_BOUNDARY = /^\s*(?:(?:\.\.\.|---)\s*$|test at\s|stack:\s*\|-?$|actual:\s*$)/;
 const EXPLICIT_ERROR_LINE =
-  /^\s*(?:actual:\s*|E\s+)?([A-Z]\w*(?:Error|Exception))(?:\s+\[[^\]]+\])?\s*:/;
+  /^\s*(?:actual:\s*|E\s+)?((?:[A-Z]\w*)?(?:Error|Exception))(?:\s+\[[^\]]+\])?\s*:/;
 const TAP_ERROR_NAME = /^\s*name:\s*['"]?([A-Za-z_]\w*)['"]?\s*$/;
 
 type ErrorLine = { text: string; boundary: boolean };
@@ -118,6 +118,12 @@ export function matchesProductionError(
     : null;
   const hasErrorTypeAt = (start: number, end: number): boolean => {
     if (!typeRe) return true;
+    // In Node TAP YAML blocks, `name:` is authoritative even if `error:` echoes another type name.
+    for (let j = end + 1; j <= Math.min(bodyLines.length - 1, end + 6); j++) {
+      if (bodyLines[j]!.boundary || EXPLICIT_ERROR_LINE.test(bodyLines[j]!.text)) break;
+      const nextTap = TAP_ERROR_NAME.exec(bodyLines[j]!.text);
+      if (nextTap) return nextTap[1] === errorType;
+    }
     const explicit = EXPLICIT_ERROR_LINE.exec(bodyLines[start]!.text);
     if (explicit && explicit[1] !== errorType) return false;
     if (typeRe.test(bodyLines[start]!.text)) return true;
@@ -128,12 +134,6 @@ export function matchesProductionError(
       const prevExplicit = EXPLICIT_ERROR_LINE.exec(bodyLines[j]!.text);
       if (prevExplicit) return prevExplicit[1] === errorType;
       if (typeRe.test(bodyLines[j]!.text)) return true;
-    }
-    // Node TAP prints `name: 'TypeError'` after the `error:` field in the same YAML failure block.
-    for (let j = end + 1; j <= Math.min(bodyLines.length - 1, end + 6); j++) {
-      if (bodyLines[j]!.boundary || EXPLICIT_ERROR_LINE.test(bodyLines[j]!.text)) break;
-      const nextTap = TAP_ERROR_NAME.exec(bodyLines[j]!.text);
-      if (nextTap) return nextTap[1] === errorType;
     }
     return false;
   };

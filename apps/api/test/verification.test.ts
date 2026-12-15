@@ -343,6 +343,65 @@ describe("reproduction: matching the production error", () => {
         "Cannot read properties of null (reading 'name')",
       ),
     ).toBe(true);
+
+    // Node TAP single-line Missing expected exception/rejection assertion descriptions are stripped.
+    expect(
+      matchesProductionError(
+        [
+          "not ok 1 - cart",
+          "  ---",
+          "  error: \"Missing expected exception: prevents TypeError: Cannot read properties of null (reading 'name')\"",
+          "  code: 'ERR_ASSERTION'",
+          "  name: 'AssertionError'",
+          "  ...",
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        [
+          "not ok 1 - cart",
+          "  ---",
+          "  error: \"Missing expected rejection: prevents TypeError: Cannot read properties of null (reading 'name')\"",
+          "  code: 'ERR_ASSERTION'",
+          "  name: 'AssertionError'",
+          "  ...",
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionStatus(
+        "  error: \"Missing expected exception: expected 413 to be 200\"\n  name: 'AssertionError'",
+        413,
+      ),
+    ).toBe(false);
+
+    // An authoritative TAP `name:` rejects a mismatched error even when `error:` echoes the type.
+    expect(
+      matchesProductionError(
+        [
+          "not ok 1 - cart",
+          "  ---",
+          "  error: \"TypeError: Cannot read properties of null (reading 'name')\"",
+          "  code: 'ERR_TEST_FAILURE'",
+          "  name: 'RangeError'",
+          "  ...",
+        ].join("\n"),
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        "  Error: TypeError: Cannot read properties of null (reading 'name')",
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt or across failures", () => {
@@ -382,17 +441,19 @@ Unique constraint failed on the fields: (\`providerEventId\`)`;
     ].join("\n");
     expect(matchesProductionError(twoFailures, "PrismaClientKnownRequestError", prod)).toBe(false);
 
-    // Even without FAIL headers, a new Error header breaks the multi-line search.
-    const adjacentErrors = [
-      "PrismaClientKnownRequestError:",
-      "Invalid `prisma.order.create()` invocation in",
-      "Foreign key constraint failed on the fields: (`orderId`)",
-      "PrismaClientKnownRequestError:",
-      "Unique constraint failed on the fields: (`providerEventId`)",
-    ].join("\n");
-    expect(matchesProductionError(adjacentErrors, "PrismaClientKnownRequestError", prod)).toBe(
-      false,
-    );
+    // Even without FAIL headers, a new Error or Exception header breaks the multi-line search.
+    for (const header of ["PrismaClientKnownRequestError:", "Error:", "Exception:"]) {
+      const adjacentErrors = [
+        "PrismaClientKnownRequestError:",
+        "Invalid `prisma.order.create()` invocation in",
+        "Foreign key constraint failed on the fields: (`orderId`)",
+        header,
+        "Unique constraint failed on the fields: (`providerEventId`)",
+      ].join("\n");
+      expect(matchesProductionError(adjacentErrors, "PrismaClientKnownRequestError", prod)).toBe(
+        false,
+      );
+    }
   });
 });
 
