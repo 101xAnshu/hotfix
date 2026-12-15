@@ -4,6 +4,7 @@ import {
   formatShortId,
   isVerifiedReproduction,
   normalizeReproduction,
+  RECHECK_PENDING_PREFIX,
   type Reproduction,
   type ReproductionRun,
   sameRevision,
@@ -743,7 +744,7 @@ export async function mergeFix(
       if (mergeSha) await scheduleDeployChecks(fix.id, project.id, mergedAt, tx);
     });
     finalized = true;
-    if (mergedInvalidatedRepro) {
+    if (mergedHeadSha || mergedInvalidatedRepro) {
       await refreshPullRequestBody(fix.id);
       await gh
         .addLabels?.(project.repoOwner, project.repoName, fix.prNumber, ["incident-fix-unverified"])
@@ -798,7 +799,8 @@ export function staleReproductionForHeadChange(
       at: new Date().toISOString(),
     };
   }
-  if (!isVerifiedReproduction(prev)) return null;
+  if (!isVerifiedReproduction(prev) && !prev.summary.startsWith(RECHECK_PENDING_PREFIX))
+    return null;
   return {
     ...prev,
     status: "error",

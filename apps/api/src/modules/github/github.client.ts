@@ -277,6 +277,7 @@ export class GithubClient {
     branch: string;
     message: string;
     files: { path: string; content: string }[];
+    force?: boolean;
   }): Promise<string> {
     const { owner, repo } = opts;
     const baseCommit = await this.octokit.git.getCommit({ owner, repo, commit_sha: opts.baseSha });
@@ -313,7 +314,7 @@ export class GithubClient {
         repo,
         ref: `heads/${opts.branch}`,
         sha: commit.data.sha,
-        force: true,
+        force: opts.force ?? true,
       });
     }
     return commit.data.sha;

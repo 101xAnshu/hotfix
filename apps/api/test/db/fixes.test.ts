@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { prisma } from "@hotfix/db";
-import { formatShortId } from "@hotfix/shared";
+import { formatShortId, RECHECK_PENDING_PREFIX } from "@hotfix/shared";
 import { fix, jobs, race, resetDb } from "./harness";
 
 function github() {
@@ -1067,6 +1067,79 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
       reproduction: {
         status: "error",
         summary: "Verification is stale: PR #1 moved from aaa1111 to ddd4444 after the sandbox run",
+      },
+    });
+    expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+    expect(gh.updatePullRequestBody.mock.calls[0]![3]).toContain("Incident fix unverified");
+    expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
+  });
+
+  test("active repair claim stops watchCi from finalizing the superseded head", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+      actionClaim: "repair",
+      actionClaimAt: new Date(),
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.pr.headSha = "bbb2222";
+    gh.listChecks.mockImplementation(async () => [passed]);
+
+    await ci.watchCi(id, "aaa1111");
+    expect(gh.listChecks).not.toHaveBeenCalled();
+    expect(await current(id)).toMatchObject({
+      headSha: "aaa1111",
+      ciStatus: "pending",
+      actionClaim: "repair",
+    });
+    expect((await jobs()).filter((j) => j.type === "notify")).toEqual([]);
+  });
+
+  test("watchCi does not announce an already merged or closed PR as ready to merge", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: null,
+      ciStatus: "pending",
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.pr.merged = true;
+    gh.listChecks.mockImplementation(async () => [passed]);
+
+    await ci.watchCi(id, "aaa1111");
+    expect(gh.listChecks).not.toHaveBeenCalled();
+    expect((await current(id)).ciStatus).toBe("pending");
+    expect(await jobs()).toEqual([]);
+  });
+
+  test("direct GitHub merge on an externally moved head refreshes PR metadata even for already-unverified proofs", async () => {
+    const { id } = await fix({
+      headSha: "aaa1111",
+      ciSha: "aaa1111",
+      ciStatus: "passed",
+      reproduction: {
+        status: "error",
+        summary: `${RECHECK_PENDING_PREFIX} re-running the regression test on aaa1111`,
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "aaa1111",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        after: null,
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    gh.pr.merged = true;
+    gh.pr.headSha = "eee5555";
+    await prSync.syncOpenPullRequests();
+    expect(await current(id)).toMatchObject({
+      status: "merged",
+      headSha: "eee5555",
+      ciStatus: "unknown",
+      ciSha: null,
+      reproduction: {
+        status: "error",
+        summary: "Verification is stale: PR #1 moved from aaa1111 to eee5555 after the sandbox run",
       },
     });
     expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);

@@ -380,7 +380,8 @@ describe("reproduction: matching the production error", () => {
       ),
     ).toBe(false);
 
-    // An authoritative TAP `name:` rejects a mismatched error even when `error:` echoes the type.
+    // An authoritative TAP `name:` rejects a mismatched error even when `error:` echoes the type,
+    // including across long multiline messages with embedded Error: lines.
     expect(
       matchesProductionError(
         [
@@ -395,6 +396,38 @@ describe("reproduction: matching the production error", () => {
         "Cannot read properties of null (reading 'name')",
       ),
     ).toBe(false);
+    const longTapRangeError = [
+      "not ok 1 - cart",
+      "  ---",
+      "  error: |-",
+      "    TypeError: Cannot read properties of null (reading 'name')",
+      "    detail 1",
+      "    Error: nested detail",
+      "    detail 3",
+      "    detail 4",
+      "    detail 5",
+      "    detail 6",
+      "    detail 7",
+      "  code: 'ERR_TEST_FAILURE'",
+      "  name: 'RangeError'",
+      "  stack: |-",
+      "    cart.test.cjs:1:1",
+      "  ...",
+    ].join("\n");
+    expect(
+      matchesProductionError(
+        longTapRangeError,
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        longTapRangeError,
+        "RangeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(true);
     expect(
       matchesProductionError(
         "  Error: TypeError: Cannot read properties of null (reading 'name')",

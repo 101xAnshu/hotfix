@@ -143,8 +143,22 @@ export async function startCiWatch(fixId: string, headSha: string, db?: Prisma.T
   await enqueue("watch_ci", { fixId, headSha }, { delayMs: CI_POLL_MS, db });
 }
 
+const CLAIM_TTL_MS = 120_000;
+
+function unclaimed() {
+  return {
+    OR: [{ actionClaim: null }, { actionClaimAt: { lt: new Date(Date.now() - CLAIM_TTL_MS) } }],
+  };
+}
+
 function pendingHead(fix: LoadedFix) {
-  return { id: fix.id, status: "pr_open" as const, headSha: fix.headSha, ciStatus: "pending" };
+  return {
+    id: fix.id,
+    status: "pr_open" as const,
+    headSha: fix.headSha,
+    ciStatus: "pending",
+    ...unclaimed(),
+  };
 }
 
 async function finish(fix: LoadedFix, state: Exclude<CiState, "pending">, summary: string) {
@@ -223,18 +237,17 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     const pr = await gh
       .getPullRequest(project.repoOwner, project.repoName, fix.prNumber)
       .catch(() => null);
-    if (
-      pr &&
-      !pr.merged &&
-      pr.state === "open" &&
-      pr.headSha &&
-      !sameRevision(fix.headSha, pr.headSha)
-    ) {
-      const moved = await syncExternalHeadChange(fix, pr.headSha, gh, {
-        ciStatus: "pending",
-        OR: [{ actionClaim: null }, { actionClaimAt: { lt: new Date(Date.now() - 120_000) } }],
-      });
-      if (moved) return;
+    if (pr) {
+      if (pr.merged || pr.state !== "open") return;
+      if (pr.headSha && !sameRevision(fix.headSha, pr.headSha)) {
+        const moved = await syncExternalHeadChange(fix, pr.headSha, gh, {
+          ciStatus: "pending",
+          ...unclaimed(),
+        });
+        // Never fall through to finalize the superseded head; if a repair claim is active, recheck shortly.
+        if (!moved) await startCiWatch(fixId, fix.headSha);
+        return;
+      }
     }
   }
   const elapsed = Date.now() - (fix.ciStartedAt ?? fix.updatedAt).getTime();
@@ -320,6 +333,7 @@ async function handleFailure(fix: LoadedFix, gh: GithubClient, names: string, fa
       );
       return;
     }
+    if (repaired === "pr_changed") return;
     return finish(fix, "failed", `${names} failed; ${repaired}.\n${failures.slice(0, 400)}`);
   }
   return finish(
@@ -337,7 +351,7 @@ async function repairFromCi(
   fix: LoadedFix,
   gh: GithubClient,
   failures: string,
-): Promise<true | string> {
+): Promise<true | "pr_changed" | string> {
   const { incident } = fix;
   const { project } = incident;
   if (!fix.branch) return "the PR branch is unknown";
@@ -381,19 +395,39 @@ async function repairFromCi(
   const current: Record<string, string | null> = {};
   for (const f of context.files) current[f.path] = f.content;
   const patched = applyEdits(current, check.fix.edits);
+  if (fix.headSha && !sameRevision(fix.headSha, context.baseSha)) {
+    await syncExternalHeadChange(fix, context.baseSha, gh, {
+      ciStatus: "pending",
+      ...unclaimed(),
+    });
+    return "pr_changed";
+  }
   const claimAt = new Date();
   // Claim the fix before pushing so PR sync / CI pollers don't mistake this commit for an external push.
   const { count: claimed } = await prisma.fix.updateMany({
-    where: {
-      ...pendingHead(fix),
-      OR: [{ actionClaim: null }, { actionClaimAt: { lt: new Date(claimAt.getTime() - 120_000) } }],
-    },
+    where: pendingHead(fix),
     data: { actionClaim: "repair", actionClaimAt: claimAt },
   });
   if (!claimed) return "the PR changed during repair";
-  const repairClaim = { ...pendingHead(fix), actionClaim: "repair", actionClaimAt: claimAt };
+  const repairClaim = {
+    id: fix.id,
+    status: "pr_open" as const,
+    headSha: fix.headSha,
+    ciStatus: "pending",
+    actionClaim: "repair",
+    actionClaimAt: claimAt,
+  };
   let committed = false;
+  let externalHead: string | null = null;
   try {
+    if (fix.prNumber && gh.getPullRequest) {
+      const pr = await gh.getPullRequest(project.repoOwner, project.repoName, fix.prNumber);
+      if (pr.merged || pr.state !== "open") return "pr_changed";
+      if (pr.headSha && !sameRevision(context.baseSha, pr.headSha)) {
+        externalHead = pr.headSha;
+        return "pr_changed";
+      }
+    }
     const headSha = await gh.commitFiles({
       owner: project.repoOwner,
       repo: project.repoName,
@@ -401,6 +435,7 @@ async function repairFromCi(
       branch: fix.branch,
       message: "fix: address CI failure\n\nHotfix: corrected patch after the first CI run failed.",
       files: patched.map((p) => ({ path: p.path, content: p.after })),
+      force: false,
     });
 
     // The whole PR as one diff against the base branch.
@@ -453,6 +488,11 @@ async function repairFromCi(
       await prisma.fix.updateMany({
         where: repairClaim,
         data: { actionClaim: null, actionClaimAt: null },
+      });
+    if (externalHead)
+      await syncExternalHeadChange(fix, externalHead, gh, {
+        ciStatus: "pending",
+        ...unclaimed(),
       });
   }
 }
