@@ -5,7 +5,12 @@ import { captureForWorkspace } from "../../lib/analytics";
 import { signToken, verifyToken } from "../../lib/crypto";
 import { badRequest, HttpError, notFound } from "../../lib/errors";
 import { assertSubscribed } from "../billing/billing.service";
-import { dismissFix, mergeFix, requestOpenPullRequest } from "../fixes/fixes.service";
+import {
+  dismissFix,
+  mergeFix,
+  requestOpenPullRequest,
+  unverifiedMergeReason,
+} from "../fixes/fixes.service";
 import {
   incidentSummaryInclude,
   toFixDTO,
@@ -68,13 +73,13 @@ function unavailableReason(
       ? null
       : "This patch cannot be dismissed yet.";
   if (fix.status !== "pr_open" || !fix.prNumber) return "There is no open pull request to merge.";
+  if (fix.ciStatus === "pending") return "CI is still running.";
+  if (fix.ciStatus === "failed") return "CI failed. Review the checks on GitHub.";
+  const unverified = unverifiedMergeReason(fix);
+  if (unverified) return unverified;
   if (fix.ciStatus === "unknown") return null;
   if (!ciAllowsMerge(fix.ciStatus, requireCi))
-    return fix.ciStatus === "pending"
-      ? "CI is still running."
-      : fix.ciStatus === "failed"
-        ? "CI failed. Review the checks on GitHub."
-        : "This project requires passing CI before merge, and no CI results came in.";
+    return "This project requires passing CI before merge, and no CI results came in.";
   return null;
 }
 

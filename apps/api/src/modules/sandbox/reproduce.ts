@@ -33,7 +33,22 @@ const NOT_A_MESSAGE_LINE = /^\s*(→|\d+\s|at\s)|\.(?:[cm]?[jt]sx?|py|go|rb):\d|
 // Test titles (passing, failing, or skipped), TAP subtest/assertion descriptions, and source
 // excerpts often echo the production error; strip them so only failure output matches.
 const NON_ERROR_LINE =
-  /^\s*(?:(?:FAIL|FAILED|PASS|PASSED|[✕✖✗✘×●▶✓✔○ℹ]|\((?:fail|pass|skip)\)|---\s*(?:FAIL|PASS):)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\(|(?:Got unwanted|Missing expected)\s+exception\b)/;
+  /^\s*(?:(?:FAIL|FAILED|PASS|PASSED|[✕✖✗✘×●▶✓✔○ℹ]|\((?:fail|pass|skip)\)|---\s*(?:FAIL|PASS):)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\(|(?:[A-Za-z_]\w*Error(?:\s+\[[^\]]+\])?:\s*)?(?:Got unwanted|Missing expected)\s+exception\b)/;
+// Lines separating distinct failure blocks so multi-line messages and nearby error-type lookups
+// never cross from one failure into another.
+const FAILURE_BOUNDARY = /^\s*(?:(?:\.\.\.|---)\s*$|test at\s|stack:\s*\|-?$|actual:\s*$)/;
+const EXPLICIT_ERROR_LINE =
+  /^\s*(?:actual:\s*|E\s+)?([A-Z]\w*(?:Error|Exception))(?:\s+\[[^\]]+\])?\s*:/;
+const TAP_ERROR_NAME = /^\s*name:\s*['"]?([A-Za-z_]\w*)['"]?\s*$/;
+
+type ErrorLine = { text: string; boundary: boolean };
+
+function parseErrorLines(output: string): ErrorLine[] {
+  return output.split("\n").map((raw) => {
+    if (NON_ERROR_LINE.test(raw) || FAILURE_BOUNDARY.test(raw)) return { text: "", boundary: true };
+    return { text: raw, boundary: false };
+  });
+}
 
 function stripNonErrorOutput(output: string): string {
   return output
@@ -96,17 +111,29 @@ export function matchesProductionError(
   errorType: string | null,
   message: string,
 ): boolean {
-  const bodyLines = stripNonErrorOutput(output).split("\n");
+  const bodyLines = parseErrorLines(output);
   const needType = !!errorType && errorType !== "Error";
   const typeRe = needType
     ? new RegExp(`\\b${errorType.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`)
     : null;
-  const hasErrorTypeAt = (idx: number): boolean => {
+  const hasErrorTypeAt = (start: number, end: number): boolean => {
     if (!typeRe) return true;
-    const explicit = /^\s*([A-Z]\w*Error)\s*:/.exec(bodyLines[idx]!);
+    const explicit = EXPLICIT_ERROR_LINE.exec(bodyLines[start]!.text);
     if (explicit && explicit[1] !== errorType) return false;
-    for (let j = Math.max(0, idx - 3); j <= idx; j++) {
-      if (typeRe.test(bodyLines[j]!)) return true;
+    if (typeRe.test(bodyLines[start]!.text)) return true;
+    for (let j = start - 1; j >= Math.max(0, start - 3); j--) {
+      if (bodyLines[j]!.boundary) break;
+      const prevTap = TAP_ERROR_NAME.exec(bodyLines[j]!.text);
+      if (prevTap) return prevTap[1] === errorType;
+      const prevExplicit = EXPLICIT_ERROR_LINE.exec(bodyLines[j]!.text);
+      if (prevExplicit) return prevExplicit[1] === errorType;
+      if (typeRe.test(bodyLines[j]!.text)) return true;
+    }
+    // Node TAP prints `name: 'TypeError'` after the `error:` field in the same YAML failure block.
+    for (let j = end + 1; j <= Math.min(bodyLines.length - 1, end + 6); j++) {
+      if (bodyLines[j]!.boundary || EXPLICIT_ERROR_LINE.test(bodyLines[j]!.text)) break;
+      const nextTap = TAP_ERROR_NAME.exec(bodyLines[j]!.text);
+      if (nextTap) return nextTap[1] === errorType;
     }
     return false;
   };
@@ -122,17 +149,28 @@ export function matchesProductionError(
         .split("\n")
         .find((l) => l.trim())
         ?.trim() ?? "";
-    return first.length > 0 && bodyLines.some((l, i) => l.includes(first) && hasErrorTypeAt(i));
+    return (
+      first.length > 0 &&
+      bodyLines.some((l, i) => !l.boundary && l.text.includes(first) && hasErrorTypeAt(i, i))
+    );
   }
   for (let start = 0; start < bodyLines.length; start++) {
-    if (!lineMatchesChunks(bodyLines[start]!, lines[0]!) || !hasErrorTypeAt(start)) continue;
+    if (bodyLines[start]!.boundary || !lineMatchesChunks(bodyLines[start]!.text, lines[0]!))
+      continue;
     let prev = start;
     let allMatched = true;
     for (let k = 1; k < lines.length; k++) {
       let found = -1;
       const limit = Math.min(bodyLines.length, prev + 11);
       for (let j = prev + 1; j < limit; j++) {
-        if (lineMatchesChunks(bodyLines[j]!, lines[k]!)) {
+        if (
+          bodyLines[j]!.boundary ||
+          EXPLICIT_ERROR_LINE.test(bodyLines[j]!.text) ||
+          TAP_ERROR_NAME.test(bodyLines[j]!.text)
+        ) {
+          break;
+        }
+        if (lineMatchesChunks(bodyLines[j]!.text, lines[k]!)) {
           found = j;
           break;
         }
@@ -143,7 +181,7 @@ export function matchesProductionError(
       }
       prev = found;
     }
-    if (allMatched) return true;
+    if (allMatched && hasErrorTypeAt(start, prev)) return true;
   }
   return false;
 }

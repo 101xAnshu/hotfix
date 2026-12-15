@@ -1,11 +1,17 @@
 import { prisma } from "@hotfix/db";
+import { sameRevision } from "@hotfix/shared";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
 import { workspaceHasAccess } from "../billing/billing.service";
 import { githubForProject } from "../github/github.app";
 import { removeFixActions } from "../notifications/notifications.service";
-import { lockIncident, mergeFix, settleWaitingStage } from "./fixes.service";
+import {
+  lockIncident,
+  mergeFix,
+  settleWaitingStage,
+  syncExternalHeadChange,
+} from "./fixes.service";
 
 /** How often the worker looks for PRs merged or closed on GitHub. */
 export const PR_SYNC_EVERY_MS = 2 * 60_000;
@@ -86,5 +92,9 @@ export async function syncPullRequest(fixId: string): Promise<void> {
       `PR #${fix.prNumber} was closed on GitHub without merging`,
       { actor: "GitHub" },
     );
+    return;
+  }
+  if (pr.headSha && fix.headSha && !sameRevision(fix.headSha, pr.headSha)) {
+    await syncExternalHeadChange(fix, pr.headSha, gh, unclaimed());
   }
 }

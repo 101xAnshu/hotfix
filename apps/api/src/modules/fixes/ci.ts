@@ -7,6 +7,7 @@ import {
   normalizeReproduction,
   RECHECK_PENDING_PREFIX,
   type Reproduction,
+  sameRevision,
 } from "@hotfix/shared";
 import { applyEdits, suspiciousAdditions, toUnifiedDiff } from "@hotfix/shared/patch";
 import { captureForWorkspace } from "../../lib/analytics";
@@ -28,7 +29,12 @@ import { recheckAfterRepair } from "../sandbox/reproduce";
 import { describeSandboxResult } from "../sandbox/runner";
 import { runSandboxChecks, sandboxViews } from "../sandbox/sandbox.service";
 import { getSecrets } from "../settings/settings.service";
-import { lockIncident, refreshPullRequestBody, settleWaitingStage } from "./fixes.service";
+import {
+  lockIncident,
+  refreshPullRequestBody,
+  settleWaitingStage,
+  syncExternalHeadChange,
+} from "./fixes.service";
 
 /**
  * After Hotfix opens a PR it waits for the repo's own CI. People are only asked to merge once
@@ -213,6 +219,21 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     return;
   const { project } = fix.incident;
   const gh = await githubForProject(project);
+  if (fix.prNumber && gh.getPullRequest) {
+    const pr = await gh
+      .getPullRequest(project.repoOwner, project.repoName, fix.prNumber)
+      .catch(() => null);
+    if (
+      pr &&
+      !pr.merged &&
+      pr.state === "open" &&
+      pr.headSha &&
+      !sameRevision(fix.headSha, pr.headSha)
+    ) {
+      const moved = await syncExternalHeadChange(fix, pr.headSha, gh, { ciStatus: "pending" });
+      if (moved) return;
+    }
+  }
   const elapsed = Date.now() - (fix.ciStartedAt ?? fix.updatedAt).getTime();
 
   let checks: CiCheck[];

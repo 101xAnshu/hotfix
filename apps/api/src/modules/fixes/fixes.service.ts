@@ -609,6 +609,8 @@ export async function mergeFix(
   // When it was merged on GitHub: releases may have shipped it before Hotfix synced.
   let mergedOnGithubAt: Date | null = null;
   let mergedOnGithub = false;
+  let mergedHeadSha: string | null = null;
+  let mergedInvalidatedRepro: Reproduction | null = null;
   let withoutCi = false;
   try {
     const gh = await githubForProject(project);
@@ -619,26 +621,17 @@ export async function mergeFix(
         mergeSha = pr.mergeCommitSha ?? null;
         mergedOnGithubAt = pr.mergedAt ?? null;
         mergedOnGithub = true;
+        mergedInvalidatedRepro = staleReproductionForHeadChange(fix, pr.headSha);
+        if (pr.headSha && fix.headSha && !sameRevision(fix.headSha, pr.headSha))
+          mergedHeadSha = pr.headSha;
       } else if (pr.state === "closed") {
         throw badRequest(`PR #${fix.prNumber} was closed on GitHub`);
       } else {
         const blocked = mergeBlockedReason(fix, project.requireCi);
         if (blocked) throw badRequest(blocked);
-        if (!ciAllowsMerge(fix.ciStatus, project.requireCi, fix.ciSha, pr.headSha)) {
-          const headChanged = !!fix.headSha && !sameRevision(fix.headSha, pr.headSha);
-          const prevRepro = normalizeReproduction(
-            (fix.reproduction as unknown as Reproduction | null) ?? null,
-            fix.headSha,
-          );
-          // A commit pushed outside Hotfix invalidates verification for the previous PR head.
-          const invalidatedRepro: Reproduction | undefined =
-            headChanged && prevRepro && isVerifiedReproduction(prevRepro)
-              ? {
-                  ...prevRepro,
-                  status: "error",
-                  summary: `Verification is stale: PR #${fix.prNumber} moved from ${fix.headSha!.slice(0, 7)} to ${pr.headSha.slice(0, 7)} after the sandbox run`,
-                }
-              : undefined;
+        const headChanged = !!fix.headSha && !!pr.headSha && !sameRevision(fix.headSha, pr.headSha);
+        if (headChanged || !ciAllowsMerge(fix.ciStatus, project.requireCi, fix.ciSha, pr.headSha)) {
+          const invalidatedRepro = staleReproductionForHeadChange(fix, pr.headSha);
           const followUp = await prisma.$transaction(async (tx) => {
             const { count } = await tx.fix.updateMany({
               where: { ...claim, headSha: fix.headSha, ciSha: fix.ciSha, ciStatus: fix.ciStatus },
@@ -664,6 +657,7 @@ export async function mergeFix(
                 "incident-fix-unverified",
               ])
               .catch(() => {});
+            await removeFixActions(incident.id, [fix.id]);
           }
           throw badRequest(
             !followUp
@@ -674,6 +668,10 @@ export async function mergeFix(
           );
         }
         if (syncOnly) return false;
+        if (via !== "dashboard") {
+          const unverified = unverifiedMergeReason(fix, pr.headSha);
+          if (unverified) throw badRequest(unverified);
+        }
         if (pr.draft)
           await gh.markReadyForReview(project.repoOwner, project.repoName, fix.prNumber);
         const result = await gh.mergePullRequest(
@@ -710,7 +708,16 @@ export async function mergeFix(
     await prisma.$transaction(async (tx) => {
       const { count } = await tx.fix.updateMany({
         where: claim,
-        data: { status: "merged", mergedAt, mergeSha, ...clearClaim },
+        data: {
+          status: "merged",
+          mergedAt,
+          mergeSha,
+          ...(mergedHeadSha ? { headSha: mergedHeadSha } : {}),
+          ...(mergedInvalidatedRepro
+            ? { reproduction: mergedInvalidatedRepro as unknown as Prisma.InputJsonValue }
+            : {}),
+          ...clearClaim,
+        },
       });
       if (!count) throw badRequest("Another action on this fix is in progress");
       // Fix merged, recovery unconfirmed: the incident stays open until a release with the
@@ -747,6 +754,91 @@ export async function mergeFix(
     { actor },
   );
   return true;
+}
+
+/** Invalidate a verified proof when an external commit moves the PR head past what was tested. */
+export function staleReproductionForHeadChange(
+  fix: { headSha: string | null; prNumber: number | null; reproduction: unknown },
+  nextHeadSha: string,
+): Reproduction | null {
+  if (!fix.headSha || !nextHeadSha || sameRevision(fix.headSha, nextHeadSha)) return null;
+  const prev = normalizeReproduction(
+    (fix.reproduction as unknown as Reproduction | null) ?? null,
+    fix.headSha,
+  );
+  if (!prev || !isVerifiedReproduction(prev)) return null;
+  return {
+    ...prev,
+    status: "error",
+    summary: `Verification is stale: PR #${fix.prNumber} moved from ${fix.headSha.slice(0, 7)} to ${nextHeadSha.slice(0, 7)} after the sandbox run`,
+  };
+}
+
+/**
+ * Record an external commit pushed to an open PR: advance headSha, invalidate any verified
+ * reproduction for the previous head, restart CI on the new head, refresh the PR body, label
+ * it unverified, and strip stale chat Merge buttons.
+ */
+export async function syncExternalHeadChange(
+  fix: {
+    id: string;
+    incidentId: string;
+    prNumber: number | null;
+    headSha: string | null;
+    reproduction: unknown;
+    incident: { project: { repoOwner: string; repoName: string } };
+  },
+  prHeadSha: string,
+  gh: {
+    addLabels?: (owner: string, repo: string, number: number, labels: string[]) => Promise<unknown>;
+  },
+  whereExtra: Prisma.FixWhereInput = {},
+): Promise<boolean> {
+  if (!fix.prNumber || !fix.headSha || !prHeadSha || sameRevision(fix.headSha, prHeadSha))
+    return false;
+  const invalidated = staleReproductionForHeadChange(fix, prHeadSha);
+  const { count } = await prisma.$transaction(async (tx) => {
+    const res = await tx.fix.updateMany({
+      where: { id: fix.id, status: "pr_open", headSha: fix.headSha, ...whereExtra },
+      data: {
+        headSha: prHeadSha,
+        ...(invalidated ? { reproduction: invalidated as unknown as Prisma.InputJsonValue } : {}),
+        ...startCiFields(),
+      },
+    });
+    if (res.count) await startCiWatch(fix.id, prHeadSha, tx);
+    return res;
+  });
+  if (!count) return false;
+  if (invalidated) {
+    await refreshPullRequestBody(fix.id);
+    const { project } = fix.incident;
+    await gh
+      .addLabels?.(project.repoOwner, project.repoName, fix.prNumber, ["incident-fix-unverified"])
+      .catch(() => {});
+    await removeFixActions(fix.incidentId, [fix.id]);
+    await logActivity(fix.incidentId, "fix.not_reproduced", invalidated.summary);
+  }
+  return true;
+}
+
+/**
+ * Notification merge buttons and signed action links are only offered when reproduction has not
+ * failed or gone stale. Enforce the same gate on execution so older buttons cannot merge an
+ * unverified PR head.
+ */
+export function unverifiedMergeReason(
+  fix: { reproduction: unknown; headSha?: string | null; prNumber: number | null },
+  prHeadSha?: string,
+): string | null {
+  const reproduction = normalizeReproduction(
+    (fix.reproduction as unknown as Reproduction | null) ?? null,
+    prHeadSha ?? fix.headSha,
+  );
+  if (reproduction && !isVerifiedReproduction(reproduction)) {
+    return `PR #${fix.prNumber ?? "?"} is not verified (${reproduction.summary}). Review and merge it from the dashboard or GitHub.`;
+  }
+  return null;
 }
 
 /** Why the merge can't happen with the CI state Hotfix has, or null. */

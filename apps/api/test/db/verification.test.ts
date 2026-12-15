@@ -631,6 +631,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
         row.id,
       );
 
+      gh.getPullRequest.mockImplementation(async () => ({
+        state: "open",
+        merged: false,
+        draft: false,
+        headSha: "repair333",
+        mergeCommitSha: null,
+        mergedAt: null,
+      }));
       const pendingRecheck = recheckAfterRepair(f.id, "repair333");
       await entered.promise;
 

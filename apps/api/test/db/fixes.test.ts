@@ -861,4 +861,108 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     expect(await current(id)).toMatchObject({ status: "pr_open", ...cleared });
     expect(await jobs()).toEqual([]);
   });
+
+  test("PR sync detects an external head push, invalidates verification, restarts CI, and blocks old notification merges", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "bbb2222",
+      ciSha: "bbb2222",
+      ciStatus: "passed",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "bbb2222",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    const { workspaceId } = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    const { actionUrl, describeAction, executeAction } = await import(
+      "../../src/modules/actions/actions.service"
+    );
+    const { runChatAction } = await import("../../src/modules/notifications/chat-actions");
+    const oldToken = actionUrl("merge", workspaceId, incidentId, id).split("/").pop()!;
+    expect((await describeAction(oldToken)).available).toBe(true);
+
+    // An external commit arrives on GitHub and is discovered by periodic PR sync.
+    gh.pr.headSha = "eee5555";
+    await prSync.syncOpenPullRequests();
+    expect(await current(id)).toMatchObject({
+      headSha: "eee5555",
+      ciStatus: "pending",
+      ciSha: null,
+      reproduction: {
+        status: "error",
+        summary: "Verification is stale: PR #1 moved from bbb2222 to eee5555 after the sandbox run",
+      },
+    });
+    expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+    expect(gh.updatePullRequestBody.mock.calls[0]![3]).toContain("Incident fix unverified");
+    expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
+    expect(await jobs()).toContainEqual({
+      type: "watch_ci",
+      payload: { fixId: id, headSha: "eee5555" },
+    });
+
+    // CI passes on the new unverified head.
+    gh.listChecks.mockImplementation(async () => [passed]);
+    await ci.watchCi(id, "eee5555");
+    expect(await current(id)).toMatchObject({ ciStatus: "passed", ciSha: "eee5555" });
+
+    // Older signed action links and chat Merge buttons must stay blocked on the unverified head.
+    const described = await describeAction(oldToken);
+    expect(described.available).toBe(false);
+    expect(described.unavailableReason).toContain("not verified");
+    await expect(executeAction(oldToken)).rejects.toThrow("not verified");
+    await expect(runChatAction(workspaceId, "m", id, "alice", "telegram")).rejects.toThrow(
+      "not verified",
+    );
+    expect(gh.mergePullRequest).not.toHaveBeenCalled();
+
+    // Explicit dashboard merge remains available after human review.
+    await service.mergeFix(id, "alice", { via: "dashboard" });
+    expect(gh.mergePullRequest).toHaveBeenCalledTimes(1);
+  });
+
+  test("watchCi catches an external head push instead of finishing CI on the superseded commit", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "bbb2222",
+      ciSha: null,
+      ciStatus: "pending",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "bbb2222",
+        before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+        after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    await prisma.incident.update({ where: { id: incidentId }, data: { stage: "pr_open" } });
+    gh.pr.headSha = "fff6666";
+    gh.listChecks.mockImplementation(async () => [passed]);
+
+    await ci.watchCi(id, "bbb2222");
+    expect(gh.listChecks).not.toHaveBeenCalled();
+    expect(await current(id)).toMatchObject({
+      headSha: "fff6666",
+      ciStatus: "pending",
+      ciSha: null,
+      reproduction: {
+        status: "error",
+        summary: "Verification is stale: PR #1 moved from bbb2222 to fff6666 after the sandbox run",
+      },
+    });
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "fff6666" } },
+    ]);
+    expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
+  });
 });
