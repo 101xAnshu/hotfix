@@ -407,7 +407,7 @@ export class GithubClient {
     } catch {
       // Labels are best effort (token may lack issues:write).
     }
-    return { number: data.number, url: data.html_url };
+    return { number: data.number, url: data.html_url, baseSha: data.base?.sha };
   }
 
   /** Best effort, like the labels at creation. */

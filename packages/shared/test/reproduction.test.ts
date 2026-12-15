@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import {
   allRunsMatched,
   classifyControlFailure,
+  isRecheckPending,
   isVerifiedReproduction,
+  normalizeReproduction,
+  RECHECK_PENDING_PREFIX,
   type Reproduction,
   type ReproductionRun,
   sameRevision,
@@ -151,5 +154,44 @@ describe("classifyControlFailure", () => {
       status: "different_failure",
       detail: "the test failed with a different error on the base branch",
     });
+  });
+});
+
+describe("normalizeReproduction", () => {
+  test("downgrades historical reproduced rows with mismatched control runs", () => {
+    const legacy = baseRepro({
+      baseRevision: "head0001234",
+      control: run("failed", [[1, false]]),
+    });
+    expect(normalizeReproduction(legacy)).toMatchObject({
+      status: "different_failure",
+      summary:
+        "Original failure not reproduced on head000: the test failed with a different error on the base branch",
+    });
+    expect(normalizeReproduction(baseRepro())).toEqual(baseRepro());
+    expect(normalizeReproduction(null)).toBeNull();
+  });
+});
+
+describe("isRecheckPending", () => {
+  test("matches only recent pending rechecks for the active PR head", () => {
+    const pending = baseRepro({
+      status: "error",
+      after: null,
+      afterRevision: "repair111",
+      summary: `${RECHECK_PENDING_PREFIX} re-running the regression test on repair1`,
+      at: new Date().toISOString(),
+    });
+    expect(isRecheckPending(pending, "repair111")).toBe(true);
+    expect(isRecheckPending(pending, "repair222")).toBe(false);
+    expect(isRecheckPending({ ...pending, after: run("passed", [[0, false]]) }, "repair111")).toBe(
+      false,
+    );
+    expect(
+      isRecheckPending(
+        { ...pending, at: new Date(Date.now() - 10 * 60_000).toISOString() },
+        "repair111",
+      ),
+    ).toBe(false);
   });
 });

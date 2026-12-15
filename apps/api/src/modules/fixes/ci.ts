@@ -1,5 +1,13 @@
 import { type Prisma, prisma } from "@hotfix/db";
-import type { FileEdit, FixDTO } from "@hotfix/shared";
+import {
+  type FileEdit,
+  type FixDTO,
+  isRecheckPending,
+  isVerifiedReproduction,
+  normalizeReproduction,
+  RECHECK_PENDING_PREFIX,
+  type Reproduction,
+} from "@hotfix/shared";
 import { applyEdits, suspiciousAdditions, toUnifiedDiff } from "@hotfix/shared/patch";
 import { captureForWorkspace } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
@@ -227,8 +235,10 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
   });
 
   if (!checksWritten.count) return;
+  const recheckPending = () =>
+    isRecheckPending((fix.reproduction as unknown as Reproduction | null) ?? null, fix.headSha);
   if (state === "none") {
-    if (elapsed < NO_CI_GRACE_MS) {
+    if (elapsed < NO_CI_GRACE_MS || recheckPending()) {
       await startCiWatch(fixId, fix.headSha);
       return;
     }
@@ -253,6 +263,11 @@ export async function watchCi(fixId: string, headSha?: string): Promise<void> {
     return finish(fix, "failed", "CI didn't finish within 30 minutes");
   }
   if (state === "passed") {
+    // Wait for the regression recheck on a repaired head before publishing a merge-ready state.
+    if (recheckPending()) {
+      await startCiWatch(fixId, fix.headSha);
+      return;
+    }
     const n = views.length;
     return finish(fix, "passed", `CI passed (${n} check${n === 1 ? "" : "s"})`);
   }
@@ -361,6 +376,20 @@ async function repairFromCi(
       after: (await gh.getFile(project.repoOwner, project.repoName, path, headSha)) ?? "",
     })),
   );
+  const prevRepro = normalizeReproduction(
+    (fix.reproduction as unknown as Reproduction | null) ?? null,
+  );
+  const pendingRepro: Reproduction | undefined =
+    fix.testPath && prevRepro?.before && isVerifiedReproduction(prevRepro)
+      ? {
+          ...prevRepro,
+          status: "error",
+          after: null,
+          afterRevision: headSha,
+          summary: `${RECHECK_PENDING_PREFIX} re-running the regression test on ${headSha.slice(0, 7)}`,
+          at: new Date().toISOString(),
+        }
+      : undefined;
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.fix.updateMany({
       where: pendingHead(fix),
@@ -368,6 +397,7 @@ async function repairFromCi(
         edits: edits as unknown as Prisma.InputJsonValue,
         diff: toUnifiedDiff(full.filter((f) => f.before !== f.after)),
         headSha,
+        ...(pendingRepro ? { reproduction: pendingRepro as unknown as Prisma.InputJsonValue } : {}),
         ciAttempts: { increment: 1 },
         ...startCiFields(),
       },

@@ -61,3 +61,43 @@ export function classifyControlFailure(control: ReproductionRun): {
     };
   return null;
 }
+
+export const RECHECK_PENDING_PREFIX = "Verification pending:";
+
+/**
+ * Normalize a stored Reproduction so historical rows written before control runs had to match
+ * production never leak a "reproduced" verdict or stale summary to API, UI, or notifications.
+ */
+export function normalizeReproduction(r: Reproduction | null | undefined): Reproduction | null {
+  if (!r) return null;
+  if (r.status === "reproduced" && r.control) {
+    const failure = classifyControlFailure(r.control);
+    if (failure) {
+      const base = r.baseRevision ? r.baseRevision.slice(0, 7) : "the base branch";
+      return {
+        ...r,
+        status: failure.status,
+        summary: `Original failure not reproduced on ${base}: ${failure.detail}`,
+      };
+    }
+  }
+  return r;
+}
+
+/** True while a CI-repair regression recheck is still running for this PR head. */
+export function isRecheckPending(
+  r: Reproduction | null | undefined,
+  headSha: string | null | undefined,
+  maxAgeMs = 5 * 60_000,
+): boolean {
+  if (!r || !headSha) return false;
+  if (
+    r.status !== "error" ||
+    r.after !== null ||
+    !sameRevision(r.afterRevision, headSha) ||
+    !r.summary.startsWith(RECHECK_PENDING_PREFIX)
+  )
+    return false;
+  const age = Date.now() - Date.parse(r.at);
+  return Number.isFinite(age) && age < maxAgeMs;
+}

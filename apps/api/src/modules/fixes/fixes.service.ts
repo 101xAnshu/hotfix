@@ -1,9 +1,9 @@
 import { type FixStatus, type IncidentStage, type Prisma, prisma } from "@hotfix/db";
 import {
-  classifyControlFailure,
   type FileEdit,
   formatShortId,
   isVerifiedReproduction,
+  normalizeReproduction,
   type Reproduction,
   type ReproductionRun,
   sameRevision,
@@ -77,7 +77,7 @@ export function verificationSection(input: {
   ciStatus: string | null;
   ciSummary: string | null;
 }): string {
-  const r = input.reproduction;
+  const r = normalizeReproduction(input.reproduction);
   const verified = isVerifiedReproduction(r);
   const lines: string[] = ["### Verification"];
   if (!verified) {
@@ -206,21 +206,36 @@ function bodyFor(fix: FixForBody) {
   });
 }
 
-/** Rewrite the PR body with the latest verification results (after CI finishes). Best effort. */
-export async function refreshPullRequestBody(fixId: string): Promise<void> {
-  try {
-    const fix = await loadFix(fixId);
-    if (!fix.prNumber) return;
-    const gh = await githubForProject(fix.incident.project);
-    await gh.updatePullRequestBody(
-      fix.incident.project.repoOwner,
-      fix.incident.project.repoName,
-      fix.prNumber,
-      bodyFor(fix),
-    );
-  } catch (err) {
-    logger.warn("could not update the PR body", { fixId, err });
-  }
+const prBodyUpdates = new Map<string, Promise<void>>();
+
+/**
+ * Rewrite the PR body with the latest verification results (after CI or repair recheck).
+ * Serialized per fix so an older in-flight refresh can never overwrite a newer verdict.
+ */
+export function refreshPullRequestBody(fixId: string): Promise<void> {
+  const prev = prBodyUpdates.get(fixId) ?? Promise.resolve();
+  const run = prev
+    .catch(() => {})
+    .then(async () => {
+      try {
+        const fix = await loadFix(fixId);
+        if (!fix.prNumber) return;
+        const gh = await githubForProject(fix.incident.project);
+        await gh.updatePullRequestBody(
+          fix.incident.project.repoOwner,
+          fix.incident.project.repoName,
+          fix.prNumber,
+          bodyFor(fix),
+        );
+      } catch (err) {
+        logger.warn("could not update the PR body", { fixId, err });
+      }
+    });
+  prBodyUpdates.set(fixId, run);
+  void run.finally(() => {
+    if (prBodyUpdates.get(fixId) === run) prBodyUpdates.delete(fixId);
+  });
+  return run;
 }
 
 /** Create a branch + commit + PR for a ready fix. Re-applies the edits on the latest base branch. */
@@ -313,15 +328,7 @@ export async function openPullRequest(fixId: string): Promise<void> {
       };
   }
   // Reject older stored proofs whose base-branch control did not match production.
-  if (reproduction?.status === "reproduced" && reproduction.control) {
-    const controlFailure = classifyControlFailure(reproduction.control);
-    if (controlFailure)
-      reproduction = {
-        ...reproduction,
-        status: controlFailure.status,
-        summary: `Original failure not reproduced on ${project.defaultBranch}: ${controlFailure.detail}`,
-      };
-  }
+  reproduction = normalizeReproduction(reproduction);
   const staleFor = (currentBase: string) =>
     reproduction?.status === "reproduced" &&
     reproduction.baseRevision &&
@@ -368,6 +375,31 @@ export async function openPullRequest(fixId: string): Promise<void> {
     }),
     labels: verified ? ["hotfix"] : ["hotfix", "incident-fix-unverified"],
   });
+  // If the default branch moved while GitHub created the PR, reconcile against its actual base.
+  if (reproduction?.status === "reproduced" && reproduction.baseRevision) {
+    const actualBaseSha =
+      (pr as { baseSha?: string }).baseSha ??
+      (await gh.getBranchSha(owner, repo, project.defaultBranch));
+    const reconciled = staleFor(actualBaseSha);
+    if (reconciled !== reproduction) {
+      reproduction = reconciled;
+      await gh
+        .updatePullRequestBody?.(
+          owner,
+          repo,
+          pr.number,
+          bodyFor({
+            ...fix,
+            testPath,
+            reproduction: reproduction as unknown as typeof fix.reproduction,
+            ciStatus: "pending",
+            ciSummary: null,
+          }),
+        )
+        .catch((err) => logger.warn("could not reconcile stale PR body", { fixId, err }));
+      await gh.addLabels?.(owner, repo, pr.number, ["incident-fix-unverified"]).catch(() => {});
+    }
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.fix.update({

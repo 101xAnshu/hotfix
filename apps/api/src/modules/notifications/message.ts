@@ -2,6 +2,7 @@ import type { Analysis, Fix, Incident, Project } from "@hotfix/db";
 import {
   formatShortId,
   isVerifiedReproduction,
+  normalizeReproduction,
   type Reproduction,
   type TraceStep,
   truncate,
@@ -67,8 +68,15 @@ export function buildMessage(input: {
   // Older queued jobs still say "ci_failed"; it's a handoff now.
   const kind: NotifyKind = input.kind === "ci_failed" ? "handoff" : input.kind;
   const reason: HandoffReason | undefined = input.kind === "ci_failed" ? "ci_failed" : input.reason;
+  const reproduction = normalizeReproduction(
+    (fix?.reproduction as unknown as Reproduction | null) ?? null,
+  );
+  const unverifiedFix =
+    !!fix && fix.status !== "dismissed" && !isVerifiedReproduction(reproduction);
+  const failedReproduction = !!reproduction && !isVerifiedReproduction(reproduction);
   const unknownCi = kind === "pr_opened" && fix?.ciStatus === "unknown";
-  const [emoji, heading, color] = HEADINGS[unknownCi ? "failed" : kind];
+  const unverifiedPr = kind === "pr_opened" && failedReproduction && !unknownCi;
+  const [emoji, heading, color] = HEADINGS[unknownCi || unverifiedPr ? "failed" : kind];
   if (kind === "test") {
     return {
       kind,
@@ -110,9 +118,7 @@ export function buildMessage(input: {
       label: "Recovered",
       text: `No new errors in the ${env.FIX_VERIFY_MINUTES} min after release ${fix.deployedRelease ? fix.deployedRelease.slice(0, 12) : "with the fix"} (containing PR #${fix.prNumber}) went live.`,
     });
-  const reproduction = (fix?.reproduction as unknown as Reproduction | null) ?? null;
-  const unverifiedFix =
-    !!fix && fix.status !== "dismissed" && !isVerifiedReproduction(reproduction);
+
   if (kind === "recurred" && fix?.mergedAt)
     sections.push({
       label: "Came back",
@@ -159,7 +165,10 @@ export function buildMessage(input: {
         text: truncate(fix.explanation, 400),
       });
     if (reproduction && !closed && kind !== "handoff")
-      sections.push({ label: "Reproduction", text: truncate(reproduction.summary, 300) });
+      sections.push({
+        label: failedReproduction ? "Reproduction (Incident fix unverified)" : "Reproduction",
+        text: truncate(reproduction.summary, 300),
+      });
   } else if (analysis?.manualSteps.length && !closed && kind !== "handoff") {
     sections.push({
       label: "Next steps",
@@ -178,7 +187,11 @@ export function buildMessage(input: {
   if ((kind === "pr_opened" || kind === "handoff") && fix?.status === "pr_open") {
     // Merge only once the repo's own CI passed, or (when the project allows it) CI reported
     // nothing. GitHub still enforces required checks and branch protection on top of this.
-    if (kind === "pr_opened" && ciAllowsMerge(fix.ciStatus, project.requireCi))
+    if (
+      kind === "pr_opened" &&
+      !failedReproduction &&
+      ciAllowsMerge(fix.ciStatus, project.requireCi)
+    )
       buttons.push({
         label: fix.ciStatus === "passed" ? "✅ Merge" : "Merge without CI results",
         callback: `m:${fix.id}`,
@@ -219,14 +232,16 @@ export function buildMessage(input: {
     emoji,
     heading: unknownCi
       ? "CI status unknown"
-      : kind === "pr_opened" &&
-          fix?.status === "pr_open" &&
-          fix.ciStatus !== "passed" &&
-          !ciAllowsMerge(fix.ciStatus, project.requireCi)
-        ? "PR open, no CI results: merge needs passing CI"
-        : kind === "handoff" && reason
-          ? `Needs you: ${HANDOFF_HEADINGS[reason]}`
-          : heading,
+      : unverifiedPr
+        ? "PR open, fix not verified"
+        : kind === "pr_opened" &&
+            fix?.status === "pr_open" &&
+            fix.ciStatus !== "passed" &&
+            !ciAllowsMerge(fix.ciStatus, project.requireCi)
+          ? "PR open, no CI results: merge needs passing CI"
+          : kind === "handoff" && reason
+            ? `Needs you: ${HANDOFF_HEADINGS[reason]}`
+            : heading,
     title: `${shortId} · ${truncate(analysis?.title ?? incident.title, 100)}`,
     subtitle,
     sections,

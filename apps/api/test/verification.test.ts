@@ -11,6 +11,7 @@ import {
   verificationSection,
 } from "../src/modules/fixes/fixes.service";
 import { countsAsRecurrence, sameRoute } from "../src/modules/fixes/verify";
+import { toFixDTO } from "../src/modules/incidents/incidents.mapper";
 import { incidentTitle } from "../src/modules/ingest/ingest.service";
 import { buildMessage } from "../src/modules/notifications/message";
 import { pagerDutyAction } from "../src/modules/notifications/senders/pagerduty";
@@ -139,8 +140,32 @@ describe("reproduction: matching the production error", () => {
     ).toBe(true);
   });
 
-  test("strips test runner headers echoing the production error without hiding real errors below", () => {
-    for (const prefix of ["FAIL ", "✕ ", "✗ ", "× ", "● ", "(fail) "]) {
+  test("preserves exact case and numeric keys in quoted property names", () => {
+    expect(
+      matchesProductionError(
+        "TypeError: Cannot read properties of null (reading 'Name')",
+        "TypeError",
+        "Cannot read properties of null (reading 'name')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        "TypeError: Cannot read properties of null (reading '1')",
+        "TypeError",
+        "Cannot read properties of null (reading '0')",
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionError(
+        "TypeError: Cannot read properties of null (reading '0')",
+        "TypeError",
+        "Cannot read properties of null (reading '0')",
+      ),
+    ).toBe(true);
+  });
+
+  test("strips test runner headers, Node TAP lines, and source excerpts without hiding real errors", () => {
+    for (const prefix of ["FAIL ", "FAILED ", "✕ ", "✖ ", "✗ ", "✘ ", "× ", "● ", "(fail) "]) {
       const header = `${prefix}avoids TypeError: ${TYPE_ERROR}`;
       expect(
         matchesProductionError(`${header}\nSyntaxError: Unexpected token`, "TypeError", TYPE_ERROR),
@@ -149,6 +174,36 @@ describe("reproduction: matching the production error", () => {
         matchesProductionError(`${header}\nTypeError: ${TYPE_ERROR}`, "TypeError", TYPE_ERROR),
       ).toBe(true);
     }
+    const nodeTap = [
+      `# Subtest: avoids TypeError: ${TYPE_ERROR}`,
+      `not ok 1 - avoids TypeError: ${TYPE_ERROR}`,
+      "  ---",
+      "  error: |-",
+      "    SyntaxError: Unexpected token",
+    ].join("\n");
+    expect(matchesProductionError(nodeTap, "TypeError", TYPE_ERROR)).toBe(false);
+
+    const jestExcerpt = [
+      `  12 | test("avoids TypeError: ${TYPE_ERROR}", () => {`,
+      "> 13 |   throw new SyntaxError('bad');",
+      "     |   ^",
+      "SyntaxError: bad",
+    ].join("\n");
+    expect(matchesProductionError(jestExcerpt, "TypeError", TYPE_ERROR)).toBe(false);
+
+    // HTTP status matching also ignores test titles and source excerpts.
+    expect(
+      matchesProductionStatus(
+        '# Subtest: expected 502 to be 200\nnot ok 1 - expected 502 to be 200\n  12 | it("expected 502 to be 200", () => {})\nSyntaxError: bad',
+        502,
+      ),
+    ).toBe(false);
+    expect(
+      matchesProductionStatus(
+        "# Subtest: cart returns 200\nAssertionError: expected 502 to be 200",
+        502,
+      ),
+    ).toBe(true);
   });
 
   test("multi-line Prisma errors match on their message lines, not the code excerpt", () => {
@@ -735,13 +790,73 @@ describe("verification section in the PR body", () => {
     );
   });
 
-  test("historical rows with a mismatched control are treated as unverified", () => {
+  test("historical rows with a mismatched control are normalized in PR body, API DTO, and notifications", () => {
     const badControl = {
       ...base,
       control: run("failed", [[1, false]], "RangeError: Invalid time value"),
     };
     expect(isVerifiedFix(badControl)).toBe(false);
     expect(section(badControl)).toContain("Incident fix unverified");
+
+    const dto = toFixDTO({
+      id: "fix1",
+      analysisId: "a1",
+      status: "pr_open",
+      explanation: null,
+      edits: [],
+      diff: "",
+      branch: "hotfix/hf-1",
+      prNumber: 7,
+      prUrl: "https://github.com/acme/web/pull/7",
+      error: null,
+      outcome: null,
+      outcomeAt: null,
+      ciStatus: "passed",
+      ciSummary: "CI passed (1 check)",
+      ciChecks: [],
+      ciAttempts: 0,
+      testPath: badControl.testPath,
+      testContent: "test()",
+      reproduction: badControl,
+      mergeSha: null,
+      deployedRelease: null,
+      deployedAt: null,
+      createdAt: new Date("2026-12-01T00:00:00Z"),
+      updatedAt: new Date("2026-12-01T00:00:00Z"),
+    } as never);
+    expect(dto.reproduction?.status).toBe("different_failure");
+    expect(dto.reproduction?.summary).toContain("Original failure not reproduced on head000");
+
+    const msg = buildMessage({
+      kind: "pr_opened",
+      incident: {
+        id: "inc1",
+        seq: 1,
+        title: "Checkout crash",
+        message: TYPE_ERROR,
+        environment: "production",
+        occurrences: 2,
+        severity: "high",
+      } as never,
+      project: { name: "web", requireCi: true } as never,
+      analysis: { status: "completed", title: "Checkout crash", summary: "Null read" } as never,
+      fix: {
+        id: "fix1",
+        status: "pr_open",
+        explanation: null,
+        diff: "+x",
+        prNumber: 7,
+        prUrl: "https://github.com/acme/web/pull/7",
+        ciStatus: "passed",
+        ciSummary: "CI passed (1 check)",
+        reproduction: badControl,
+      } as never,
+    });
+    expect(msg.heading).toBe("PR open, fix not verified");
+    expect(msg.buttons.some((b) => b.callback === "m:fix1")).toBe(false);
+    const reproSection = msg.sections.find((s) => s.label.includes("Reproduction"));
+    expect(reproSection?.label).toContain("Incident fix unverified");
+    expect(reproSection?.text).toContain("Original failure not reproduced on head000");
   });
 });
 

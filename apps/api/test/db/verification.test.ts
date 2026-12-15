@@ -26,6 +26,9 @@ function github() {
     getBranchSha: mock(async () => "head000"),
     getFile: mock(async () => "const x = a.line1;"),
     downloadTarball: mock(async () => new ArrayBuffer(8)),
+    listChecks: mock(
+      async (): Promise<unknown[]> => [{ name: "ci", status: "completed", conclusion: "success" }],
+    ),
     updatePullRequestBody: mock(async (_o: string, _r: string, _n: number, _body: string) => {}),
     addLabels: mock(async (_o: string, _r: string, _n: number, _labels: string[]) => {}),
   };
@@ -565,6 +568,89 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("reproduce, recover, hand off", 
         afterRevision: "repair222",
       });
       expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(2);
+    });
+
+    test("concurrent CI completion waits for in-flight repair recheck and cannot restore a stale verified body", async () => {
+      const { recheckAfterRepair } = await import("../../src/modules/sandbox/reproduce");
+      const { watchCi } = await import("../../src/modules/fixes/ci");
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      sandbox.setSandboxRunnerFactory(async () => ({
+        name: "Fake",
+        run: async () => {
+          entered.resolve();
+          await release.promise;
+          return {
+            status: "failed" as const,
+            durationMs: 1,
+            steps: [
+              {
+                name: "test" as const,
+                command: "vitest",
+                exitCode: 1,
+                output: `TypeError: ${PROD_ERROR}`,
+                ms: 1,
+              },
+            ],
+          };
+        },
+      }));
+
+      const p = await prisma.project.update({
+        where: { id: (await project()).id },
+        data: { checkInstall: "npm ci", checkTest: "vitest run {files}" },
+      });
+      const row = await incident(p, {
+        errorType: "TypeError",
+        message: PROD_ERROR,
+        stage: "pr_open",
+      });
+      const f = await fix(
+        {
+          status: "pr_open",
+          prNumber: 43,
+          headSha: "repair333",
+          ciStatus: "pending",
+          ciAttempts: 1,
+          testPath: "src/checkout.legacy.test.ts",
+          testContent: "test()",
+          reproduction: {
+            status: "reproduced",
+            summary: "Reproduced",
+            revision: "abc1234",
+            revisionSource: "release",
+            baseRevision: "head000",
+            testPath: "src/checkout.legacy.test.ts",
+            runner: "Fake",
+            before: { status: "failed", runs: [{ exitCode: 1, matched: true }], output: "" },
+            after: { status: "passed", runs: [{ exitCode: 0, matched: false }], output: "" },
+            control: null,
+            at: new Date().toISOString(),
+          },
+        },
+        row.id,
+      );
+
+      const pendingRecheck = recheckAfterRepair(f.id, "repair333");
+      await entered.promise;
+
+      // While recheck is running, watchCi must defer rather than publish the old verified proof.
+      await watchCi(f.id, "repair333");
+      expect((await fixOf(f.id)).ciStatus).toBe("pending");
+      expect(gh.updatePullRequestBody).not.toHaveBeenCalled();
+
+      // Now let the failing recheck complete, then run watchCi; final PR body stays unverified.
+      release.resolve();
+      await pendingRecheck;
+      expect((await fixOf(f.id)).reproduction).toMatchObject({
+        status: "fix_failed",
+        afterRevision: "repair333",
+      });
+      await watchCi(f.id, "repair333");
+      expect((await fixOf(f.id)).ciStatus).toBe("passed");
+      const lastBody = gh.updatePullRequestBody.mock.calls.at(-1)![3];
+      expect(lastBody).toContain("Incident fix unverified");
+      expect(lastBody).toContain("Same test on `repair3`, with the fix | ❌ Failed");
     });
   });
 

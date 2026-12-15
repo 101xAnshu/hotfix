@@ -22,7 +22,10 @@ function github() {
     openPullRequest: mock(async (_opts: unknown) => ({
       number: 1,
       url: "https://example.test/pull/1",
+      baseSha: undefined as string | undefined,
     })),
+    updatePullRequestBody: mock(async (_o: string, _r: string, _n: number, _body: string) => {}),
+    addLabels: mock(async (_o: string, _r: string, _n: number, _labels: string[]) => {}),
   };
 }
 
@@ -178,6 +181,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     const opened = gh.openPullRequest.mock.calls[0]![0] as { labels: string[]; body: string };
     expect(opened.labels).toEqual(["hotfix", "incident-fix-unverified"]);
     expect(opened.body).toContain("Incident fix unverified");
+    expect(await current(id)).toMatchObject({
+      status: "pr_open",
+      reproduction: { status: "error", baseRevision: "base0000" },
+    });
+  });
+
+  test("a base branch move during gh.openPullRequest reconciles PR body, labels, and stored verdict", async () => {
+    gh.getBranchSha.mockImplementation(async () => "base0000");
+    gh.openPullRequest.mockImplementation(async () => ({
+      number: 1,
+      url: "https://example.test/pull/1",
+      baseSha: "moved777",
+    }));
+    gh.getFile.mockImplementation(async (...args: unknown[]) =>
+      args[2] === "file.ts" ? "before" : (null as never),
+    );
+    const { id } = await fix({
+      status: "ready",
+      edits: [{ path: "file.ts", search: "before", replace: "after" }],
+      testPath: "src/cart.test.ts",
+      testContent: "test()",
+      reproduction: {
+        status: "reproduced",
+        summary: "Reproduced",
+        revision: "prod000",
+        baseRevision: "base0000",
+      },
+    });
+    await service.openPullRequest(id);
+    expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+    expect(gh.updatePullRequestBody.mock.calls[0]![3]).toContain("Incident fix unverified");
+    expect(gh.updatePullRequestBody.mock.calls[0]![3]).toContain("moved from base000 to moved77");
+    expect(gh.addLabels).toHaveBeenCalledWith("team", "app", 1, ["incident-fix-unverified"]);
     expect(await current(id)).toMatchObject({
       status: "pr_open",
       reproduction: { status: "error", baseRevision: "base0000" },

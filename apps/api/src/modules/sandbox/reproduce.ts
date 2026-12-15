@@ -4,6 +4,8 @@ import {
   classifyControlFailure,
   type FileEdit,
   isVerifiedReproduction,
+  normalizeReproduction,
+  RECHECK_PENDING_PREFIX,
   type Reproduction,
   type ReproductionRun,
   sameRevision,
@@ -23,18 +25,51 @@ import { sandboxRunnerFor } from "./sandbox.service";
 /** Runs of the regression test per revision: production's, the PR's base, and with the patch. */
 export const REPRODUCTION_RUNS = 1;
 
+const PRESERVED_IDENT =
+  /(\b(?:reading|setting|attribute|property|module|column|field)\s+|fields:\s*\()((["'`])(?:(?!\3)[^\n]){0,200}\3)/gi;
 const VALUE =
-  /(?<!\b(?:reading|setting|attribute|property|module|column|field)\s)(?<!fields:\s*\()(["'`])(?:(?!\1)[^\n]){0,200}\1|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b[0-9a-f]{12,}\b|\bc[a-z0-9]{20,}\b|-?\b\d+(?:\.\d+)?\b/gi;
+  /(["'`])(?:(?!\1)[^\n]){0,200}\1|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b[0-9a-f]{12,}\b|\bc[a-z0-9]{20,}\b|-?\b\d+(?:\.\d+)?\b/gi;
 const NOT_A_MESSAGE_LINE = /^\s*(→|\d+\s|at\s)|\.(?:[cm]?[jt]sx?|py|go|rb):\d|^\s*$/;
-const TEST_HEADER_LINE = /^\s*(?:FAIL|✕|✗|×|●|\(fail\))\s/;
+// Test titles, TAP subtest lines, and source-code excerpts often echo the production error;
+// strip them so only actual failure output participates in matching.
+const NON_ERROR_LINE =
+  /^\s*(?:(?:FAIL|FAILED|[✕✖✗✘×●▶]|\(fail\)|---\s*FAIL:)\s|#\s*Subtest:|(?:not\s+)?ok\s+\d+\b|❯\s+.*\s>\s|(?:[>→❯]\s*)?\d+\s*[|│]|[|│](?:\s|$)|_{3,}\s.*\s_{3,}\s*$|(?:it|test|describe)\s*(?:\.(?:only|skip|todo|each))?\s*\()/;
 
-/** The fixed parts of a message line, with ids, numbers and quoted values cut out. */
-function literalChunks(line: string): string[] {
-  return line
+function stripNonErrorOutput(output: string): string {
+  return output
+    .split("\n")
+    .filter((l) => !NON_ERROR_LINE.test(l))
+    .join("\n");
+}
+
+type MatchChunk = { text: string; exact: boolean };
+
+function plainChunks(segment: string): MatchChunk[] {
+  return segment
     .split(VALUE)
     .filter((part, i) => i % 2 === 0 && part !== undefined)
     .map((part) => part.trim())
-    .filter((part) => part.length >= 3);
+    .filter((part) => part.length >= 3)
+    .map((text) => ({ text, exact: false }));
+}
+
+/**
+ * The fixed parts of a message line, with volatile ids, numbers and values cut out, while
+ * preserving quoted property, field, column, and module identifiers verbatim (case and digits).
+ */
+function literalChunks(line: string): MatchChunk[] {
+  const chunks: MatchChunk[] = [];
+  let cursor = 0;
+  for (const m of line.matchAll(PRESERVED_IDENT)) {
+    const start = m.index ?? 0;
+    if (start > cursor) chunks.push(...plainChunks(line.slice(cursor, start)));
+    const prefix = m[1]!.trim();
+    if (prefix.length >= 3) chunks.push({ text: prefix, exact: false });
+    chunks.push({ text: m[2]!, exact: true });
+    cursor = start + m[0].length;
+  }
+  if (cursor < line.length) chunks.push(...plainChunks(line.slice(cursor)));
+  return chunks;
 }
 
 /**
@@ -46,11 +81,7 @@ export function matchesProductionError(
   errorType: string | null,
   message: string,
 ): boolean {
-  // Test names often echo the production error; match only against the failure body.
-  const body = output
-    .split("\n")
-    .filter((l) => !TEST_HEADER_LINE.test(l))
-    .join("\n");
+  const body = stripNonErrorOutput(output);
   if (
     errorType &&
     errorType !== "Error" &&
@@ -61,7 +92,7 @@ export function matchesProductionError(
     .split("\n")
     .filter((l) => !NOT_A_MESSAGE_LINE.test(l))
     .map(literalChunks)
-    .filter((chunks) => chunks.join("").length >= 12)
+    .filter((chunks) => chunks.reduce((n, c) => n + c.text.length, 0) >= 12)
     .slice(0, 3);
   const haystack = body.toLowerCase();
   if (lines.length === 0) {
@@ -75,9 +106,11 @@ export function matchesProductionError(
   return lines.every((chunks) => {
     let from = 0;
     for (const chunk of chunks) {
-      const at = haystack.indexOf(chunk.toLowerCase(), from);
+      const at = chunk.exact
+        ? body.indexOf(chunk.text, from)
+        : haystack.indexOf(chunk.text.toLowerCase(), from);
       if (at === -1) return false;
-      from = at + chunk.length;
+      from = at + chunk.text.length;
     }
     return true;
   });
@@ -85,13 +118,14 @@ export function matchesProductionError(
 
 /** The HTTP status a failing test received, from vitest, jest or supertest assertion output. */
 export function receivedStatuses(output: string): number[] {
+  const body = stripNonErrorOutput(output);
   const found: number[] = [];
   for (const re of [
     /expected (\d{3}) to (?:be|equal|deeply equal|strictly equal)\b/g,
     /Received:\s+(\d{3})\b/g,
     /expected \d{3} "[^"]*", got (\d{3})\b/g,
   ])
-    for (const m of output.matchAll(re)) found.push(Number(m[1]));
+    for (const m of body.matchAll(re)) found.push(Number(m[1]));
   return found;
 }
 
@@ -500,8 +534,35 @@ export async function reproduceFix(fixId: string): Promise<void> {
  */
 export async function recheckAfterRepair(fixId: string, headSha: string): Promise<void> {
   const fix = await loadFix(fixId);
-  const previous = (fix?.reproduction as unknown as Reproduction | null) ?? null;
-  if (!fix?.testPath || !previous?.before || !isVerifiedReproduction(previous)) return;
+  const previous = normalizeReproduction(
+    (fix?.reproduction as unknown as Reproduction | null) ?? null,
+  );
+  const pendingRecheck =
+    !!previous &&
+    previous.status === "error" &&
+    previous.after === null &&
+    sameRevision(previous.afterRevision, headSha) &&
+    previous.summary.startsWith(RECHECK_PENDING_PREFIX) &&
+    (!previous.control || allRunsMatched(previous.control));
+  if (!fix?.testPath || !previous?.before || (!isVerifiedReproduction(previous) && !pendingRecheck))
+    return;
+  if (isVerifiedReproduction(previous)) {
+    // Invalidate the previous head's proof before running the sandbox so concurrent CI cannot
+    // publish the old verified state while this recheck is still in flight.
+    const pending: Reproduction = {
+      ...previous,
+      status: "error",
+      after: null,
+      afterRevision: headSha,
+      summary: `${RECHECK_PENDING_PREFIX} re-running the regression test on ${short(headSha)}`,
+      at: new Date().toISOString(),
+    };
+    const { count } = await prisma.fix.updateMany({
+      where: { id: fix.id, headSha },
+      data: { reproduction: pending as unknown as Prisma.InputJsonValue },
+    });
+    if (!count) return;
+  }
   const { incident } = fix;
   const { project } = incident;
   const runner = project.checkTest ? await sandboxRunnerFor(incident.workspaceId) : null;
