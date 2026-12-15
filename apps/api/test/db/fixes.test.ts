@@ -1500,5 +1500,89 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("fix transitions", () => {
     await notifyIncident(incidentId, "pr_opened", id, { headSha: "aaa1111" });
     expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
     expect(await jobs()).toEqual([]);
+
+    // Same-SHA CI restart (pending) or failure also suppresses stale pr_opened notifications.
+    await prisma.fix.update({
+      where: { id },
+      data: { ciStatus: "pending", ciSha: null },
+    });
+    await notifyIncident(incidentId, "pr_opened", id, { headSha: "bbb2222" });
+    await prisma.fix.update({
+      where: { id },
+      data: { ciStatus: "failed", ciSha: "bbb2222" },
+    });
+    await notifyIncident(incidentId, "pr_opened", id, { headSha: "bbb2222" });
+    expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+    expect(await jobs()).toEqual([]);
+
+    // Live GitHub PR check blocks stale ci_failed notifications when GitHub moved ahead before DB sync.
+    gh.pr.headSha = "ccc3333";
+    await notifyIncident(incidentId, "handoff", id, { reason: "ci_failed", headSha: "bbb2222" });
+    expect(await prisma.notification.count({ where: { incidentId } })).toBe(0);
+    expect(await current(id)).toMatchObject({
+      headSha: "ccc3333",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ccc3333" } },
+    ]);
+  });
+
+  test("dashboard merge sync refreshes PR body and strips chat buttons on already-unverified head moves", async () => {
+    const { id, incidentId } = await fix({
+      headSha: "aaa1111",
+      ciSha: "aaa1111",
+      ciStatus: "passed",
+      reproduction: {
+        status: "error",
+        summary: "No test command configured",
+        revision: "prod000",
+        baseRevision: "base000",
+        afterRevision: "aaa1111",
+        before: null,
+        after: null,
+        control: null,
+        at: "2026-12-01T00:00:00.000Z",
+      },
+    });
+    const inc = await prisma.incident.update({
+      where: { id: incidentId },
+      data: { stage: "pr_open" },
+    });
+    const { encryptJson } = await import("../../src/lib/crypto");
+    const ch = await prisma.notificationChannel.create({
+      data: {
+        workspaceId: inc.workspaceId,
+        type: "webhook",
+        name: "hook",
+        enabled: true,
+        callbackSecret: "secret",
+        configEnc: encryptJson({ url: "http://127.0.0.1:1/unreachable" }),
+      },
+    });
+    await prisma.notification.create({
+      data: {
+        channelId: ch.id,
+        incidentId,
+        fixId: id,
+        kind: "pr_opened",
+        externalId: "msg-1",
+      },
+    });
+    gh.pr.headSha = "ext4444";
+
+    await expect(service.mergeFix(id, "owner", { syncOnly: true })).rejects.toThrow(
+      /^PR #1 changed since CI/,
+    );
+    expect(await current(id)).toMatchObject({
+      headSha: "ext4444",
+      ciStatus: "pending",
+      ciSha: null,
+    });
+    expect(gh.updatePullRequestBody).toHaveBeenCalledTimes(1);
+    expect(await jobs()).toEqual([
+      { type: "watch_ci", payload: { fixId: id, headSha: "ext4444" } },
+    ]);
   });
 });

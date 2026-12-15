@@ -653,14 +653,16 @@ export async function mergeFix(
             await lockIncident(tx, incident.id);
             return waitOnPullRequest(tx, incident.id, fix.id);
           });
-          if (invalidatedRepro) {
+          if (headChanged || invalidatedRepro) {
             await refreshPullRequestBody(fix.id);
+            await removeFixActions(incident.id, [fix.id]);
+          }
+          if (invalidatedRepro) {
             await gh
               .addLabels?.(project.repoOwner, project.repoName, fix.prNumber, [
                 "incident-fix-unverified",
               ])
               .catch(() => {});
-            await removeFixActions(incident.id, [fix.id]);
           }
           throw badRequest(
             !followUp

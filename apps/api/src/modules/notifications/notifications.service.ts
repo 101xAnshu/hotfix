@@ -14,6 +14,7 @@ import { badRequest, isPermanent, notFound, permanent } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { checkPublicUrl } from "../../lib/public-url";
 import { logActivity } from "../activity/activity.service";
+import { githubForProject } from "../github/github.app";
 import { enqueue, type HandoffReason, type NotifyKind } from "../jobs/queue";
 import { assertCanAddChannel } from "../quotas/quotas";
 import { buildMessage, type NotificationMessage, notificationLinks } from "./message";
@@ -304,12 +305,44 @@ export async function notifyIncident(
     return;
   const targetFix = incident.fixes[0] ?? null;
   if (opts.headSha && targetFix) {
+    const ciMatchesHead = !!targetFix.ciSha && sameRevision(opts.headSha, targetFix.ciSha);
+    const prOpenedStale =
+      kind === "pr_opened" &&
+      targetFix.ciStatus !== "passed" &&
+      targetFix.ciStatus !== "none" &&
+      targetFix.ciStatus !== "unknown";
+    const ciFailedStale =
+      (kind === "ci_failed" || (kind === "handoff" && opts.reason === "ci_failed")) &&
+      targetFix.ciStatus !== "failed";
     if (
       targetFix.status !== "pr_open" ||
-      (targetFix.headSha && !sameRevision(opts.headSha, targetFix.headSha)) ||
-      (kind === "handoff" && opts.reason === "ci_failed" && targetFix.ciStatus !== "failed")
+      !targetFix.headSha ||
+      !sameRevision(opts.headSha, targetFix.headSha) ||
+      !ciMatchesHead ||
+      prOpenedStale ||
+      ciFailedStale
     ) {
       return;
+    }
+    if (targetFix.prNumber) {
+      const gh = await githubForProject(incident.project).catch(() => null);
+      if (gh?.getPullRequest) {
+        const pr = await gh.getPullRequest(
+          incident.project.repoOwner,
+          incident.project.repoName,
+          targetFix.prNumber,
+        );
+        if (pr.merged || pr.state !== "open") return;
+        if (pr.headSha && !sameRevision(opts.headSha, pr.headSha)) {
+          const { syncExternalHeadChange } = await import("../fixes/fixes.service");
+          await syncExternalHeadChange(
+            { ...targetFix, incident: { project: incident.project } },
+            pr.headSha,
+            gh,
+          ).catch(() => {});
+          return;
+        }
+      }
     }
   }
   const channels = await prisma.notificationChannel.findMany({
