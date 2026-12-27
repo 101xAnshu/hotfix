@@ -48,6 +48,9 @@ type State =
  * Streaming error detector. Feed it log lines; it emits one DetectedError per
  * stack trace / traceback / panic it recognizes. Call `flush()` at the end of
  * input (or after an idle timeout when tailing a process).
+ *
+ * With `onError`, each error goes to the callback and is not kept, so a long stream
+ * doesn't accumulate them. Without it, `flush()` returns every error since the last flush.
  */
 export class ErrorDetector {
   private state: State = { kind: "idle" };
@@ -141,8 +144,8 @@ export class ErrorDetector {
 
   private emit(err: DetectedError) {
     this.state = { kind: "idle" };
-    this.emitted.push(err);
-    this.onError?.(err);
+    if (this.onError) this.onError(err);
+    else this.emitted.push(err);
   }
 
   private finishJs() {

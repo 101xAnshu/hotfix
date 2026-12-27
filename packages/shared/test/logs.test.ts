@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ErrorDetector,
   extractErrors,
   extractRequestMetrics,
   fingerprint,
@@ -40,6 +41,26 @@ main.main()
 	/src/cmd/api/main.go:12 +0x25
 
 `;
+
+describe("ErrorDetector", () => {
+  const input = `${NODE_TRACE}\n${PY_TRACE}`.split("\n");
+
+  test("hands each error to the callback without keeping it", () => {
+    const seen: string[] = [];
+    const detector = new ErrorDetector((err) => seen.push(err.stack));
+    for (const line of input) detector.feed(line);
+    expect(detector.flush()).toEqual([]);
+    expect(seen).toEqual(extractErrors(input.join("\n")).map((e) => e.stack));
+    expect(seen).toHaveLength(2);
+  });
+
+  test("without a callback, flush returns every error once", () => {
+    const detector = new ErrorDetector();
+    for (const line of input) detector.feed(line);
+    expect(detector.flush()).toHaveLength(2);
+    expect(detector.flush()).toEqual([]);
+  });
+});
 
 describe("extractErrors", () => {
   test("keeps frames after a builtin frame such as Array.map", () => {
