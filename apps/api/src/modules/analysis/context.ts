@@ -1,6 +1,6 @@
 import type { Project } from "@hotfix/db";
 import type { StackFrame, TraceStep } from "@hotfix/shared";
-import { filesForRoute, resolveRepoPath } from "@hotfix/shared/logs";
+import { createRepoPathResolver, filesForRoute } from "@hotfix/shared/logs";
 import { protectedPathReason } from "@hotfix/shared/patch";
 import { logger } from "../../lib/logger";
 import type { CommitSummary, GithubClient } from "../github/github.client";
@@ -207,8 +207,9 @@ export async function buildRepoContext(
   // Map frames → repo files, in-app frames first, keeping the order of the stack.
   const ordered = [...frames.filter((f) => f.inApp), ...frames.filter((f) => !f.inApp)];
   const byPath = new Map<string, number[]>();
+  const resolvePath = createRepoPathResolver(allPaths, project.pathPrefix);
   for (const frame of ordered) {
-    const path = resolveRepoPath(frame.file, allPaths, project.pathPrefix);
+    const path = resolvePath(frame.file);
     if (!path) continue;
     const lines = byPath.get(path) ?? [];
     if (frame.line) lines.push(frame.line);
