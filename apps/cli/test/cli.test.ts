@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { buildFixPrompt } from "../src/agents";
 import { parseArgs } from "../src/args";
 import { LogWatcher, lineSplitter } from "../src/watcher";
@@ -38,6 +38,71 @@ describe("LogWatcher", () => {
     lines.end();
     w.flush();
     expect(seen).toEqual(["boom"]);
+  });
+
+  test("forgets an error once its dedupe window has passed", () => {
+    const seen: string[] = [];
+    const w = new LogWatcher((err) => seen.push(err.message), { dedupeMs: 1000 });
+    const report = (name: string, at: number) => {
+      setSystemTime(at);
+      w.feed(`TypeError: ${name}\nok`);
+    };
+    try {
+      report("alpha", 10_000);
+      report("beta", 10_400);
+      report("alpha", 10_900); // a repeat extends alpha's window
+      report("gamma", 11_500); // beta expired, alpha hasn't
+      expect(Reflect.get(w, "lastSeen").size).toBe(2);
+      report("alpha", 11_800);
+      report("beta", 11_900);
+      report("gamma", 20_000);
+      expect(Reflect.get(w, "lastSeen").size).toBe(1);
+    } finally {
+      setSystemTime();
+      w.flush();
+    }
+    expect(seen).toEqual(["alpha", "beta", "gamma", "beta", "gamma"]);
+  });
+
+  test("reports a trailing error after the idle gap without another line", async () => {
+    const message = await new Promise<string>((resolve) => {
+      const w = new LogWatcher((err) => resolve(err.message), { idleMs: 1 });
+      w.feed("TypeError: boom\n    at f (/app/src/a.ts:1:1)");
+    });
+    expect(message).toBe("boom");
+  });
+});
+
+describe("lineSplitter", () => {
+  const split = (chunks: (Buffer | string)[]) => {
+    const out: string[] = [];
+    const lines = lineSplitter((text) => out.push(text));
+    for (const chunk of chunks) lines.push(chunk);
+    lines.end();
+    return out;
+  };
+
+  test("keeps a partial line until its newline, and the last line without one", () => {
+    expect(split(["a\nb", "c", "d\ne\nf", "g"])).toEqual(["a", "bcd\ne", "fg"]);
+    expect(split(["a\n"])).toEqual(["a"]);
+    expect(split([])).toEqual([]);
+  });
+
+  test("every way of cutting the bytes gives the same lines", () => {
+    const text = "caf\u00e9 \u2713\r\n\u{1f525} hot\r\n\r\nlast \u00fc";
+    const bytes = Buffer.from(text);
+    const expected = text.split(/\r?\n/);
+    for (let i = 0; i <= bytes.length; i++) {
+      for (let j = i; j <= bytes.length; j++) {
+        const out = split([bytes.subarray(0, i), bytes.subarray(i, j), bytes.subarray(j)]);
+        // A batch of lines can end in the "\r" of its last CRLF.
+        expect(out.join("\n").split(/\r?\n/)).toEqual(expected);
+      }
+    }
+  });
+
+  test("a character cut off by the end of input is still passed on", () => {
+    expect(split([Buffer.from([0x61, 0xe2, 0x9c])])).toEqual(["a\ufffd"]);
   });
 });
 

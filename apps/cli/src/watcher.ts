@@ -1,3 +1,4 @@
+import { StringDecoder } from "node:string_decoder";
 import { type DetectedError, ErrorDetector, fingerprint } from "@hotfix/shared/logs";
 
 /**
@@ -19,9 +20,16 @@ export class LogWatcher {
   private emit(err: DetectedError) {
     const fp = fingerprint(err);
     const now = Date.now();
+    const dedupeMs = this.opts.dedupeMs ?? 60_000;
     const prev = this.lastSeen.get(fp);
+    // Re-inserting keeps the map ordered by last sighting, so expired entries are at the front.
+    this.lastSeen.delete(fp);
     this.lastSeen.set(fp, now);
-    if (prev && now - prev < (this.opts.dedupeMs ?? 60_000)) return;
+    for (const [key, seen] of this.lastSeen) {
+      if (now - seen < dedupeMs || key === fp) break;
+      this.lastSeen.delete(key);
+    }
+    if (prev && now - prev < dedupeMs) return;
     this.onError(err, fp);
   }
 
@@ -43,18 +51,28 @@ export class LogWatcher {
 
 /** Splits a byte stream into complete lines (keeps partial lines until the next chunk). */
 export function lineSplitter(onLines: (text: string) => void) {
-  let buffer = "";
+  // Holds back a character whose bytes are split between two chunks.
+  const decoder = new StringDecoder("utf8");
+  let partial = "";
+  const add = (text: string) => {
+    // `partial` never contains a newline, so only the new text needs searching.
+    const idx = text.lastIndexOf("\n");
+    if (idx === -1) {
+      partial += text;
+      return;
+    }
+    const complete = partial + text.slice(0, idx);
+    partial = text.slice(idx + 1);
+    onLines(complete);
+  };
   return {
     push(chunk: Buffer | string) {
-      buffer += chunk.toString();
-      const idx = buffer.lastIndexOf("\n");
-      if (idx === -1) return;
-      onLines(buffer.slice(0, idx));
-      buffer = buffer.slice(idx + 1);
+      add(typeof chunk === "string" ? chunk : decoder.write(chunk));
     },
     end() {
-      if (buffer) onLines(buffer);
-      buffer = "";
+      add(decoder.end());
+      if (partial) onLines(partial);
+      partial = "";
     },
   };
 }
