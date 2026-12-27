@@ -76,11 +76,25 @@ function appJwt(app: GithubAppCredentials): string {
 }
 
 const tokenCache = new Map<number, { token: string; expiresAt: number }>();
+const tokenRequests = new Map<number, Promise<string>>();
+const TOKEN_TIMEOUT_MS = 30_000;
 
 /** A 1-hour token limited to the repos and permissions of one installation. */
 export async function installationToken(installationId: number): Promise<string> {
   const hit = tokenCache.get(installationId);
   if (hit && hit.expiresAt - Date.now() > 5 * 60_000) return hit.token;
+  // Callers that need a token at the same moment share one request.
+  let request = tokenRequests.get(installationId);
+  if (!request) {
+    request = requestInstallationToken(installationId).finally(() =>
+      tokenRequests.delete(installationId),
+    );
+    tokenRequests.set(installationId, request);
+  }
+  return request;
+}
+
+async function requestInstallationToken(installationId: number): Promise<string> {
   const app = await getGithubApp();
   if (!app) throw badRequest("Set up the GitHub App first (Settings → GitHub & sandbox)");
   const res = await fetch(
@@ -92,6 +106,7 @@ export async function installationToken(installationId: number): Promise<string>
         accept: "application/vnd.github+json",
         "user-agent": "hotfix-oss",
       },
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     },
   );
   if (res.status === 404)

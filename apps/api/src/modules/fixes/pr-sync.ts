@@ -1,5 +1,6 @@
 import { prisma } from "@hotfix/db";
 import { sameRevision } from "@hotfix/shared";
+import { forEachLimited } from "../../lib/concurrency";
 import { HttpError } from "../../lib/errors";
 import { logger } from "../../lib/logger";
 import { logActivity } from "../activity/activity.service";
@@ -17,6 +18,8 @@ import {
 export const PR_SYNC_EVERY_MS = 2 * 60_000;
 /** Open PRs checked per pass, least recently checked first. */
 const BATCH = 25;
+/** Incidents synced at once by one worker: half its database pool, few enough for GitHub. */
+const SYNC_CONCURRENCY = 5;
 /** Same expiry as claimFixAction: a claim older than this was abandoned. */
 const CLAIM_TTL_MS = 120_000;
 
@@ -34,20 +37,30 @@ export async function syncOpenPullRequests(): Promise<void> {
     where: { status: "pr_open", prNumber: { not: null }, ...unclaimed() },
     orderBy: { updatedAt: "asc" },
     take: BATCH,
-    select: { id: true, incident: { select: { workspaceId: true } } },
+    select: {
+      id: true,
+      incidentId: true,
+      incident: { select: { workspaceId: true } },
+    },
   });
-  for (const { id, incident } of fixes) {
-    if (await workspaceHasAccess(incident.workspaceId))
-      await syncPullRequest(id).catch((err) =>
-        logger.warn("pull request sync failed", { fixId: id, err }),
-      );
-    // Checked, whatever happened: a PR that keeps failing (repo deleted, app removed) moves to
-    // the back of the queue instead of taking a slot from every other PR on every pass.
-    await prisma.fix.updateMany({
-      where: { id, status: "pr_open" },
-      data: { updatedAt: new Date() },
-    });
-  }
+  // PRs of the same incident change the same stage and messages, so they stay in order.
+  const byIncident = new Map<string, typeof fixes>();
+  for (const fix of fixes)
+    byIncident.set(fix.incidentId, [...(byIncident.get(fix.incidentId) ?? []), fix]);
+  await forEachLimited([...byIncident.values()], SYNC_CONCURRENCY, async (group) => {
+    for (const { id, incident } of group) {
+      if (await workspaceHasAccess(incident.workspaceId))
+        await syncPullRequest(id).catch((err) =>
+          logger.warn("pull request sync failed", { fixId: id, err }),
+        );
+      // Checked, whatever happened: a PR that keeps failing (repo deleted, app removed) moves to
+      // the back of the queue instead of taking a slot from every other PR on every pass.
+      await prisma.fix.updateMany({
+        where: { id, status: "pr_open" },
+        data: { updatedAt: new Date() },
+      });
+    }
+  });
 }
 
 export async function syncPullRequest(fixId: string): Promise<void> {

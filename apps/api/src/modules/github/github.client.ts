@@ -66,6 +66,9 @@ export interface CommitDetail extends CommitSummary {
   files: { filename: string; status: string; patch?: string }[];
 }
 
+/** Commit status lists read at once while looking for a deployment. */
+const STATUS_CONCURRENCY = 5;
+
 /** Thin, typed wrapper around the GitHub REST API calls Hotfix needs. */
 export class GithubClient {
   private readonly octokit: Octokit;
@@ -210,7 +213,11 @@ export class GithubClient {
    * The commit a Vercel deployment was built from. Vercel's GitHub integration posts a commit
    * status per deployment whose link ends in the deployment id without its prefix
    * (`dpl_HxWC...` → `https://vercel.com/<team>/<project>/HxWC...`). Looks at the latest
-   * `depth` commits on `branch`.
+   * `depth` commits on `branch`, newest first. The newest is read alone, since a new deployment
+   * is usually on it, and the rest a few at a time.
+   *
+   * GraphQL could read all commits in one call, but it returns only the latest status of each
+   * context, so it would miss a deployment whose commit was deployed again.
    */
   async commitForVercelDeployment(
     owner: string,
@@ -226,14 +233,24 @@ export class GithubClient {
       sha: branch,
       per_page: depth,
     });
-    for (const c of commits) {
-      const { data: statuses } = await this.octokit.repos.listCommitStatusesForRef({
-        owner,
-        repo,
-        ref: c.sha,
-        per_page: 100,
-      });
-      if (statuses.some((s) => s.target_url?.endsWith(suffix))) return c.sha;
+    for (let start = 0; start < commits.length; ) {
+      const batch = commits.slice(start, start + (start === 0 ? 1 : STATUS_CONCURRENCY));
+      start += batch.length;
+      const results = await Promise.allSettled(
+        batch.map((c) =>
+          this.octokit.repos.listCommitStatusesForRef({
+            owner,
+            repo,
+            ref: c.sha,
+            per_page: 100,
+          }),
+        ),
+      );
+      // In commit order, so the newest match wins and a failure past it doesn't matter.
+      for (const [i, result] of results.entries()) {
+        if (result.status === "rejected") throw result.reason;
+        if (result.value.data.some((s) => s.target_url?.endsWith(suffix))) return batch[i]!.sha;
+      }
     }
     return null;
   }
