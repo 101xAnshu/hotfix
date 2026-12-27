@@ -38,35 +38,62 @@ function withAltExtensions(path: string): string[] {
 }
 
 /**
- * Find the repository file a stack frame refers to, by longest path-suffix match
- * against the repo tree. Returns null when nothing (or nothing unambiguous) matches.
+ * Finds the repository file a stack frame refers to, by longest path-suffix match against the
+ * repo tree. Returns null when nothing (or nothing unambiguous) matches. The tree is indexed by
+ * file name on first use, so resolve all frames of one tree with one resolver.
  */
+export function createRepoPathResolver(
+  repoPaths: readonly string[],
+  pathPrefix = "",
+): (framePath: string) => string | null {
+  const prefix = pathPrefix.replace(/^\/+|\/+$/g, "");
+  let byName: Map<string, string[]> | undefined;
+
+  return (framePath) => {
+    const normalized = normalizeFramePath(framePath);
+    if (!normalized || normalized.includes("node_modules/") || normalized.startsWith(".next/"))
+      return null;
+
+    byName ??= indexByName(
+      prefix ? repoPaths.filter((p) => p.startsWith(`${prefix}/`)) : repoPaths,
+    );
+    for (const variant of withAltExtensions(normalized)) {
+      const segments = variant.split("/").filter(Boolean);
+      const candidates = byName.get(segments.at(-1) ?? "");
+      if (!candidates) continue;
+      for (let k = segments.length; k >= 1; k--) {
+        const suffix = segments.slice(-k).join("/");
+        const matches = candidates.filter((p) => p === suffix || p.endsWith(`/${suffix}`));
+        if (matches.length === 1) return matches[0]!;
+        if (matches.length > 1) {
+          // Prefer exact path, then the shortest (least nested) match when we matched 2+ segments.
+          const exact = matches.find((p) => p === suffix);
+          if (exact) return exact;
+          if (k >= 2) return [...matches].sort((a, b) => a.length - b.length)[0]!;
+          break; // basename-only and ambiguous → try next extension variant
+        }
+      }
+    }
+    return null;
+  };
+}
+
+function indexByName(paths: readonly string[]): Map<string, string[]> {
+  const byName = new Map<string, string[]>();
+  for (const path of paths) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const same = byName.get(name);
+    if (same) same.push(path);
+    else byName.set(name, [path]);
+  }
+  return byName;
+}
+
+/** Resolves a single frame; see `createRepoPathResolver` for several frames of one tree. */
 export function resolveRepoPath(
   framePath: string,
   repoPaths: readonly string[],
   pathPrefix = "",
 ): string | null {
-  const normalized = normalizeFramePath(framePath);
-  if (!normalized || normalized.includes("node_modules/") || normalized.startsWith(".next/"))
-    return null;
-
-  const prefix = pathPrefix.replace(/^\/+|\/+$/g, "");
-  const candidates = prefix ? repoPaths.filter((p) => p.startsWith(`${prefix}/`)) : repoPaths;
-
-  for (const variant of withAltExtensions(normalized)) {
-    const segments = variant.split("/").filter(Boolean);
-    for (let k = segments.length; k >= 1; k--) {
-      const suffix = segments.slice(-k).join("/");
-      const matches = candidates.filter((p) => p === suffix || p.endsWith(`/${suffix}`));
-      if (matches.length === 1) return matches[0]!;
-      if (matches.length > 1) {
-        // Prefer exact path, then the shortest (least nested) match when we matched 2+ segments.
-        const exact = matches.find((p) => p === suffix);
-        if (exact) return exact;
-        if (k >= 2) return [...matches].sort((a, b) => a.length - b.length)[0]!;
-        break; // basename-only and ambiguous → try next extension variant
-      }
-    }
-  }
-  return null;
+  return createRepoPathResolver(repoPaths, pathPrefix)(framePath);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  createRepoPathResolver,
   ErrorDetector,
   extractErrors,
   extractRequestMetrics,
@@ -200,6 +201,59 @@ describe("paths", () => {
     expect(resolveRepoPath("/app/apps/web/src/app/page.js", tree)).toBe(
       "apps/web/src/app/page.tsx",
     );
+  });
+
+  test("one resolver for many frames matches a full scan of the tree for each", () => {
+    const exts = ["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"];
+    const fullScan = (frame: string, paths: string[], pathPrefix: string) => {
+      const file = normalizeFramePath(frame);
+      if (!file || file.includes("node_modules/") || file.startsWith(".next/")) return null;
+      const prefix = pathPrefix.replace(/^\/+|\/+$/g, "");
+      const scoped = prefix ? paths.filter((p) => p.startsWith(`${prefix}/`)) : paths;
+      const [, stem, ext] = /^(.*)\.(\w+)$/.exec(file) ?? [];
+      const variants =
+        ext && exts.includes(ext)
+          ? [file, ...exts.filter((e) => e !== ext).map((e) => `${stem}.${e}`)]
+          : [file];
+      for (const variant of variants) {
+        const segments = variant.split("/").filter(Boolean);
+        for (let k = segments.length; k >= 1; k--) {
+          const suffix = segments.slice(-k).join("/");
+          const matches = scoped.filter((p) => p === suffix || p.endsWith(`/${suffix}`));
+          if (matches.length === 1) return matches[0]!;
+          if (matches.length === 0) continue;
+          if (matches.includes(suffix)) return suffix;
+          if (k === 1) break;
+          return matches.toSorted((a, b) => a.length - b.length)[0]!;
+        }
+      }
+      return null;
+    };
+    let seed = 7;
+    const random = (n: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % n;
+    };
+    const pick = (from: string[]) => from[random(from.length)]!;
+    const dirs = ["src", "lib", "app", "apps", "web", "node_modules", ".next"];
+    const path = () =>
+      [...Array.from({ length: random(5) }, () => pick(dirs)), pick(["a", "b", "index"])].join(
+        "/",
+      ) + pick([".ts", ".tsx", ".js", ".mjs", ".py", ""]);
+    const roots = ["", "/app/", "./", "webpack-internal:///(rsc)/./", "/home/me/x/", "C:\\", "//"];
+    let resolved = 0;
+    for (let i = 0; i < 400; i++) {
+      const paths = Array.from({ length: random(40) }, path);
+      const prefix = pick(["", "apps", "/apps/web/", "src"]);
+      const resolve = createRepoPathResolver(paths, prefix);
+      for (let j = 0; j < 10; j++) {
+        const frame = pick(roots) + path() + pick(["", "?v=1", "/"]);
+        const expected = fullScan(frame, paths, prefix);
+        if (expected) resolved++;
+        expect(resolve(frame)).toBe(expected);
+      }
+    }
+    expect(resolved).toBeGreaterThan(500);
   });
 
   test("returns null for vendor code", () => {
