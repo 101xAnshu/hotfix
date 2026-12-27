@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { type Project, prisma } from "@hotfix/db";
 import { MAX_EVENTS_PER_INCIDENT } from "@hotfix/shared";
 import { fingerprint, type NormalizedEvent } from "@hotfix/shared/logs";
 import { env } from "../../src/config/env";
 import { ingestEvents } from "../../src/modules/ingest/ingest.service";
 import { HOSTED_LIMITS } from "../../src/modules/quotas/quotas";
+import { getAnalytics } from "../../src/modules/stats/analytics.service";
+import { getOverview } from "../../src/modules/stats/stats.service";
 import { fix, incident, jobs, project, race, resetDb } from "./harness";
 
 const names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
@@ -88,19 +90,99 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("batches of events", () => {
     expect(await jobs()).toEqual([]);
   });
 
-  test("events are listed in the order they were sent", async () => {
+  test("events keep the order they were sent in and are never dated ahead", async () => {
     const p = await project();
     await known(p, 0);
     await known(p, 1, { status: "resolved", resolvedAt: new Date() });
     // Known, reopened and new errors, over more than one group and with times going backwards.
     const batch = range(1, 120).map((s) => event(s % 40 === 0 ? (s / 40) % 3 : s % 2, -s));
+    const before = Date.now();
     await ingestEvents(p, batch);
-    const events = await prisma.event.findMany({ orderBy: { receivedAt: "asc" } });
-    const sent = events.map((e) => (e.metadata as { seconds: number }).seconds);
-    expect(sent.length).toBeGreaterThan(100);
-    expect(sent).toEqual(sent.toSorted((a, b) => b - a));
-    expect(new Set(events.map((e) => e.receivedAt.getTime())).size).toBe(events.length);
+    const after = Date.now();
+    const events = await prisma.event.findMany();
+    const received = events
+      .map((e) => [(e.metadata as { seconds: number }).seconds, e.receivedAt.getTime()] as const)
+      .sort(([a], [b]) => b - a)
+      .map(([, at]) => at);
+    expect(received.length).toBeGreaterThan(100);
+    expect(received).toEqual(received.toSorted((a, b) => a - b));
+    expect(received[0]).toBeGreaterThanOrEqual(before);
+    expect(received.at(-1)).toBeLessThanOrEqual(after);
   });
+
+  for (const size of [2, 6, 12, 106]) {
+    test(`the dashboard lists the newest of ${size} events in order`, async () => {
+      const p = await project();
+      await known(p, 0, { occurrences: 24 });
+      await known(p, 1, { occurrences: 20 });
+      await known(p, 2, { status: "resolved", resolvedAt: new Date() });
+      // Known errors, which are stored together, and in larger batches a reopened and a new one.
+      const error = (n: number) =>
+        size > 6 && n === size - 5 ? 2 : size > 6 && n === size - 3 ? 3 : n % 2;
+      const batch = range(1, size).map((n) =>
+        event(error(n), n, { message: `lost ${names[error(n)]} ${n}` }),
+      );
+      await ingestEvents(p, batch);
+      const { signals } = await getOverview(p.workspaceId);
+      expect(signals.map((s) => s.message)).toEqual(
+        batch
+          .slice(-6)
+          .reverse()
+          .map((e) => e.message),
+      );
+    });
+  }
+
+  test("small groups stored within a few milliseconds are listed in order", async () => {
+    const p = await project();
+    await known(p, 0);
+    await known(p, 1);
+    // Repeated, because only a warm database is fast enough for the times to run into each other.
+    for (let first = 1; first <= 20 * 6; first += 6) {
+      const batch = range(first, first + 5).map((n) =>
+        event(n % 2, n, { message: `lost ${names[n % 2]} ${n}` }),
+      );
+      await ingestEvents(p, batch);
+      const { signals } = await getOverview(p.workspaceId);
+      expect(signals.map((s) => s.message)).toEqual(batch.reverse().map((e) => e.message));
+      // Tied times would leave the order to the query plan.
+      const newest = await prisma.event.findMany({
+        orderBy: { receivedAt: "desc" },
+        take: signals.length,
+      });
+      expect(new Set(newest.map((e) => e.receivedAt.getTime())).size).toBe(6);
+    }
+  });
+
+  test("a large body before midnight doesn't outrank or hide what follows it", async () => {
+    const p = await project();
+    const midnight = new Date();
+    midnight.setUTCHours(24, 0, 0, 0);
+    try {
+      setSystemTime(new Date(midnight.getTime() - 2));
+      const first = await ingestEvents(
+        p,
+        range(1, 3000).map((s) => event(0, s)),
+      );
+      expect(first.accepted).toBe(3000);
+      const now = new Date(midnight.getTime() + 1);
+      setSystemTime(now);
+      await ingestEvents(p, [event(1, 0)]);
+      setSystemTime(new Date(now.getTime() + 1));
+
+      const overview = await getOverview(p.workspaceId);
+      expect(overview.signals[0]!.message).toBe("lost bravo");
+      expect(overview.lastEventAt).toBe(now.toISOString());
+      const total = await prisma.event.count({ where: { projectId: p.id } });
+      expect(total).toBe(MAX_EVENTS_PER_INCIDENT + 1);
+      const analytics = await getAnalytics(p.workspaceId, "7d");
+      expect(analytics.kpis.find((k) => k.key === "events")!.value).toBe(total);
+      expect(analytics.projects.find((x) => x.id === p.id)!.events).toBe(total);
+      expect(analytics.buckets.slice(-2).map((b) => b.events)).toEqual([total - 1, 1]);
+    } finally {
+      setSystemTime();
+    }
+  }, 30_000);
 
   test("events after the last trim stay until the next one", async () => {
     const p = await project();

@@ -65,6 +65,8 @@ export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "messag
 const EVENTS_PER_BATCH = 100;
 /** An incident's stored events are trimmed to the newest ones every this many occurrences. */
 const PRUNE_EVERY = 25;
+/** The dashboard lists this many latest signals, sorted by receivedAt alone. */
+const LATEST_SIGNALS = 6;
 
 type Outcome = {
   incident: Incident;
@@ -79,12 +81,6 @@ type Outcome = {
 };
 
 type ReceivedEvent = NormalizedEvent & { receivedAt: Date };
-
-/**
- * When the next stored event of a request was received. Always later than the one before, so
- * lists sorted by it keep the order the events were sent in, even when many are stored at once.
- */
-const receivedAfter = (previous: number) => Math.max(Date.now(), previous + 1);
 
 function eventData(
   project: Project,
@@ -394,9 +390,10 @@ async function countEvents(
       const left = new Map([...changes.values()].map((c) => [c.id, c.count]));
       const before: Prisma.EventCreateManyInput[] = [];
       const after: Prisma.EventCreateManyInput[] = [];
+      const now = Date.now();
       let last = received;
-      for (const { event, incident } of events) {
-        last = receivedAfter(last);
+      for (const [i, { event, incident }] of events.entries()) {
+        last = Math.max(last, now - (events.length - 1 - i));
         const n = left.get(incident.id)!;
         left.set(incident.id, n - 1);
         (n > remaining.get(incident.id)! ? before : after).push(
@@ -434,6 +431,18 @@ async function pruneIncidents(tx: Prisma.TransactionClient, incidentIds: string[
     )`;
 }
 
+/**
+ * Events stored together count back from now a millisecond each, so the newest ones only get
+ * different times once that many milliseconds have passed since the last stored event. A fast
+ * database gets there sooner: this waits for the rest, before any lock is taken.
+ */
+async function spaceLatestSignals(received: number, count: number) {
+  const needed = Math.min(count, LATEST_SIGNALS);
+  // Capped, in case the clock was set back.
+  const wait = Math.min(needed, received + needed - Date.now());
+  if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+}
+
 /** Group, store and kick off the pipeline for a batch of normalized events. */
 export async function ingestEvents(
   project: Project,
@@ -452,8 +461,13 @@ export async function ingestEvents(
       url: `${appUrl}/incidents/${incident.id}`,
     });
   };
-  /** The receivedAt of the last event stored. */
-  let received = 0;
+  /**
+   * The receivedAt of the last event stored. Each event gets a moment between the start of this
+   * call and now, never before the previous event's, so lists sorted by it keep the order events
+   * were sent in and no event is dated ahead of the clock. Events stored together count back from
+   * now by a millisecond each; when more were stored than milliseconds passed, the oldest tie.
+   */
+  let received = Date.now();
 
   for (let start = 0; start < events.length; start += EVENTS_PER_BATCH) {
     const pending: Pending[] = [];
@@ -474,6 +488,7 @@ export async function ingestEvents(
       let end = at;
       while (end < pending.length && active.has(pending[end]!.fp)) end++;
       if (end - at > 1) {
+        await spaceLatestSignals(received, end - at);
         const counted = await countEvents(project, pending.slice(at, end), received);
         if (counted) {
           for (const incident of counted.incidents) accept(incident, false);
@@ -485,7 +500,7 @@ export async function ingestEvents(
       }
       for (const { event, fp } of pending.slice(at, Math.max(end, at + 1))) {
         at++;
-        const receivedAt = receivedAfter(received);
+        const receivedAt = Math.max(received, Date.now());
         const outcome = await upsertIncident(
           project,
           { ...event, receivedAt: new Date(receivedAt) },
