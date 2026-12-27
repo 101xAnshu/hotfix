@@ -32,7 +32,7 @@ export function CommandMenu() {
   const open = useUiStore((s) => s.commandOpen);
   const setOpen = useUiStore((s) => s.setCommandOpen);
   const [search, setSearch] = useState("");
-  const incidents = useIncidents({ q: search || undefined }, { limit: 8 });
+  const incidents = useIncidents({ q: search || undefined }, { limit: 8, live: open });
   const projects = useProjects();
 
   useEffect(() => {

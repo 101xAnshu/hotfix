@@ -31,18 +31,23 @@ export interface IncidentQuery {
 const WORKING_STAGES: IncidentStage[] = ["queued", "analyzing", "fixing"];
 export const isWorking = (stage: IncidentStage) => WORKING_STAGES.includes(stage);
 
-export function useIncidents(filters: IncidentQuery, opts: { limit?: number } = {}) {
+/** `live: false` keeps the first page loaded but stops polling and refetching until it turns true. */
+export function useIncidents(
+  filters: IncidentQuery,
+  { limit, live = true }: { limit?: number; live?: boolean } = {},
+) {
   return useInfiniteQuery({
-    queryKey: qk.incidents({ ...filters, limit: opts.limit }),
+    queryKey: qk.incidents({ ...filters, limit }),
     // Changing a filter keeps the current rows on screen until the new ones arrive,
     // instead of flashing a skeleton or "nothing matches" in between.
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       api.get<Paginated<IncidentSummaryDTO>>(
-        `/incidents${qs({ ...filters, cursor: pageParam, limit: opts.limit ?? 25 })}`,
+        `/incidents${qs({ ...filters, cursor: pageParam, limit: limit ?? 25 })}`,
       ),
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: (query) => live || query.state.data === undefined,
     // Keep the list live while Hotfix is working on something.
     refetchInterval: (query) =>
       query.state.data?.pages.some((p) => p.items.some((i) => isWorking(i.stage))) ? 3000 : 20_000,

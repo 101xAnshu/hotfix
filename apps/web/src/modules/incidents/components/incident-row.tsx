@@ -2,8 +2,9 @@ import type { IncidentSummaryDTO } from "@hotfix/shared";
 import { plainDashes } from "@hotfix/shared";
 import { GitPullRequestIcon } from "@phosphor-icons/react";
 import Link from "next/link";
+import { memo } from "react";
 import { Tag } from "@/components/app/primitives";
-import { compactNumber, timeAgo } from "@/lib/format";
+import { compactNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { SeverityDot, StageBadge } from "./badges";
 
@@ -17,11 +18,17 @@ const COLS =
 /** Severity dot plus the gap to the title; the meta line and the header indent by the same amount. */
 const TITLE_INDENT = "pl-4";
 
-export function IncidentRow({
+/**
+ * Memoized, so typing in the search box doesn't re-render every loaded row. The relative time is a
+ * prop because it changes while the incident doesn't.
+ */
+export const IncidentRow = memo(function IncidentRow({
   incident,
+  lastSeen,
   showProject = true,
 }: {
   incident: IncidentSummaryDTO;
+  lastSeen: string;
   showProject?: boolean;
 }) {
   const meta = [
@@ -83,11 +90,11 @@ export function IncidentRow({
         {compactNumber(incident.occurrences)}
       </div>
       <div className="t-13 hidden whitespace-nowrap text-right text-muted-foreground tabular-nums md:block">
-        {timeAgo(incident.lastSeenAt)}
+        {lastSeen}
       </div>
     </Link>
   );
-}
+});
 
 export function IncidentListHeader() {
   return (

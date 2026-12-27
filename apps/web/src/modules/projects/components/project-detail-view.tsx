@@ -8,6 +8,7 @@ import { HeaderTabs, PageBody, PageHeader } from "@/components/shell/page-header
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { timeAgo } from "@/lib/format";
 import { replaceUrl } from "@/lib/shallow-url";
 import { cn } from "@/lib/utils";
 import {
@@ -40,7 +41,7 @@ function ProjectIncidents({ projectId }: { projectId: string }) {
     <div className={INCIDENT_LIST}>
       <IncidentListHeader />
       {items.map((i) => (
-        <IncidentRow key={i.id} incident={i} showProject={false} />
+        <IncidentRow key={i.id} incident={i} lastSeen={timeAgo(i.lastSeenAt)} showProject={false} />
       ))}
     </div>
   );

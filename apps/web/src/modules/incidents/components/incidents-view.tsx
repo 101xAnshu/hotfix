@@ -23,6 +23,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { timeAgo } from "@/lib/format";
 import { useProjects } from "@/modules/projects/hooks/use-projects";
 import { useIncidentFilters } from "@/stores/incident-filters-store";
 import { useIncidents } from "../hooks/use-incidents";
@@ -141,7 +142,9 @@ export function IncidentsView() {
               </EmptyHeader>
             </Empty>
           ) : (
-            items.map((i) => <IncidentRow key={i.id} incident={i} />)
+            items.map((i) => (
+              <IncidentRow key={i.id} incident={i} lastSeen={timeAgo(i.lastSeenAt)} />
+            ))
           )}
         </div>
         {query.hasNextPage && (
