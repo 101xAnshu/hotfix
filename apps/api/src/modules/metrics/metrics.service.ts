@@ -4,6 +4,7 @@ import {
   aggregateSamples,
   emptyHistogram,
   LATENCY_BUCKETS,
+  type MinuteMetric,
   percentile,
   type RequestSample,
   type WindowStats,
@@ -22,25 +23,65 @@ export async function recordSamples(projectId: string, samples: RequestSample[])
   const rows = aggregateSamples(samples)
     .filter((m) => m.minute.getTime() > cutoff && m.minute.getTime() < Date.now() + 5 * 60_000)
     .slice(0, MAX_ROUTES_PER_BATCH);
-  for (const m of rows) {
-    try {
-      await prisma.$executeRaw`
-        INSERT INTO "RouteMetric" (id, "projectId", route, minute, requests, "errors5xx", timed, latency)
-        VALUES (gen_random_uuid()::text, ${projectId}, ${m.route}, ${m.minute}, ${m.requests},
-                ${m.errors5xx}, ${m.timed}, ${m.latency}::int[])
-        ON CONFLICT ("projectId", route, minute) DO UPDATE SET
-          requests = "RouteMetric".requests + EXCLUDED.requests,
-          "errors5xx" = "RouteMetric"."errors5xx" + EXCLUDED."errors5xx",
-          timed = "RouteMetric".timed + EXCLUDED.timed,
-          latency = ARRAY(
-            SELECT COALESCE(t.a, 0) + COALESCE(t.b, 0)
-              FROM unnest("RouteMetric".latency, EXCLUDED.latency) WITH ORDINALITY AS t(a, b, n)
-             ORDER BY t.n
-          )`;
-    } catch (err) {
-      logger.warn("could not record route metrics", { projectId, route: m.route, err });
+  if (rows.length === 0) return;
+  try {
+    await addMinuteMetrics(projectId, rows);
+  } catch (err) {
+    // When Postgres rejected the statement nothing was stored, and writing the rows one by one
+    // leaves out only the bad one. After anything else, such as a lost connection, the batch may
+    // have been committed: writing it again could count it twice.
+    if (rows.length === 1 || !rejectedByDatabase(err)) {
+      logger.warn("could not record route metrics", { projectId, routes: rows.length, err });
+      return;
+    }
+    for (const m of rows) {
+      try {
+        await addMinuteMetrics(projectId, [m]);
+      } catch (err) {
+        logger.warn("could not record route metrics", { projectId, route: m.route, err });
+      }
     }
   }
+}
+
+/** SQLSTATEs of a statement Postgres rolled back: bad data, constraint, conflict, limit or timeout. */
+const ROLLED_BACK = /^(21|22|23|40(?!003)|53|54|55)|^57014$/;
+
+/**
+ * Whether nothing was stored for certain. Prisma wraps lost connections in the same error as
+ * rejected statements, so only the reason underneath tells them apart.
+ */
+function rejectedByDatabase(err: unknown): boolean {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (err.code === "ECONNREFUSED") return true;
+  const { cause } = (err.meta?.driverAdapterError ?? {}) as {
+    cause?: { kind?: string; originalCode?: string };
+  };
+  return cause?.kind === "DatabaseNotReachable" || ROLLED_BACK.test(cause?.originalCode ?? "");
+}
+
+/** Rows are locked in key order, so batches with the same routes wait instead of deadlocking. */
+async function addMinuteMetrics(projectId: string, rows: MinuteMetric[]): Promise<void> {
+  // Half of a surrogate pair is stored as U+FFFD when sent as text, but isn't valid in JSON.
+  const input = JSON.stringify(
+    rows.map((m) => ({ ...m, route: m.route.replace(/\p{Surrogate}/gu, "\ufffd") })),
+  );
+  await prisma.$executeRaw`
+    INSERT INTO "RouteMetric" (id, "projectId", route, minute, requests, "errors5xx", timed, latency)
+    SELECT gen_random_uuid()::text, ${projectId}, m.route, m.minute, m.requests, m."errors5xx",
+           m.timed, m.latency
+      FROM json_to_recordset(${input}::json) AS m(
+             route text, minute timestamp(3), requests int, "errors5xx" int, timed int, latency int[])
+     ORDER BY m.route COLLATE "C", m.minute
+    ON CONFLICT ("projectId", route, minute) DO UPDATE SET
+      requests = "RouteMetric".requests + EXCLUDED.requests,
+      "errors5xx" = "RouteMetric"."errors5xx" + EXCLUDED."errors5xx",
+      timed = "RouteMetric".timed + EXCLUDED.timed,
+      latency = ARRAY(
+        SELECT COALESCE(t.a, 0) + COALESCE(t.b, 0)
+          FROM unnest("RouteMetric".latency, EXCLUDED.latency) WITH ORDINALITY AS t(a, b, n)
+         ORDER BY t.n
+      )`;
 }
 
 export async function pruneMetrics(): Promise<void> {
