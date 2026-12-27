@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --watch --env-file=../../.env src/index.ts",
+    "bundle": "bun build src/index.ts src/worker.ts --target=bun --splitting --outdir=dist",
     "start": "bun src/index.ts",
     "worker": "bun src/worker.ts",
     "worker:dev": "bun --watch --env-file=../../.env src/worker.ts",

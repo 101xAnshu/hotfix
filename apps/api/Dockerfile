@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Hotfix API + worker. Bun runs TypeScript directly, so there is no build step.
+# Hotfix API + worker. Bun runs TypeScript directly; the image bundles it so processes start faster.
 FROM oven/bun:1.4.2 AS base
 WORKDIR /app
 ENV NODE_ENV=production
@@ -24,7 +24,7 @@ COPY --chown=bun:bun packages ./packages
 COPY --chown=bun:bun apps/api ./apps/api
 COPY --chown=bun:bun apps/api/docker-entrypoint.sh /usr/local/bin/hotfix-entrypoint
 USER bun
-RUN chmod +x /usr/local/bin/hotfix-entrypoint && cd packages/db && bun --bun x prisma generate
+RUN chmod +x /usr/local/bin/hotfix-entrypoint && cd packages/db && bun --bun x prisma generate && cd ../../apps/api && bun run bundle
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=5 \
   CMD bun -e "fetch('http://localhost:'+(process.env.API_PORT||process.env.PORT||4000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
