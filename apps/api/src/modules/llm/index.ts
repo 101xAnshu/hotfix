@@ -2,8 +2,6 @@ import { type Diagnosis, plainDashes } from "@hotfix/shared";
 import { isHosted } from "../../config/env";
 import { assertPublicUrl, BlockedUrlError, publicOnlyFetch } from "../../lib/public-url";
 import type { ResolvedLlmConfig } from "../settings/settings.service";
-import { AnthropicLlm } from "./anthropic";
-import { OpenAiCompatibleLlm } from "./openai";
 import type { DiagnoseRequest, LlmClient } from "./types";
 import { LlmError } from "./types";
 
@@ -70,19 +68,28 @@ async function checked<T>(guard: UrlGuard | null, call: () => Promise<T>): Promi
   }
 }
 
-function styled(inner: LlmClient, guard: UrlGuard | null): LlmClient {
+function styled(
+  config: ResolvedLlmConfig,
+  guard: UrlGuard | null,
+  load: () => Promise<LlmClient>,
+): LlmClient {
+  let loaded: Promise<LlmClient> | undefined;
+  const client = () => {
+    loaded ??= load();
+    return loaded;
+  };
   return {
-    provider: inner.provider,
-    model: inner.model,
-    ping: () => checked(guard, () => inner.ping()),
+    provider: config.provider,
+    model: config.model,
+    ping: () => checked(guard, async () => (await client()).ping()),
     diagnose: (req) =>
       checked(guard, async () => {
-        const res = await inner.diagnose(withStyle(req));
+        const res = await (await client()).diagnose(withStyle(req));
         return { ...res, diagnosis: cleanDiagnosis(res.diagnosis) };
       }),
     chat: (req) =>
       checked(guard, async () => {
-        const res = await inner.chat(withStyle(req));
+        const res = await (await client()).chat(withStyle(req));
         return { ...res, text: cleanAnswer(res.text) };
       }),
   };
@@ -96,18 +103,16 @@ export function createLlmClient(config: ResolvedLlmConfig): LlmClient {
         guard.blocked = err;
       })
     : undefined;
-  if (config.provider === "anthropic") {
-    if (!config.apiKey) throw new LlmError("Missing Anthropic API key");
-    return styled(new AnthropicLlm(config.model, config.apiKey, config.baseUrl, fetchImpl), guard);
+  const { provider, model, apiKey, baseUrl } = config;
+  if (provider === "anthropic") {
+    if (!apiKey) throw new LlmError("Missing Anthropic API key");
+    return styled(config, guard, async () => {
+      const { AnthropicLlm } = await import("./anthropic");
+      return new AnthropicLlm(model, apiKey, baseUrl, fetchImpl);
+    });
   }
-  return styled(
-    new OpenAiCompatibleLlm(
-      config.provider,
-      config.model,
-      config.apiKey,
-      config.baseUrl,
-      fetchImpl,
-    ),
-    guard,
-  );
+  return styled(config, guard, async () => {
+    const { OpenAiCompatibleLlm } = await import("./openai");
+    return new OpenAiCompatibleLlm(provider, model, apiKey, baseUrl, fetchImpl);
+  });
 }

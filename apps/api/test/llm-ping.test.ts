@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createLlmClient } from "../src/modules/llm";
 import { OpenAiCompatibleLlm } from "../src/modules/llm/openai";
 
 /** Records the paths asked for and answers like OpenRouter: /models is public, /key isn't. */
@@ -37,3 +38,42 @@ test("a provider 5xx during a diagnosis is retryable, with a readable name", asy
   expect(err.message).toBe("OpenRouter had a server error (502).");
   expect(err.retryable).toBe(true);
 }, 20_000);
+
+test("each provider's client loads on its first call and is kept for later ones", async () => {
+  const seen: string[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      seen.push(new URL(req.url).pathname);
+      return Response.json({ id: "m", data: [] });
+    },
+  });
+  try {
+    const url = `http://localhost:${server.port}`;
+    const anthropic = createLlmClient({
+      provider: "anthropic",
+      model: "m",
+      apiKey: "k",
+      baseUrl: url,
+    });
+    const compatible = createLlmClient({
+      provider: "openai_compatible",
+      model: "m",
+      apiKey: null,
+      baseUrl: `${url}/v1`,
+    });
+    expect([anthropic.provider, anthropic.model]).toEqual(["anthropic", "m"]);
+    expect([compatible.provider, compatible.model]).toEqual(["openai_compatible", "m"]);
+    await Promise.all([anthropic.ping(), anthropic.ping()]);
+    await compatible.ping();
+    expect(seen).toEqual(["/v1/models/m", "/v1/models/m", "/v1/models"]);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a missing Anthropic key is reported before any call", () => {
+  expect(() =>
+    createLlmClient({ provider: "anthropic", model: "m", apiKey: null, baseUrl: null }),
+  ).toThrow("Missing Anthropic API key");
+});
