@@ -72,17 +72,17 @@ export async function getAnalytics(
     incidentRows,
     fixRows,
     sourceRows,
-    perProjectEvents,
     perProjectIncidents,
     openRows,
     usage,
   ] = await Promise.all([
     windowStats(workspaceId, projectIds, start, now),
     windowStats(workspaceId, projectIds, prevStart, start),
-    prisma.event.findMany({
-      where: { projectId: { in: projectIds }, receivedAt: { gte: start } },
-      select: { receivedAt: true },
-    }),
+    prisma.$queryRaw<{ projectId: string; at: Date; count: number }[]>`
+      SELECT "projectId", date_trunc(${granularity}, "receivedAt") AS at, COUNT(*)::float8 AS count
+        FROM "Event"
+       WHERE "projectId" = ANY(${projectIds}) AND "receivedAt" >= ${start}
+       GROUP BY 1, 2`,
     prisma.incident.findMany({
       where: { workspaceId, firstSeenAt: { gte: start } },
       select: { firstSeenAt: true, projectId: true },
@@ -101,11 +101,6 @@ export async function getAnalytics(
     }),
     prisma.event.groupBy({
       by: ["source"],
-      where: { projectId: { in: projectIds }, receivedAt: { gte: start } },
-      _count: { _all: true },
-    }),
-    prisma.event.groupBy({
-      by: ["projectId"],
       where: { projectId: { in: projectIds }, receivedAt: { gte: start } },
       _count: { _all: true },
     }),
@@ -140,9 +135,11 @@ export async function getAnalytics(
     const idx = Math.floor((d.getTime() - start.getTime()) / step);
     return idx >= 0 && idx < bucketCount ? buckets[idx] : undefined;
   };
+  const projectEvents = new Map<string, number>();
   for (const e of eventRows) {
-    const b = at(e.receivedAt);
-    if (b) b.events++;
+    const b = at(e.at);
+    if (b) b.events += e.count;
+    projectEvents.set(e.projectId, (projectEvents.get(e.projectId) ?? 0) + e.count);
   }
   for (const i of incidentRows) {
     const b = at(i.firstSeenAt);
@@ -203,7 +200,7 @@ export async function getAnalytics(
         return {
           id: p.id,
           name: p.name,
-          events: count(perProjectEvents, p.id),
+          events: projectEvents.get(p.id) ?? 0,
           incidents,
           open: count(openRows, p.id),
           merged,

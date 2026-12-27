@@ -1,4 +1,4 @@
-import { type Prisma, prisma } from "@hotfix/db";
+import { type EventLevel, type EventSource, type Prisma, prisma } from "@hotfix/db";
 import { formatShortId, type OverviewStatsDTO, type Severity } from "@hotfix/shared";
 import { incidentSummaryInclude, toIncidentSummaryDTO } from "../incidents/incidents.mapper";
 
@@ -6,6 +6,41 @@ const DAY = 24 * 60 * 60 * 1000;
 
 function dayKey(d: Date) {
   return d.toISOString().slice(0, 10);
+}
+
+interface SignalRow {
+  id: string;
+  incidentId: string;
+  seq: number;
+  projectName: string;
+  source: EventSource;
+  level: EventLevel;
+  message: string;
+  culprit: string | null;
+  environment: string | null;
+  occurredAt: Date;
+  receivedAt: Date;
+}
+
+/**
+ * The newest events across the projects, reading only the newest few of each from the index.
+ * One statement, so an event pruned meanwhile can't leave a gap.
+ */
+function latestSignals(projectIds: string[], take: number) {
+  return prisma.$queryRaw<SignalRow[]>`
+    SELECT e.id, e."incidentId", i.seq, p.name AS "projectName", e.source, e.level, e.message,
+           i.culprit, e.environment, e."occurredAt", e."receivedAt"
+      FROM unnest(${projectIds}::text[]) AS scope(id)
+     CROSS JOIN LATERAL (
+       SELECT * FROM "Event"
+        WHERE "projectId" = scope.id
+        ORDER BY "receivedAt" DESC
+        LIMIT ${take}
+     ) e
+      JOIN "Incident" i ON i.id = e."incidentId"
+      JOIN "Project" p ON p.id = i."projectId"
+     ORDER BY e."receivedAt" DESC
+     LIMIT ${take}`;
 }
 
 export async function getOverview(workspaceId: string, days = 14): Promise<OverviewStatsDTO> {
@@ -65,10 +100,11 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
       take: 6,
       include: incidentSummaryInclude,
     }),
-    prisma.event.findMany({
-      where: { projectId: { in: projectIds }, receivedAt: { gte: since } },
-      select: { receivedAt: true },
-    }),
+    prisma.$queryRaw<{ day: Date; count: number }[]>`
+      SELECT date_trunc('day', "receivedAt") AS day, COUNT(*)::float8 AS count
+        FROM "Event"
+       WHERE "projectId" = ANY(${projectIds}) AND "receivedAt" >= ${since}
+       GROUP BY 1`,
     prisma.incident.findMany({
       where: { workspaceId, firstSeenAt: { gte: since } },
       select: { firstSeenAt: true },
@@ -88,8 +124,8 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
     series.set(k, { date: k, events: 0, incidents: 0, fixes: 0 });
   }
   for (const e of events) {
-    const row = series.get(dayKey(e.receivedAt));
-    if (row) row.events++;
+    const row = series.get(dayKey(e.day));
+    if (row) row.events = e.count;
   }
   for (const i of incidents) {
     const row = series.get(dayKey(i.firstSeenAt));
@@ -112,7 +148,7 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
     stage: { in: ["queued", "analyzing", "fixing", "pr_open"] },
   };
   const weekAgo = new Date(now - 7 * DAY);
-  const [workingCount, inFlight, signalRows, openedWeek, fixesWeek, lastEvent] = await Promise.all([
+  const [workingCount, inFlight, signalRows, openedWeek, fixesWeek] = await Promise.all([
     prisma.incident.count({ where: workingWhere }),
     prisma.incident.findMany({
       where: workingWhere,
@@ -120,16 +156,7 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
       take: 4,
       include: incidentSummaryInclude,
     }),
-    prisma.event.findMany({
-      where: { projectId: { in: projectIds } },
-      orderBy: { receivedAt: "desc" },
-      take: 6,
-      include: {
-        incident: {
-          select: { id: true, seq: true, culprit: true, project: { select: { name: true } } },
-        },
-      },
-    }),
+    latestSignals(projectIds, 6),
     prisma.incident.findMany({
       where: { workspaceId, firstSeenAt: { gte: weekAgo } },
       select: { id: true, seq: true, title: true, firstSeenAt: true },
@@ -151,11 +178,6 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
         incident: { select: { id: true, seq: true, title: true } },
       },
       take: 40,
-    }),
-    prisma.event.findFirst({
-      where: { projectId: { in: projectIds } },
-      orderBy: { receivedAt: "desc" },
-      select: { receivedAt: true },
     }),
   ]);
 
@@ -186,18 +208,18 @@ export async function getOverview(workspaceId: string, days = 14): Promise<Overv
     inFlight: inFlight.map(toIncidentSummaryDTO),
     signals: signalRows.map((e) => ({
       id: e.id,
-      incidentId: e.incident.id,
-      shortId: formatShortId(e.incident.seq),
-      projectName: e.incident.project.name,
+      incidentId: e.incidentId,
+      shortId: formatShortId(e.seq),
+      projectName: e.projectName,
       source: e.source,
       level: e.level,
       message: e.message.split("\n")[0]!.slice(0, 240),
-      culprit: e.incident.culprit,
+      culprit: e.culprit,
       environment: e.environment,
       occurredAt: e.occurredAt.toISOString(),
     })),
     timeline,
-    lastEventAt: lastEvent?.receivedAt.toISOString() ?? null,
+    lastEventAt: signalRows[0]?.receivedAt.toISOString() ?? null,
     workingCount,
     openIncidents,
     eventsLast24h,
