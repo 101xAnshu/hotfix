@@ -1,8 +1,9 @@
-import { prisma } from "@hotfix/db";
+import { Prisma, prisma } from "@hotfix/db";
 import {
   addHistograms,
   aggregateSamples,
   emptyHistogram,
+  LATENCY_BUCKETS,
   percentile,
   type RequestSample,
   type WindowStats,
@@ -59,6 +60,36 @@ export function sumRows(rows: Row[]): WindowStats {
     }),
     { requests: 0, errors5xx: 0, latency: emptyHistogram() },
   );
+}
+
+const LATENCY_SUMS = Prisma.join(
+  Array.from(
+    { length: LATENCY_BUCKETS },
+    (_, i) => Prisma.sql`COALESCE(SUM(latency[${i + 1}::int]), 0)`,
+  ),
+);
+
+/** The routes' totals over the given [from, to) windows, summed in Postgres. */
+export async function routeTotals(
+  projectId: string,
+  routes: string[],
+  windows: { from: Date; to: Date }[],
+): Promise<Map<string, WindowStats>> {
+  const within = Prisma.join(
+    windows.map((w) => Prisma.sql`(minute >= ${w.from} AND minute < ${w.to})`),
+    " OR ",
+  );
+  const rows = await prisma.$queryRaw<(WindowStats & { route: string })[]>`
+    SELECT route,
+           SUM(requests)::float8 AS requests,
+           SUM("errors5xx")::float8 AS "errors5xx",
+           ARRAY[${LATENCY_SUMS}]::float8[] AS latency
+      FROM "RouteMetric"
+     WHERE "projectId" = ${projectId}
+       AND route = ANY(${routes})
+       AND (${within})
+     GROUP BY route`;
+  return new Map(rows.map(({ route, ...totals }) => [route, totals]));
 }
 
 export interface MetricPoint {

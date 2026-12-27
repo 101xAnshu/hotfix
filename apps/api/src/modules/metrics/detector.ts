@@ -1,11 +1,13 @@
 import { type Incident, type Prisma, type Project, prisma } from "@hotfix/db";
 import type { AlertSensitivity, IncidentKind } from "@hotfix/shared";
 import {
+  emptyHistogram,
   evaluateRoute,
   formatMs,
   formatRate,
   type SlowFinding,
   type SpikeFinding,
+  type WindowStats,
 } from "@hotfix/shared/logs";
 import { captureNewIncident } from "../../lib/analytics";
 import { logger } from "../../lib/logger";
@@ -13,7 +15,7 @@ import { logActivity } from "../activity/activity.service";
 import { workspaceHasAccess } from "../billing/billing.service";
 import { enqueue } from "../jobs/queue";
 import { claimNewIncident } from "../quotas/quotas";
-import { pruneMetrics, sumRows } from "./metrics.service";
+import { pruneMetrics, routeTotals, sumRows } from "./metrics.service";
 
 /**
  * Every couple of minutes: compare each route's last 10 minutes with what's normal for it,
@@ -26,6 +28,7 @@ const WINDOW_MS = 10 * 60_000;
 /** A spike incident resolves itself after this long back at normal. */
 export const CALM_MS = 15 * 60_000;
 const DAY = 24 * 60 * 60_000;
+const NO_TRAFFIC: WindowStats = { requests: 0, errors5xx: 0, latency: emptyHistogram() };
 
 /** Baseline windows: the same hour on each of the last 7 days, or the last 6 hours for new projects. */
 export function baselineWindows(now: Date, hasHistory: boolean): { from: Date; to: Date }[] {
@@ -103,27 +106,28 @@ export async function detectProject(projectId: string, now = new Date()): Promis
   const current = await prisma.routeMetric.findMany({
     where: { projectId, minute: { gte: windowStart, lte: now } },
   });
-  const routes = [...new Set(current.map((r) => r.route))];
+  // In the order the query returned them: it decides which incidents open first.
+  const byRoute = new Map<string, typeof current>();
+  for (const row of current) {
+    const rows = byRoute.get(row.route);
+    if (rows) rows.push(row);
+    else byRoute.set(row.route, [row]);
+  }
+  const routes = [...byRoute.keys()];
   const hasHistory = !!(await prisma.routeMetric.findFirst({
     where: { projectId, minute: { lt: new Date(now.getTime() - DAY) } },
     select: { id: true },
   }));
   const windows = baselineWindows(now, hasHistory);
   const baseline = routes.length
-    ? await prisma.routeMetric.findMany({
-        where: {
-          projectId,
-          route: { in: routes },
-          OR: windows.map((w) => ({ minute: { gte: w.from, lt: w.to } })),
-        },
-      })
-    : [];
+    ? await routeTotals(projectId, routes, windows)
+    : new Map<string, WindowStats>();
 
   const firing = new Map<string, Finding>(); // key: `${kind}:${route}`
-  for (const route of routes) {
+  for (const [route, rows] of byRoute) {
     if (project.mutedRoutes.includes(route)) continue;
-    const cur = sumRows(current.filter((r) => r.route === route));
-    const base = sumRows(baseline.filter((r) => r.route === route));
+    const cur = sumRows(rows);
+    const base = baseline.get(route) ?? NO_TRAFFIC;
     const { spike, slow } = evaluateRoute(cur, base, sensitivity);
     if (spike) firing.set(`spike:${route}`, spike);
     if (slow) firing.set(`slow:${route}`, slow);
