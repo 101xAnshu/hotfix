@@ -21,7 +21,12 @@ let loading = false;
 let invalid = false;
 let success = false;
 let failed = false;
-mock.module("next/navigation", () => ({ useParams: () => ({ token: "signed" }) }));
+// Module mocks are shared by every test file, so keep the exports other files import.
+const navigation = await import("next/navigation");
+mock.module("next/navigation", () => ({
+  ...navigation,
+  useParams: () => ({ token: "signed" }),
+}));
 mock.module("../src/modules/actions/hooks/use-action", () => ({
   useActionLink: () => ({
     data: invalid ? null : data,
