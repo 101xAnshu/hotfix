@@ -64,12 +64,25 @@ export type NotifyKind =
   | "handoff"
   | "test";
 
+export const JOB_CHANNEL = "hotfix_jobs";
+
+/**
+ * In a transaction, Postgres sends this on commit and drops it on rollback. NOTIFY rather than
+ * pg_notify(): a role can lose the right to call the function, which would fail the transaction.
+ */
+const notifyWorkers = (db: Prisma.TransactionClient) =>
+  db.$executeRawUnsafe(`NOTIFY ${JOB_CHANNEL}`);
+
+/** For rows already committed: a worker finds them on its next look if this fails. */
+const notifyCommitted = () => notifyWorkers(prisma).catch(() => 0);
+
 export async function enqueue<T extends JobType>(
   type: T,
   payload: JobPayloads[T],
   opts: { delayMs?: number; maxAttempts?: number; db?: Prisma.TransactionClient } = {},
 ): Promise<Job> {
-  return (opts.db ?? prisma).job.create({
+  const { db = prisma } = opts;
+  const job = await db.job.create({
     data: {
       type,
       payload: payload as object,
@@ -77,6 +90,8 @@ export async function enqueue<T extends JobType>(
       runAt: new Date(Date.now() + (opts.delayMs ?? 0)),
     },
   });
+  await (db === prisma ? notifyCommitted() : notifyWorkers(db));
+  return job;
 }
 
 /** Atomically claim the next due job (FOR UPDATE SKIP LOCKED → safe across workers). */
@@ -97,6 +112,14 @@ export async function claimNextJob(workerId: string): Promise<Job | null> {
      )
  RETURNING *`;
   return rows[0] ?? null;
+}
+
+/** Milliseconds until the next queued job is due (zero or less: due now), by the database clock. */
+export async function nextJobDelay(): Promise<number | null> {
+  const [row] = await prisma.$queryRaw<{ ms: number | null }[]>`
+    SELECT (extract(epoch FROM min("runAt") - now()) * 1000)::float8 AS ms
+      FROM "Job" WHERE status = 'queued'::"JobStatus"`;
+  return row?.ms ?? null;
 }
 
 function leaseOwner(job: Job) {
@@ -157,6 +180,8 @@ export async function releaseJobs(workerId: string): Promise<number> {
       runAt: new Date(Date.now() + 5_000),
     },
   });
+  // Not awaited: the rows are released, and a stopping worker shouldn't wait on this.
+  if (count) void notifyCommitted();
   return count;
 }
 
@@ -178,6 +203,7 @@ export async function recoverStaleJobs(staleAfterMs = 10 * 60_000) {
       data: { ...data, status: "queued" },
     }),
   ]);
+  if (queued.count) await notifyCommitted();
   for (const job of failed) await handleFinalFailure(job, new Error(lastError));
   return failed.length + queued.count;
 }

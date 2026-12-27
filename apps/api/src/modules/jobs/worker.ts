@@ -6,12 +6,14 @@ import {
   completeJob,
   failJob,
   isFinalFailure,
+  nextJobDelay,
   pruneJobs,
   recoverStaleJobs,
   releaseJobs,
   renewJobLease,
 } from "./queue";
 import { getJobHandler, handleFinalFailure } from "./registry";
+import { createWakeup, POLL_MS } from "./wakeup";
 // Side-effect imports: each module registers its job handlers.
 import "../analysis/analysis.jobs";
 import "../fixes/fixes.jobs";
@@ -29,12 +31,11 @@ import { startTelegramPoller } from "../notifications/telegram.poller";
 import { pruneUsageCounters } from "../quotas/quotas";
 import { dockerUnavailableReason } from "../sandbox/docker";
 
-const IDLE_DELAY_MS = 1000;
-
 export function startWorker(): () => Promise<void> {
   const workerId = `${hostname()}:${process.pid}:${Math.random().toString(36).slice(2, 6)}`;
   let running = true;
   let lastClaimErrorAt = 0;
+  const wakeup = createWakeup();
   const inFlight = new Set<Promise<void>>();
 
   async function loop(slot: number) {
@@ -42,6 +43,10 @@ export function startWorker(): () => Promise<void> {
       let job: Awaited<ReturnType<typeof claimNextJob>> = null;
       try {
         job = await claimNextJob(`${workerId}#${slot}`);
+        if (!job && wakeup.listening()) {
+          const delay = await nextJobDelay();
+          if (delay !== null) wakeup.wakeIn(delay);
+        }
       } catch (err) {
         // DB unreachable: log once every 30s instead of every tick.
         if (Date.now() - lastClaimErrorAt > 30_000) {
@@ -50,14 +55,17 @@ export function startWorker(): () => Promise<void> {
             message: (err as Error).message.split("\n").filter(Boolean).pop(),
           });
         }
-        await Bun.sleep(IDLE_DELAY_MS * 3);
+        await Bun.sleep(POLL_MS * 4);
+        continue;
       }
       if (!job) {
-        await Bun.sleep(IDLE_DELAY_MS);
+        await wakeup.wait();
         continue;
       }
       // Shutting down: leave a job claimed just now untouched for releaseJobs to hand back.
       if (!running) break;
+      // There may be more where this came from: let another idle slot look.
+      wakeup.wake();
       const handler = getJobHandler(job.type);
       const started = Date.now();
       const claimed = job;
@@ -170,6 +178,7 @@ export function startWorker(): () => Promise<void> {
 
   return async () => {
     running = false;
+    const listenerClosed = wakeup.close();
     clearInterval(maintenance);
     clearInterval(detector);
     clearInterval(prSync);
@@ -184,5 +193,6 @@ export function startWorker(): () => Promise<void> {
       return 0;
     });
     if (released) logger.info(`handed back ${released} unfinished job(s)`);
+    await listenerClosed;
   };
 }
