@@ -61,6 +61,11 @@ export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "messag
   return truncate(event.errorType ? `${event.errorType}: ${first}` : first, 140);
 }
 
+/** Events looked at together; also bounds how long their incidents stay locked. */
+const EVENTS_PER_BATCH = 100;
+/** An incident's stored events are trimmed to the newest ones every this many occurrences. */
+const PRUNE_EVERY = 25;
+
 type Outcome = {
   incident: Incident;
   isNew: boolean;
@@ -69,38 +74,55 @@ type Outcome = {
   recurred?: { fixId: string; since: Date };
   /** True when this event marked that fix as not holding. */
   fixRecurred?: boolean;
+  /** A merged fix is waiting to be judged, so the next event has to be checked against it too. */
+  awaitingFix?: boolean;
 };
+
+type ReceivedEvent = NormalizedEvent & { receivedAt: Date };
+
+/**
+ * When the next stored event of a request was received. Always later than the one before, so
+ * lists sorted by it keep the order the events were sent in, even when many are stored at once.
+ */
+const receivedAfter = (previous: number) => Math.max(Date.now(), previous + 1);
+
+function eventData(
+  project: Project,
+  incidentId: string,
+  event: ReceivedEvent,
+): Prisma.EventCreateManyInput {
+  return {
+    incidentId,
+    projectId: project.id,
+    level: event.level,
+    source: event.source,
+    message: truncate(event.message, 20_000),
+    errorType: event.errorType,
+    stack: event.stack ? truncate(event.stack, 100_000) : null,
+    frames: event.frames.slice(0, 100) as unknown as Prisma.InputJsonValue,
+    environment: event.environment,
+    release: event.release,
+    service: event.service,
+    url: event.url,
+    metadata: {
+      ...event.metadata,
+      ...(event.route ? { route: event.route } : {}),
+      ...(event.method ? { method: event.method } : {}),
+      ...(event.status ? { status: event.status } : {}),
+    } as Prisma.InputJsonValue,
+    occurredAt: event.occurredAt,
+    receivedAt: event.receivedAt,
+  };
+}
 
 async function saveEvent(
   tx: Prisma.TransactionClient,
   project: Project,
-  event: NormalizedEvent,
+  event: ReceivedEvent,
   outcome: Outcome,
 ) {
   const { incident, isNew, regressed, recurred } = outcome;
-  await tx.event.create({
-    data: {
-      incidentId: incident.id,
-      projectId: project.id,
-      level: event.level,
-      source: event.source,
-      message: truncate(event.message, 20_000),
-      errorType: event.errorType,
-      stack: event.stack ? truncate(event.stack, 100_000) : null,
-      frames: event.frames.slice(0, 100) as unknown as Prisma.InputJsonValue,
-      environment: event.environment,
-      release: event.release,
-      service: event.service,
-      url: event.url,
-      metadata: {
-        ...event.metadata,
-        ...(event.route ? { route: event.route } : {}),
-        ...(event.method ? { method: event.method } : {}),
-        ...(event.status ? { status: event.status } : {}),
-      } as Prisma.InputJsonValue,
-      occurredAt: event.occurredAt,
-    },
-  });
+  await tx.event.create({ data: eventData(project, incident.id, event) });
 
   if (isNew) {
     await logActivity(
@@ -134,7 +156,7 @@ async function saveEvent(
 /** Null when the event would open a new incident past the hosted daily limit. */
 async function upsertIncident(
   project: Project,
-  event: NormalizedEvent,
+  event: ReceivedEvent,
   fp: string,
 ): Promise<Outcome | null> {
   const existing = await prisma.incident.findUnique({
@@ -166,7 +188,7 @@ async function upsertIncident(
       existing.status === "open"
         ? { status: "open" as const, stage: "merged" as const }
         : { status: "resolved" as const };
-    return prisma.$transaction(async (tx) => {
+    const counted = await prisma.$transaction(async (tx) => {
       // Lock the fix before the incident, the order verify.ts uses when it confirms recovery,
       // so a recurrence arriving while that runs waits instead of deadlocking.
       if (regressed && recurred)
@@ -198,6 +220,8 @@ async function upsertIncident(
       });
       return saveEvent(tx, project, event, { incident, isNew: false, regressed, recurred });
     });
+    counted.awaitingFix = !!fix && !counted.fixRecurred;
+    return counted;
   }
 
   let created: Outcome | null;
@@ -264,6 +288,152 @@ async function pruneEvents(incidentId: string) {
     await prisma.event.deleteMany({ where: { id: { in: stale.map((e) => e.id) } } });
 }
 
+type Pending = { event: NormalizedEvent; fp: string };
+type Counted = Pick<Incident, "id" | "seq">;
+
+/** The fingerprints among these events that already have an incident which isn't resolved. */
+async function activeFingerprints(projectId: string, pending: Pending[]): Promise<Set<string>> {
+  const rows = await prisma.incident.findMany({
+    where: {
+      projectId,
+      fingerprint: { in: [...new Set(pending.map((p) => p.fp))] },
+      status: { not: "resolved" },
+    },
+    select: { fingerprint: true },
+  });
+  return new Set(rows.map((r) => r.fingerprint));
+}
+
+/**
+ * Counts consecutive events of known incidents in one transaction, with the result of handling
+ * them one at a time. Only for events that change nothing but the counters: it stops before the
+ * first one that would open or reopen an incident or has a merged fix to be judged against.
+ * Returns the incidents of the events it stored and when the last of those was received, or null
+ * when the transaction failed and nothing was stored; the caller then handles the events one at a
+ * time, so the ones before a bad event are kept.
+ */
+async function countEvents(
+  project: Project,
+  run: Pending[],
+  received: number,
+): Promise<{ incidents: Counted[]; received: number } | null> {
+  let finished = false;
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Locked in id order, so two batches with the same incidents wait instead of deadlocking.
+      const locked = await tx.$queryRaw<Pick<Incident, "id" | "seq" | "fingerprint" | "status">[]>`
+        SELECT id, seq, fingerprint, status::text AS status FROM "Incident"
+         WHERE "projectId" = ${project.id}
+           AND fingerprint = ANY(${[...new Set(run.map((p) => p.fp))]})
+         ORDER BY id
+           FOR NO KEY UPDATE`;
+      const open = locked.filter((i) => i.status === "open").map((i) => i.id);
+      const fixes = open.length
+        ? await tx.fix.findMany({
+            where: {
+              incidentId: { in: open },
+              status: "merged",
+              outcome: null,
+              mergedAt: { not: null },
+            },
+            select: { incidentId: true },
+          })
+        : [];
+      const awaiting = new Set(fixes.map((f) => f.incidentId));
+      const byFingerprint = new Map(
+        locked
+          .filter((i) => i.status !== "resolved" && !awaiting.has(i.id))
+          .map((i) => [i.fingerprint, i]),
+      );
+      const stop = run.findIndex((p) => !byFingerprint.has(p.fp));
+      const events = (stop === -1 ? run : run.slice(0, stop)).map((p) => ({
+        event: p.event,
+        incident: byFingerprint.get(p.fp)!,
+      }));
+      if (events.length === 0) {
+        finished = true;
+        return { incidents: [], received };
+      }
+
+      const changes = new Map<
+        string,
+        { id: string; count: number; last: Date; environment: string | null }
+      >();
+      for (const { event, incident } of events) {
+        const c = changes.get(incident.id);
+        if (!c) {
+          changes.set(incident.id, {
+            id: incident.id,
+            count: 1,
+            last: event.occurredAt,
+            environment: event.environment,
+          });
+          continue;
+        }
+        c.count++;
+        if (event.occurredAt > c.last) c.last = event.occurredAt;
+        c.environment = event.environment ?? c.environment;
+      }
+      const updated = await tx.$queryRaw<Pick<Incident, "id" | "occurrences">[]>`
+        UPDATE "Incident" i
+           SET occurrences = i.occurrences + c.count,
+               "lastSeenAt" = GREATEST(i."lastSeenAt", c.last),
+               environment = COALESCE(c.environment, i.environment),
+               "updatedAt" = ${new Date().toISOString()}::timestamp(3)
+          FROM json_to_recordset(${JSON.stringify([...changes.values()])}::json)
+            AS c(id text, count int, last timestamp(3), environment text)
+         WHERE i.id = c.id
+     RETURNING i.id, i.occurrences`;
+
+      // Trimming happens as an incident's count passes a multiple of PRUNE_EVERY, and events after
+      // that point stay until the next one: they are inserted once the trim is done.
+      const remaining = new Map(updated.map((i) => [i.id, i.occurrences % PRUNE_EVERY]));
+      const trimmed = updated
+        .filter((i) => i.occurrences % PRUNE_EVERY < changes.get(i.id)!.count)
+        .map((i) => i.id);
+      const left = new Map([...changes.values()].map((c) => [c.id, c.count]));
+      const before: Prisma.EventCreateManyInput[] = [];
+      const after: Prisma.EventCreateManyInput[] = [];
+      let last = received;
+      for (const { event, incident } of events) {
+        last = receivedAfter(last);
+        const n = left.get(incident.id)!;
+        left.set(incident.id, n - 1);
+        (n > remaining.get(incident.id)! ? before : after).push(
+          eventData(project, incident.id, { ...event, receivedAt: new Date(last) }),
+        );
+      }
+      if (before.length) await tx.event.createMany({ data: before });
+      if (trimmed.length) await pruneIncidents(tx, trimmed);
+      if (after.length) await tx.event.createMany({ data: after });
+      finished = true;
+      return { incidents: events.map((e) => e.incident), received: last };
+    });
+  } catch (err) {
+    // The commit itself failed: it may have gone through, and storing the events again would
+    // count them twice.
+    if (finished) throw err;
+    logger.debug("could not count events together", { projectId: project.id, err });
+    return null;
+  }
+}
+
+/** Skips events another request is already deleting, so the two can't deadlock. */
+async function pruneIncidents(tx: Prisma.TransactionClient, incidentIds: string[]) {
+  await tx.$executeRaw`
+    DELETE FROM "Event" WHERE id IN (
+      SELECT e.id FROM "Event" e
+        JOIN (
+          SELECT old.id FROM unnest(${incidentIds}::text[]) AS i(id)
+           CROSS JOIN LATERAL (
+             SELECT id FROM "Event" WHERE "incidentId" = i.id
+              ORDER BY "occurredAt" DESC OFFSET ${MAX_EVENTS_PER_INCIDENT}
+           ) old
+        ) stale ON stale.id = e.id
+         FOR UPDATE OF e SKIP LOCKED
+    )`;
+}
+
 /** Group, store and kick off the pipeline for a batch of normalized events. */
 export async function ingestEvents(
   project: Project,
@@ -272,26 +442,8 @@ export async function ingestEvents(
 ): Promise<IngestResultDTO> {
   const result: IngestResultDTO = { accepted: 0, ignored: 0, incidents: [] };
   const seen = new Map<string, IngestResultDTO["incidents"][number]>();
-
-  for (const event of events) {
-    if (shouldIgnore(project, event)) {
-      result.ignored++;
-      continue;
-    }
-    event.route ??= normalizeRoute(event.url);
-    const fp = sample ? `sample:${fingerprint(event)}` : fingerprint(event);
-    const outcome = await upsertIncident(project, event, fp);
-    if (!outcome) {
-      result.ignored++;
-      continue;
-    }
-    const { incident, isNew, regressed } = outcome;
-    if (outcome.fixRecurred && outcome.recurred)
-      captureRecurrence(incident.id, outcome.recurred.since);
-
+  const accept = (incident: Counted, isNew: boolean) => {
     result.accepted++;
-    if (!isNew && !regressed && incident.occurrences % 25 === 0) await pruneEvents(incident.id);
-
     const prev = seen.get(incident.id);
     seen.set(incident.id, {
       id: incident.id,
@@ -299,6 +451,61 @@ export async function ingestEvents(
       isNew: (prev?.isNew ?? false) || isNew,
       url: `${appUrl}/incidents/${incident.id}`,
     });
+  };
+  /** The receivedAt of the last event stored. */
+  let received = 0;
+
+  for (let start = 0; start < events.length; start += EVENTS_PER_BATCH) {
+    const pending: Pending[] = [];
+    for (const event of events.slice(start, start + EVENTS_PER_BATCH)) {
+      if (shouldIgnore(project, event)) {
+        result.ignored++;
+        continue;
+      }
+      event.route ??= normalizeRoute(event.url);
+      pending.push({ event, fp: sample ? `sample:${fingerprint(event)}` : fingerprint(event) });
+    }
+    // Order is kept: consecutive events that only add to a known incident are counted together,
+    // and everything else (new, reopened, waiting on a fix) goes through upsertIncident alone.
+    const active =
+      pending.length > 1 ? await activeFingerprints(project.id, pending) : new Set<string>();
+    let at = 0;
+    while (at < pending.length) {
+      let end = at;
+      while (end < pending.length && active.has(pending[end]!.fp)) end++;
+      if (end - at > 1) {
+        const counted = await countEvents(project, pending.slice(at, end), received);
+        if (counted) {
+          for (const incident of counted.incidents) accept(incident, false);
+          at += counted.incidents.length;
+          received = counted.received;
+          if (at < end) active.delete(pending[at]!.fp);
+          continue;
+        }
+      }
+      for (const { event, fp } of pending.slice(at, Math.max(end, at + 1))) {
+        at++;
+        const receivedAt = receivedAfter(received);
+        const outcome = await upsertIncident(
+          project,
+          { ...event, receivedAt: new Date(receivedAt) },
+          fp,
+        );
+        if (!outcome) {
+          result.ignored++;
+          continue;
+        }
+        received = receivedAt;
+        const { incident, isNew, regressed } = outcome;
+        if (outcome.fixRecurred && outcome.recurred)
+          captureRecurrence(incident.id, outcome.recurred.since);
+        if (outcome.awaitingFix) active.delete(fp);
+        else active.add(fp);
+        accept(incident, isNew);
+        if (!isNew && !regressed && incident.occurrences % PRUNE_EVERY === 0)
+          await pruneEvents(incident.id);
+      }
+    }
   }
 
   if (result.accepted > 0) {
