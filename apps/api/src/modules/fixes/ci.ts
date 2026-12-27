@@ -82,42 +82,68 @@ export function summarizeChecks(checks: CiCheck[]): {
   return { state, views, failed };
 }
 
-/** Useful lines from a CI log: errors, failing tests and assertion output, trimmed. */
+const LOG_HIT = /error|fail|✗|✘|×|expected|received|assert|exception|panic|exit code/i;
+/** Lines shown around each hit. */
+const LINES_BEFORE_HIT = 2;
+const LINES_AFTER_HIT = 3;
+
+/**
+ * Useful lines from a CI log: errors, failing tests and assertion output, trimmed.
+ * Only the last `max` are kept, so the log is read from the end and reading stops once they're found.
+ */
 export function interestingLogLines(log: string, max = 60): string {
-  const lines = log
-    .split("\n")
-    // Actions prefixes every line with an ISO timestamp.
-    .map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, "").trimEnd())
-    .filter((l) => l && !l.startsWith("##[group]") && !l.startsWith("##[endgroup]"));
-  const hits = new Set<number>();
-  lines.forEach((l, i) => {
-    if (/error|fail|✗|✘|×|expected|received|assert|exception|panic|exit code/i.test(l))
-      for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 3); j++) hits.add(j);
-  });
-  const picked = hits.size
-    ? [...hits].sort((a, b) => a - b).map((i) => lines[i])
-    : lines.slice(-max);
-  return picked.slice(-max).join("\n");
+  // All three hold lines last to first.
+  const picked: string[] = [];
+  const tail: string[] = [];
+  let skipped: string[] = [];
+  let before = 0;
+  for (let end = log.length; end >= 0 && picked.length < max; ) {
+    const newline = end > 0 ? log.lastIndexOf("\n", end - 1) : -1;
+    const line = log
+      .slice(newline + 1, end)
+      // Actions prefixes every line with an ISO timestamp.
+      .replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, "")
+      .trimEnd();
+    end = newline;
+    if (!line || line.startsWith("##[group]") || line.startsWith("##[endgroup]")) continue;
+    if (tail.length < max) tail.push(line);
+    if (LOG_HIT.test(line)) {
+      picked.push(...skipped, line);
+      skipped = [];
+      before = LINES_BEFORE_HIT;
+    } else if (before > 0) {
+      picked.push(line);
+      before--;
+    } else {
+      skipped.push(line);
+      if (skipped.length > LINES_AFTER_HIT) skipped.shift();
+    }
+  }
+  return (picked.length ? picked : tail).slice(0, max).reverse().join("\n");
 }
 
-async function describeFailures(
-  gh: GithubClient,
+/** Failure details of the first three failed checks, read from GitHub at the same time. */
+export async function describeFailures(
+  gh: Pick<GithubClient, "checkAnnotations" | "jobLog">,
   owner: string,
   repo: string,
   failed: CiCheck[],
 ): Promise<string> {
-  const parts: string[] = [];
-  for (const c of failed.slice(0, 3)) {
-    const bits = [`## ${c.name} (${c.conclusion})`];
-    if (c.summary) bits.push(c.summary.slice(0, 1500));
-    if (c.id) {
-      const annotations = await gh.checkAnnotations(owner, repo, c.id).catch(() => []);
-      if (annotations.length) bits.push(annotations.slice(0, 15).join("\n"));
-      const log = await gh.jobLog(owner, repo, c.id);
-      if (log) bits.push(interestingLogLines(log));
-    }
-    parts.push(bits.join("\n"));
-  }
+  const parts = await Promise.all(
+    failed.slice(0, 3).map(async (c) => {
+      const bits = [`## ${c.name} (${c.conclusion})`];
+      if (c.summary) bits.push(c.summary.slice(0, 1500));
+      if (c.id) {
+        const [annotations, log] = await Promise.all([
+          gh.checkAnnotations(owner, repo, c.id).catch(() => []),
+          gh.jobLog(owner, repo, c.id),
+        ]);
+        if (annotations.length) bits.push(annotations.slice(0, 15).join("\n"));
+        if (log) bits.push(interestingLogLines(log));
+      }
+      return bits.join("\n");
+    }),
+  );
   return parts.join("\n\n").slice(0, 8000);
 }
 

@@ -26,6 +26,7 @@ import { buildUserPrompt } from "../src/modules/analysis/prompt";
 import { introducedSyntaxErrors, syntaxErrors } from "../src/modules/analysis/syntax";
 import { deployLabel, shaOf } from "../src/modules/deploys/deploys.service";
 import {
+  describeFailures,
   interestingLogLines,
   MAX_CI_REPAIRS,
   startCiFields,
@@ -659,6 +660,105 @@ describe("CI results", () => {
     expect(out).toContain("Received: NaN");
     expect(out).not.toContain("ok line 3\n");
     expect(out).not.toContain("2026-11-20T");
+  });
+
+  test("CI log extraction matches a plain forward scan on generated logs", () => {
+    const forwardScan = (log: string, max: number) => {
+      const lines = log
+        .split("\n")
+        .map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, "").trimEnd())
+        .filter((l) => l && !l.startsWith("##[group]") && !l.startsWith("##[endgroup]"));
+      const hits = new Set<number>();
+      lines.forEach((l, i) => {
+        if (/error|fail|✗|✘|×|expected|received|assert|exception|panic|exit code/i.test(l))
+          for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 3); j++) hits.add(j);
+      });
+      const picked = hits.size
+        ? [...hits].sort((a, b) => a - b).map((i) => lines[i])
+        : lines.slice(-max);
+      return picked.slice(-max).join("\n");
+    };
+    let seed = 1;
+    const random = (n: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % n;
+    };
+    const pick = (from: string[]) => from[random(from.length)]!;
+    const stamps = ["", "2026-11-20T10:00:01.123Z ", "2026-11-20T10:00:01Z", "2026-11-20T10:00Z\t"];
+    const quiet = ["ok", "  indented  ", "", "   ", "##[group]Run", "##[endgroup]", "a\rb", "é 🙂"];
+    const loud = ["Error: x", "1 FAILED", "✗ adds", "Expected: 0", "##[group]error", "exit code 1"];
+    const endings = ["\n", "\n", "\r\n", "\n\n", "\r", "\u2028"];
+    for (let i = 0; i < 3000; i++) {
+      const loudEvery = pick(["1", "3", "12", "80", "0"]);
+      let log = pick(["", "\n", "\r\n"]);
+      for (let n = random(150); n > 0; n--) {
+        const isLoud = loudEvery !== "0" && random(Number(loudEvery)) === 0;
+        log += `${pick(stamps)}${pick(isLoud ? loud : quiet)}${pick(["", ` ${n}`])}${pick(endings)}`;
+      }
+      const max = 1 + random(70);
+      expect(interestingLogLines(log, max)).toBe(forwardScan(log, max));
+    }
+  });
+
+  test("CI failure details keep check order whichever GitHub response lands first", async () => {
+    const check = (id: number | null, name: string) => ({
+      id,
+      name,
+      status: "completed",
+      conclusion: "failure",
+      url: null,
+      summary: `${name} summary`,
+    });
+    const asked: string[] = [];
+    const waiting = new Map<string, () => void>();
+    const reply = async <T>(key: string, value: T) => {
+      asked.push(key);
+      await new Promise<void>((resolve) => waiting.set(key, resolve));
+      return value;
+    };
+    const pending = describeFailures(
+      {
+        checkAnnotations: async (_owner, _repo, id) => {
+          const annotations = await reply(`annotations ${id}`, [`a.ts:${id} broken`]);
+          if (id === 2) throw new Error("annotations unavailable");
+          return annotations;
+        },
+        jobLog: (_owner, _repo, id) => reply(`log ${id}`, id === 3 ? null : `Error in job ${id}`),
+      },
+      "o",
+      "r",
+      [check(1, "unit"), check(2, "lint"), check(3, "build"), check(4, "ignored")],
+    );
+    expect(asked.toSorted()).toEqual([
+      "annotations 1",
+      "annotations 2",
+      "annotations 3",
+      "log 1",
+      "log 2",
+      "log 3",
+    ]);
+    for (const key of asked.toReversed()) {
+      waiting.get(key)!();
+      await Bun.sleep(0);
+    }
+    expect(await pending).toBe(
+      [
+        "## unit (failure)\nunit summary\na.ts:1 broken\nError in job 1",
+        "## lint (failure)\nlint summary\nError in job 2",
+        "## build (failure)\nbuild summary\na.ts:3 broken",
+      ].join("\n\n"),
+    );
+    expect(
+      await describeFailures(
+        {
+          checkAnnotations: async () => Promise.reject(new Error("not asked for statuses")),
+          jobLog: async () => Promise.reject(new Error("not asked for statuses")),
+        },
+        "o",
+        "r",
+        [check(null, "status")],
+      ),
+    ).toBe("## status (failure)\nstatus summary");
   });
 
   test("Merge is offered when CI passed, or with no CI results only if the project allows it", () => {
