@@ -28,6 +28,7 @@ import {
 } from "../fixes/verify";
 import { enqueue } from "../jobs/queue";
 import { claimNewIncident } from "../quotas/quotas";
+import { createTurns } from "./turns";
 
 function matchesIgnore(message: string, patterns: string[]): boolean {
   let regexes = 0;
@@ -63,6 +64,14 @@ export function incidentTitle(event: Pick<NormalizedEvent, "errorType" | "messag
 
 /** Events looked at together; also bounds how long their incidents stay locked. */
 const EVENTS_PER_BATCH = 100;
+/**
+ * Batches stored at the same time in this process, for one workspace and for all. The worker
+ * shares the event loop and the connection pool (10), and an alert takes about 20 queries, each
+ * waiting behind whatever ingest has started. More batches store a little more, but then alerts
+ * fall behind in an error storm; fewer leave the process idle when the database is a few
+ * milliseconds away. The extra place lets others through while one workspace is stuck on a lock.
+ */
+const takeTurn = createTurns({ perKey: 4, total: 5 });
 /** An incident's stored events are trimmed to the newest ones every this many occurrences. */
 const PRUNE_EVERY = 25;
 /** The dashboard lists this many latest signals, sorted by receivedAt alone. */
@@ -79,6 +88,44 @@ type Outcome = {
   /** A merged fix is waiting to be judged, so the next event has to be checked against it too. */
   awaitingFix?: boolean;
 };
+
+/**
+ * Adds a batch's events with a single parameter. Prisma's createMany takes several milliseconds to
+ * prepare 50 of them, mostly on the event loop that the worker shares. A value Postgres can't take
+ * fails the batch, which is then stored one event at a time.
+ */
+async function insertEvents(tx: Prisma.TransactionClient, events: Prisma.EventCreateManyInput[]) {
+  // Half of a surrogate pair is stored as U+FFFD when sent as text, but isn't valid in JSON.
+  const text = (value?: string | null) => value?.replace(/\p{Surrogate}/gu, "\ufffd");
+  const rows = events.map((e) => ({
+    ...e,
+    message: text(e.message),
+    errorType: text(e.errorType),
+    stack: text(e.stack),
+    environment: text(e.environment),
+    release: text(e.release),
+    service: text(e.service),
+    url: text(e.url),
+  }));
+  const input = JSON.stringify(rows);
+  // Prisma leaves out nested keys with this name; JSON would keep them.
+  if (input.includes('"__proto__":')) {
+    await tx.event.createMany({ data: events });
+    return;
+  }
+  await tx.$executeRaw`
+    INSERT INTO "Event" (id, "incidentId", "projectId", level, source, message, "errorType", stack,
+                         frames, environment, release, service, url, metadata, "occurredAt",
+                         "receivedAt")
+    SELECT gen_random_uuid()::text, e."incidentId", e."projectId", e.level, e.source, e.message,
+           e."errorType", e.stack, e.frames, e.environment, e.release, e.service, e.url, e.metadata,
+           e."occurredAt", e."receivedAt"
+      FROM json_to_recordset(${input}::json) AS e(
+             "incidentId" text, "projectId" text, level "EventLevel", source "EventSource",
+             message text, "errorType" text, stack text, frames jsonb, environment text,
+             release text, service text, url text, metadata jsonb, "occurredAt" timestamp(3),
+             "receivedAt" timestamp(3))`;
+}
 
 type ReceivedEvent = NormalizedEvent & { receivedAt: Date };
 
@@ -400,9 +447,9 @@ async function countEvents(
           eventData(project, incident.id, { ...event, receivedAt: new Date(last) }),
         );
       }
-      if (before.length) await tx.event.createMany({ data: before });
+      if (before.length) await insertEvents(tx, before);
       if (trimmed.length) await pruneIncidents(tx, trimmed);
-      if (after.length) await tx.event.createMany({ data: after });
+      if (after.length) await insertEvents(tx, after);
       finished = true;
       return { incidents: events.map((e) => e.incident), received: last };
     });
@@ -469,9 +516,9 @@ export async function ingestEvents(
    */
   let received = Date.now();
 
-  for (let start = 0; start < events.length; start += EVENTS_PER_BATCH) {
+  const storeBatch = async (batch: NormalizedEvent[]) => {
     const pending: Pending[] = [];
-    for (const event of events.slice(start, start + EVENTS_PER_BATCH)) {
+    for (const event of batch) {
       if (shouldIgnore(project, event)) {
         result.ignored++;
         continue;
@@ -521,7 +568,12 @@ export async function ingestEvents(
           await pruneEvents(incident.id);
       }
     }
-  }
+  };
+  // A turn per batch, not per request, so a very large request doesn't hold one until it is done.
+  for (let start = 0; start < events.length; start += EVENTS_PER_BATCH)
+    await takeTurn(project.workspaceId, () =>
+      storeBatch(events.slice(start, start + EVENTS_PER_BATCH)),
+    );
 
   if (result.accepted > 0) {
     await prisma.project.update({ where: { id: project.id }, data: { lastEventAt: new Date() } });

@@ -85,3 +85,32 @@ export function job() {
 export function jobs() {
   return prisma.job.findMany({ select: { type: true, payload: true }, orderBy: { type: "asc" } });
 }
+
+type Lookup = "findMany" | "findUnique";
+
+/**
+ * Calls `before` ahead of each incident lookup made outside a transaction, and waits for it. Prisma
+ * makes its model methods anew on every access, so spyOn has no effect on them. Returns the undo.
+ */
+export function onIncidentLookup(
+  before: (method: Lookup, args: Prisma.IncidentFindUniqueArgs) => void | Promise<void>,
+): () => void {
+  const model = prisma.incident;
+  const replace = (value: typeof model) =>
+    Object.defineProperty(prisma, "incident", { value, configurable: true, writable: true });
+  replace(
+    new Proxy(model, {
+      get(target, key) {
+        const method = Reflect.get(target, key);
+        if (key !== "findMany" && key !== "findUnique") return method;
+        return (args: Prisma.IncidentFindUniqueArgs) => {
+          const ready = before(key, args);
+          return ready ? ready.then(() => method(args)) : method(args);
+        };
+      },
+    }),
+  );
+  return () => {
+    replace(model);
+  };
+}

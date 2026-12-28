@@ -7,7 +7,7 @@ import { ingestEvents } from "../../src/modules/ingest/ingest.service";
 import { HOSTED_LIMITS } from "../../src/modules/quotas/quotas";
 import { getAnalytics } from "../../src/modules/stats/analytics.service";
 import { getOverview } from "../../src/modules/stats/stats.service";
-import { fix, incident, jobs, project, race, resetDb } from "./harness";
+import { fix, incident, jobs, onIncidentLookup, project, race, resetDb } from "./harness";
 
 const names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
 const start = Date.now() - 60 * 60_000;
@@ -48,6 +48,13 @@ const stored = async (incidentId: string) =>
   (await prisma.event.findMany({ where: { incidentId }, orderBy: { occurredAt: "asc" } })).map(
     (e) => (e.occurredAt.getTime() - start) / 1000,
   );
+
+const pickIncident = (i: Awaited<ReturnType<typeof incident>>) => ({
+  workspaceId: i.workspaceId,
+  projectId: i.projectId,
+  title: i.title,
+  message: i.message,
+});
 
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -281,6 +288,97 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("batches of events", () => {
       await prisma.$executeRaw`DROP FUNCTION reject_events() CASCADE`;
     }
   }
+
+  test("events stored together keep every value they'd have if stored one at a time", async () => {
+    const p = await project();
+    const inc = await known(p, 0);
+    const texts = [
+      `quotes "'\\ and \\u0000 spelled out`,
+      "tab\t line\r\n control \x01 \x7f \u2028",
+      "emoji \u{1f600} \u00e9, cut in half \ud83d",
+      '\udc00 {"json": [1]} $1 %s',
+      "",
+    ];
+    const events = texts.map((text, i) =>
+      event(0, i, {
+        level: i % 2 ? "fatal" : "error",
+        source: i % 2 ? "sentry" : "vercel",
+        errorType: text,
+        stack: i ? text : null,
+        frames: [{ file: "/app/\u00e9.ts", line: i, column: 1, fn: `"${i}"`, inApp: true }],
+        environment: text.replace(/\p{Surrogate}/gu, ""),
+        release: text,
+        service: text,
+        url: text,
+        occurredAt: new Date(start + i * 1000 + i),
+        metadata: { i, nested: { 'k"\\': [1.5e300, 1e-7, null, true, {}, "\\u0000"] } },
+      }),
+    );
+    // Each text has a fingerprint of its own: give them all a known incident.
+    for (const e of events) {
+      const fp = fingerprint(e);
+      await prisma.incident.upsert({
+        where: { projectId_fingerprint: { projectId: p.id, fingerprint: fp } },
+        create: {
+          ...pickIncident(inc),
+          seq: 200 + e.occurredAt.getMilliseconds(),
+          fingerprint: fp,
+        },
+        update: {},
+      });
+    }
+    const rows = async () =>
+      (await prisma.event.findMany({ orderBy: { occurredAt: "asc" } })).map(
+        ({ id, receivedAt, ...rest }) => rest,
+      );
+    for (const e of events) await ingestEvents(p, [{ ...e }]);
+    const alone = await rows();
+    expect(alone).toHaveLength(texts.length);
+    await prisma.event.deleteMany();
+    const lookups: string[] = [];
+    const restore = onIncidentLookup((method) => void lookups.push(method));
+    try {
+      await ingestEvents(p, events);
+    } finally {
+      restore();
+    }
+    // One for the batch. The fallback would look each event's incident up as well.
+    expect(lookups).toEqual(["findMany"]);
+    expect(await rows()).toEqual(alone);
+  });
+
+  test("a key Prisma leaves out is left out of events stored together too", async () => {
+    const p = await project();
+    // Parsed, as in a request: written as a literal, the key would set the prototype instead.
+    const parsed = JSON.parse(
+      '{"__proto__":{"a":1},"object":{"__proto__":"x","regular":1},"list":[{"__proto__":2}]}',
+    );
+    const frame = { file: "/app/a.ts", line: 1, column: 1, fn: "f", inApp: true };
+    const events = [
+      event(0, 1),
+      event(0, 2, { metadata: parsed }),
+      event(0, 3, { frames: [{ ...frame, ...parsed.object, extra: parsed }] }),
+    ];
+    await known(p, 0);
+    await known(p, 1, { fingerprint: fingerprint(events[2]!) });
+    const rows = async () =>
+      (await prisma.event.findMany({ orderBy: { occurredAt: "asc" } })).map((e) =>
+        JSON.stringify([e.message, e.frames, e.metadata]),
+      );
+    for (const e of events) await ingestEvents(p, [e]);
+    const alone = await rows();
+    expect(alone[1]).toContain('"object":{"regular":1}');
+    await prisma.event.deleteMany();
+    const lookups: string[] = [];
+    const restore = onIncidentLookup((method) => void lookups.push(method));
+    try {
+      await ingestEvents(p, events);
+    } finally {
+      restore();
+    }
+    expect(lookups).toEqual(["findMany"]);
+    expect(await rows()).toEqual(alone);
+  });
 
   test("a batch that can't be stored together is stored one event at a time", async () => {
     const p = await project();
